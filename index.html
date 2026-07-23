@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#080810">
 <title>isitmeyoulookingfor</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
@@ -90,6 +91,17 @@
     border-radius: 50%;
     background: conic-gradient(from 0deg, var(--accent), var(--accent2), var(--accent));
     animation: spin 4s linear infinite;
+    filter: drop-shadow(0 0 14px var(--glow));
+  }
+
+  .avatar-wrap::after {
+    content: '';
+    position: absolute;
+    inset: -18px;
+    border-radius: 50%;
+    background: radial-gradient(circle, var(--glow) 0%, transparent 70%);
+    z-index: -1;
+    animation: pulse 3s ease infinite;
   }
 
   @keyframes spin { to { transform: rotate(360deg); } }
@@ -126,19 +138,6 @@
     border-radius: 50%;
   }
 
-  .online-dot {
-    position: absolute;
-    bottom: 4px;
-    right: 4px;
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    background: #4ade80;
-    border: 2px solid var(--bg);
-    box-shadow: 0 0 8px #4ade80aa;
-    animation: pulse 2s ease infinite;
-  }
-
   @keyframes pulse {
     0%, 100% { opacity: 1; }
     50% { opacity: 0.5; }
@@ -146,10 +145,21 @@
 
   .username {
     font-family: 'Syne', sans-serif;
-    font-size: 22px;
+    font-size: clamp(22px, 6vw, 26px);
     font-weight: 800;
     letter-spacing: -0.5px;
     text-align: center;
+    background: linear-gradient(90deg, var(--text) 20%, var(--accent) 50%, var(--accent2) 80%);
+    background-size: 200% auto;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: shine 5s linear infinite;
+    text-shadow: 0 0 30px var(--glow);
+  }
+
+  @keyframes shine {
+    to { background-position: 200% center; }
   }
 
   .badges {
@@ -212,6 +222,8 @@
 
   .music-player {
     background: var(--surface);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
     border: 0.5px solid var(--border);
     border-radius: 16px;
     padding: 14px 16px;
@@ -219,8 +231,9 @@
     align-items: center;
     gap: 14px;
     margin-bottom: 10px;
-    transition: border-color 0.2s;
+    transition: border-color 0.2s, box-shadow 0.3s;
     animation-delay: 0.1s;
+    box-shadow: 0 4px 24px rgba(0,0,0,0.25);
   }
 
   .music-player:hover { border-color: var(--border-hover); }
@@ -295,15 +308,20 @@
     align-items: center;
     gap: 14px;
     background: var(--surface);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
     border: 0.5px solid var(--border);
     border-radius: 14px;
     padding: 14px 16px;
+    min-height: 64px;
     text-decoration: none;
     color: var(--text);
-    transition: background 0.2s, border-color 0.2s, transform 0.15s;
+    transition: background 0.2s, border-color 0.2s, transform 0.15s, box-shadow 0.3s;
     position: relative;
     overflow: hidden;
     animation: fadeUp 0.5s cubic-bezier(0.22,1,0.36,1) both;
+    box-shadow: 0 4px 24px rgba(0,0,0,0.25);
+    -webkit-tap-highlight-color: transparent;
   }
 
   .link-item::before {
@@ -315,8 +333,9 @@
     transition: opacity 0.25s;
   }
 
-  .link-item:hover { border-color: var(--border-hover); transform: translateX(3px); }
+  .link-item:hover { border-color: var(--border-hover); transform: translateX(3px); box-shadow: 0 6px 32px var(--glow); }
   .link-item:hover::before { opacity: 1; }
+  .link-item:active { transform: scale(0.98); }
 
   .link-icon {
     width: 38px;
@@ -351,6 +370,7 @@
   .ic-insta    { background: rgba(225,48,108,0.12);  color: #e1306c; }
   .ic-tiktok   { background: rgba(255,255,255,0.06); color: #fff; }
   .ic-twitch   { background: rgba(145,70,255,0.12);  color: #9146ff; }
+  .ic-steam    { background: rgba(102,192,244,0.12); color: #66c0f4; }
   .ic-web      { background: rgba(180,140,255,0.1);  color: var(--accent); }
 
   .section-label {
@@ -386,11 +406,20 @@
     transition: background 0.2s, border-color 0.2s, color 0.2s, transform 0.15s;
   }
 
-  .soc-btn:hover {
-    border-color: var(--border-hover);
-    color: var(--text);
-    transform: translateY(-2px);
+  .soc-btn {
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    -webkit-tap-highlight-color: transparent;
   }
+
+  .soc-btn:hover {
+    border-color: var(--accent);
+    color: var(--text);
+    transform: translateY(-3px);
+    box-shadow: 0 6px 20px var(--glow);
+  }
+
+  .soc-btn:active { transform: scale(0.92); }
 
   .soc-btn svg { width: 18px; height: 18px; }
 
@@ -448,10 +477,141 @@
     background: var(--accent);
     animation: pulse 2s ease infinite;
   }
+
+  /* ── visual effects upgrade ── */
+  .orb {
+    position: fixed;
+    border-radius: 50%;
+    filter: blur(70px);
+    opacity: 0.45;
+    z-index: 2;
+    pointer-events: none;
+    mix-blend-mode: screen;
+    animation: orbFloat 18s ease-in-out infinite;
+  }
+  .orb-1 { width: 320px; height: 320px; background: radial-gradient(circle, rgba(180,140,255,0.55), transparent 70%); top: -90px; left: -110px; }
+  .orb-2 { width: 280px; height: 280px; background: radial-gradient(circle, rgba(255,140,202,0.45), transparent 70%); bottom: -70px; right: -90px; animation-delay: -9s; }
+  .orb-3 { width: 200px; height: 200px; background: radial-gradient(circle, rgba(100,180,255,0.4), transparent 70%); top: 40%; right: -60px; animation-delay: -4s; }
+
+  @keyframes orbFloat {
+    0%, 100% { transform: translate(0,0) scale(1); }
+    33% { transform: translate(40px,-30px) scale(1.12); }
+    66% { transform: translate(-25px,25px) scale(0.94); }
+  }
+
+  .vignette {
+    position: fixed; inset: 0; z-index: 3; pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.5) 100%);
+  }
+
+  #cursor-glow {
+    position: fixed;
+    width: 420px; height: 420px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(180,140,255,0.14), transparent 60%);
+    pointer-events: none;
+    z-index: 4;
+    transform: translate(-50%,-50%);
+    mix-blend-mode: screen;
+    opacity: 0;
+    transition: opacity 0.4s;
+  }
+
+  .card { will-change: transform; }
+
+  .avatar-wrap { transition: transform 0.4s cubic-bezier(0.22,1,0.36,1); }
+  .avatar-wrap:hover { transform: scale(1.07); }
+  .avatar-wrap:hover .avatar-ring { animation-duration: 1.1s; }
+
+  .badge-pro { position: relative; overflow: hidden; }
+  .badge-pro::after {
+    content: '';
+    position: absolute;
+    top: 0; left: -100%;
+    width: 60%; height: 100%;
+    background: linear-gradient(105deg, transparent, rgba(255,255,255,0.35), transparent);
+    animation: badgeShine 3.2s ease infinite;
+  }
+  @keyframes badgeShine { 0% { left: -100%; } 45%, 100% { left: 160%; } }
+
+  .link-item::after {
+    content: '';
+    position: absolute;
+    top: 0; left: -80%;
+    width: 50%; height: 100%;
+    background: linear-gradient(100deg, transparent, rgba(255,255,255,0.10), transparent);
+    transform: skewX(-18deg);
+    pointer-events: none;
+  }
+  .link-item:hover::after { left: 130%; transition: left 0.7s ease; }
+
+  .link-icon { transition: transform 0.25s cubic-bezier(0.22,1,0.36,1); }
+  .link-item:hover .link-icon { transform: scale(1.12) rotate(-5deg); }
+
+  .bar { box-shadow: 0 0 6px var(--glow); }
+
+  .soc-btn { position: relative; overflow: hidden; }
+
+  .ripple {
+    position: absolute;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(180,140,255,0.4), rgba(180,140,255,0.15));
+    transform: scale(0);
+    animation: rippleAnim 0.6s ease-out forwards;
+    pointer-events: none;
+  }
+  @keyframes rippleAnim { to { transform: scale(3.5); opacity: 0; } }
+
+  @media (max-width: 480px) {
+    .page {
+      padding: 40px 14px 60px;
+      padding-left: max(14px, env(safe-area-inset-left));
+      padding-right: max(14px, env(safe-area-inset-right));
+      padding-bottom: max(60px, env(safe-area-inset-bottom));
+    }
+    .card { max-width: 100%; }
+    .avatar-wrap { width: 84px; height: 84px; }
+    .bio { font-size: 13px; max-width: 260px; }
+    .stats-row { gap: 16px; }
+    .music-player, .link-item { padding: 13px 14px; border-radius: 13px; }
+    .link-icon { width: 36px; height: 36px; }
+    .soc-btn { width: 44px; height: 44px; }
+    .socials { gap: 12px; }
+    /* keep ambience subtle on small screens */
+    .orb { opacity: 0.22; filter: blur(50px); }
+    .orb-1 { width: 200px; height: 200px; }
+    .orb-2 { width: 170px; height: 170px; }
+    .orb-3 { display: none; }
+    .vignette { background: radial-gradient(ellipse at center, transparent 62%, rgba(0,0,0,0.4) 100%); }
+  }
+
+  @media (max-width: 360px) {
+    .page { padding: 32px 10px 50px; }
+    .avatar-wrap { width: 76px; height: 76px; }
+    .stats-row { gap: 12px; }
+    .badge { font-size: 10px; padding: 3px 7px; }
+  }
+
+  @media (min-width: 768px) {
+    .card { max-width: 470px; }
+  }
+
+  @media (hover: none) {
+    .link-item:hover { transform: none; box-shadow: 0 4px 24px rgba(0,0,0,0.25); }
+    .link-item:hover::before { opacity: 0; }
+    .link-item:active { transform: scale(0.97); border-color: var(--border-hover); }
+    .link-item:active::before { opacity: 1; }
+    .soc-btn:hover { transform: none; box-shadow: none; }
+    .soc-btn:active { transform: scale(0.9); border-color: var(--accent); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  }
 </style>
 </head>
 <body>
-<video autoplay muted loop playsinline id="bg-video" style="position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;">
+<video autoplay muted loop playsinline preload="auto" id="bg-video" style="position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;">
   <source src="ezgif-885a575178506cb8.webm" type="video/webm">
 </video>
 <div style="position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:1;pointer-events:none;"></div>
@@ -460,6 +620,12 @@
 
 <canvas id="bg-canvas"></canvas>
 <div class="noise"></div>
+
+<div class="orb orb-1"></div>
+<div class="orb orb-2"></div>
+<div class="orb orb-3"></div>
+<div class="vignette"></div>
+<div id="cursor-glow"></div>
 
 <div class="page">
   <div class="card">
@@ -470,12 +636,9 @@
         <div class="avatar-ring"></div>
         <div class="avatar-inner">
           <video autoplay muted loop playsinline style="width:100%;height:100%;object-fit:cover;border-radius:50%;">
-           <source src="scyth.webm" type="video/webm">
-            </video>
-          <source src="scyth.webm" type="video/webm">
-        </video>
+            <source src="scyth.webm" type="video/webm">
+          </video>
         </div>
-        <div class="online-dot"></div>
       </div>
 
       <div class="username">Tris</div>
@@ -492,17 +655,7 @@
 
       <div class="stats-row">
         <div class="stat">
-          <span class="stat-num">79</span>
-          <span class="stat-label">followers</span>
-        </div>
-        <div class="stat-divider"></div>
-        <div class="stat">
-          <span class="stat-num">139</span>
-          <span class="stat-label">following</span>
-        </div>
-        <div class="stat-divider"></div>
-        <div class="stat">
-          <span class="stat-num">0</span>
+          <span class="stat-num">1</span>
           <span class="stat-label">AI</span>
         </div>
       </div>
@@ -516,7 +669,7 @@
       </div>
     </div>
 
-    <div class="section-label">Favourite Song</div>
+    <div class="section-label">favorite :3 </div>
     <div class="music-player">
       <div class="music-thumb"><img src="mattich.jpg" style="width:100%;height:100%;object-fit:cover;border-radius:8px;"></div>
       <div class="music-info">
@@ -582,7 +735,7 @@
         </div>
         <span class="link-arrow">→</span>
       </a>
-      <a href="#" class="link-item" style="animation-delay:0.4s">
+      <a href="https://www.tiktok.com/@tris_blyat" class="link-item" style="animation-delay:0.4s" target="_blank" rel="noopener">
         <div class="link-icon ic-tiktok">
           <svg viewBox="0 0 24 24" fill="currentColor">
             <path d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z"/>
@@ -590,7 +743,20 @@
         </div>
         <div class="link-text">
           <div class="link-name">TikTok</div>
-          <div class="link-desc">@sapco</div>
+          <div class="link-desc">@tris_blyat</div>
+        </div>
+        <span class="link-arrow">→</span>
+      </a>
+
+      <a href="https://steamcommunity.com/profiles/76561198976825540/" class="link-item" style="animation-delay:0.45s" target="_blank" rel="noopener">
+        <div class="link-icon ic-steam">
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <path d="M11.979 0C5.678 0 .511 4.86.022 11.037l6.432 2.658c.545-.371 1.203-.59 1.912-.59.063 0 .125.004.188.006l2.861-4.142V8.91c0-2.495 2.028-4.524 4.524-4.524 2.494 0 4.524 2.031 4.524 4.527s-2.03 4.525-4.524 4.525h-.105l-4.076 2.911c0 .052.004.105.004.159 0 1.875-1.515 3.396-3.39 3.396-1.635 0-3.016-1.173-3.331-2.727L.436 15.27C1.862 20.307 6.486 24 11.979 24c6.627 0 11.999-5.373 11.999-12S18.605 0 11.979 0zM7.54 18.21l-1.473-.61c.262.543.714.999 1.314 1.25 1.297.539 2.793-.076 3.332-1.375.263-.63.264-1.319.005-1.949s-.75-1.121-1.377-1.383c-.624-.26-1.29-.249-1.878-.03l1.523.63c.956.4 1.409 1.5 1.009 2.455-.397.957-1.497 1.41-2.455 1.012H7.54zm11.415-9.303c0-1.662-1.353-3.015-3.015-3.015-1.665 0-3.015 1.353-3.015 3.015 0 1.665 1.35 3.015 3.015 3.015 1.663 0 3.015-1.35 3.015-3.015zm-5.273-.005c0-1.252 1.013-2.266 2.265-2.266 1.249 0 2.266 1.014 2.266 2.266 0 1.251-1.017 2.265-2.266 2.265-1.253 0-2.265-1.014-2.265-2.265z"/>
+          </svg>
+        </div>
+        <div class="link-text">
+          <div class="link-name">Steam</div>
+          <div class="link-desc">@Mint</div>
         </div>
         <span class="link-arrow">→</span>
       </a>
@@ -609,12 +775,6 @@
       <a href="https://music.youtube.com/@ketamlangnguoinuagram" class="soc-btn" title="Youtube Music">
         <svg viewBox="0 0 24 24" fill="currentColor">
           <path d="M12 0C5.376 0 0 5.376 0 12s5.376 12 12 12 12-5.376 12-12S18.624 0 12 0zm0 19.2c-3.978 0-7.2-3.222-7.2-7.2S8.022 4.8 12 4.8s7.2 3.222 7.2 7.2-3.222 7.2-7.2 7.2zm-1.44-4.32l4.8-2.88-4.8-2.88v5.76z"/>
-        </svg>
-      </a>
-
-      <a href="https://steamcommunity.com/profiles/76561198976825540/" class="soc-btn" title="Steam">
-        <svg viewBox="0 0 24 24" fill="currentColor">
-          <path d="M11.979 0C5.678 0 .511 4.86.022 11.037l6.432 2.658c.545-.371 1.203-.59 1.912-.59.063 0 .125.004.188.006l2.861-4.142V8.91c0-2.495 2.028-4.524 4.524-4.524 2.494 0 4.524 2.031 4.524 4.527s-2.03 4.525-4.524 4.525h-.105l-4.076 2.911c0 .052.004.105.004.159 0 1.875-1.515 3.396-3.39 3.396-1.635 0-3.016-1.173-3.331-2.727L.436 15.27C1.862 20.307 6.486 24 11.979 24c6.627 0 11.999-5.373 11.999-12S18.605 0 11.979 0zM7.54 18.21l-1.473-.61c.262.543.714.999 1.314 1.25 1.297.539 2.793-.076 3.332-1.375.263-.63.264-1.319.005-1.949s-.75-1.121-1.377-1.383c-.624-.26-1.29-.249-1.878-.03l1.523.63c.956.4 1.409 1.5 1.009 2.455-.397.957-1.497 1.41-2.455 1.012H7.54zm11.415-9.303c0-1.662-1.353-3.015-3.015-3.015-1.665 0-3.015 1.353-3.015 3.015 0 1.665 1.35 3.015 3.015 3.015 1.663 0 3.015-1.35 3.015-3.015zm-5.273-.005c0-1.252 1.013-2.266 2.265-2.266 1.249 0 2.266 1.014 2.266 2.266 0 1.251-1.017 2.265-2.266 2.265-1.253 0-2.265-1.014-2.265-2.265z"/>
         </svg>
       </a>
 
@@ -643,10 +803,11 @@ let vmB=typeof globalThis!=='undefined'?globalThis:typeof window!=='undefined'?w
   let W, H;
   const mouse = { x: -999, y: -999 };
 
-  const COUNT     = 90;
-  const LINK_DIST = 150;
-  const REPEL_R   = 130;
-  const pts       = [];
+  let COUNT     = 90;
+  let LINK_DIST = 150;
+  let DIM       = 1;      // global alpha damp on small screens
+  const REPEL_R = 130;
+  const pts     = [];
 
   function Particle() {
     this.x  = Math.random() * W;
@@ -659,6 +820,11 @@ let vmB=typeof globalThis!=='undefined'?globalThis:typeof window!=='undefined'?w
   function init() {
     W = canvas.width  = window.innerWidth;
     H = canvas.height = window.innerHeight;
+    // scale the effect with screen size — phones get a sparse, dim web
+    // instead of the dense desktop constellation that covers the view
+    COUNT     = Math.max(14, Math.min(90, Math.round(W * H / 14000)));
+    LINK_DIST = Math.max(80, Math.min(150, W * 0.12));
+    DIM       = W < 600 ? 0.55 : 1;
     pts.length = 0;
     for (let i = 0; i < COUNT; i++) pts.push(new Particle());
   }
@@ -688,7 +854,7 @@ let vmB=typeof globalThis!=='undefined'?globalThis:typeof window!=='undefined'?w
         const dx = pts[i].x - pts[j].x, dy = pts[i].y - pts[j].y;
         const d  = Math.sqrt(dx*dx + dy*dy);
         if (d < LINK_DIST) {
-          ctx.globalAlpha = (1 - d / LINK_DIST) * 0.55;
+          ctx.globalAlpha = (1 - d / LINK_DIST) * 0.55 * DIM;
           ctx.strokeStyle = '#b48cff';
           ctx.lineWidth   = 0.9;
           ctx.beginPath();
@@ -705,7 +871,7 @@ let vmB=typeof globalThis!=='undefined'?globalThis:typeof window!=='undefined'?w
       const d  = Math.sqrt(dx*dx + dy*dy);
       const R  = LINK_DIST * 1.6;
       if (d < R) {
-        ctx.globalAlpha = (1 - d / R) * 0.75;
+        ctx.globalAlpha = (1 - d / R) * 0.75 * DIM;
         ctx.strokeStyle = '#ff8cca';
         ctx.lineWidth   = 1.1;
         ctx.beginPath();
@@ -729,7 +895,7 @@ let vmB=typeof globalThis!=='undefined'?globalThis:typeof window!=='undefined'?w
 
     // ── dots ──────────────────────────────────────────────────────────────
     for (const p of pts) {
-      ctx.globalAlpha = 0.9;
+      ctx.globalAlpha = 0.9 * DIM;
       ctx.fillStyle   = '#b48cff';
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
@@ -745,6 +911,77 @@ let vmB=typeof globalThis!=='undefined'?globalThis:typeof window!=='undefined'?w
   window.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
 
   loop();
+})();
+</script>
+<script>
+(function () {
+  var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var fine = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  var glow = document.getElementById('cursor-glow');
+  var card = document.querySelector('.card');
+
+  // click ripple feedback on links & social buttons (all devices)
+  if (!reduced) {
+    var targets = document.querySelectorAll('.link-item, .soc-btn');
+    for (var i = 0; i < targets.length; i++) {
+      (function (el) {
+        el.addEventListener('pointerdown', function (e) {
+          var r = el.getBoundingClientRect();
+          var d = Math.max(r.width, r.height) * 1.2;
+          var s = document.createElement('span');
+          s.className = 'ripple';
+          s.style.width = s.style.height = d + 'px';
+          s.style.left = (e.clientX - r.left - d / 2) + 'px';
+          s.style.top = (e.clientY - r.top - d / 2) + 'px';
+          el.appendChild(s);
+          setTimeout(function () { s.remove(); }, 650);
+        });
+      })(targets[i]);
+    }
+  }
+
+  // cursor glow + 3D card tilt: desktop pointers only
+  if (!fine || reduced) { if (glow) glow.style.display = 'none'; return; }
+
+  var mx = innerWidth / 2, my = innerHeight / 2, gx = mx, gy = my;
+  var tx = 0, ty = 0, rx = 0, ry = 0;
+  var tiltOn = false;
+
+  document.addEventListener('mousemove', function (e) {
+    mx = e.clientX; my = e.clientY;
+    if (glow) glow.style.opacity = '1';
+    if (card) {
+      var r = card.getBoundingClientRect();
+      var nx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2);
+      var ny = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
+      tx = Math.max(-1.2, Math.min(1.2, nx));
+      ty = Math.max(-1.2, Math.min(1.2, ny));
+    }
+  });
+  document.addEventListener('mouseleave', function () {
+    tx = 0; ty = 0;
+    if (glow) glow.style.opacity = '0';
+  });
+
+  // wait for the entrance animation to finish before taking over transform
+  function enableTilt() {
+    if (!tiltOn && card) { tiltOn = true; card.style.animation = 'none'; }
+  }
+  if (card) {
+    card.addEventListener('animationend', enableTilt, { once: true });
+    setTimeout(enableTilt, 1200);
+  }
+
+  (function loop() {
+    gx += (mx - gx) * 0.12; gy += (my - gy) * 0.12;
+    if (glow) { glow.style.left = gx + 'px'; glow.style.top = gy + 'px'; }
+    if (card && tiltOn) {
+      rx += (ty * -3.5 - rx) * 0.07;
+      ry += (tx * 3.5 - ry) * 0.07;
+      card.style.transform = 'perspective(1000px) rotateX(' + rx.toFixed(2) + 'deg) rotateY(' + ry.toFixed(2) + 'deg)';
+    }
+    requestAnimationFrame(loop);
+  })();
 })();
 </script>
 </body>
