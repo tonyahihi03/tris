@@ -4,8 +4,21 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>isitmeyoulookingfor</title>
-<meta name="claude:search" content="A dark purple and black personal gamer profile site with Japanese mincho type. It opens on a single Start button, then an anime clip of a girl swinging a purple blade, synced to one purple sword slash, then both halves of the screen burn away in purple fire to reveal the page. Smooth scrolling reveals game ranks, a deck of gaming gear photos that deals out, a specs panel for the graphics card, processor and monitor, mouse and display settings with a game switcher, a live Discord status card under the name, the Discord avatar with display name and username, a music player with a seek bar and volume slider that reacts to the beat, and social links. Similar to a link-in-bio page or an esports player card.">
+<meta name="claude:search" content="A dark purple and black personal gamer profile site with Japanese mincho type. It opens on a single Start button, then an anime clip of a girl swinging a purple blade, synced to one purple sword slash, then both halves of the screen burn away in purple fire to reveal the page. Smooth scrolling reveals game ranks, a deck of gaming gear photos that deals out, a specs panel for the graphics card, processor and monitor, mouse and display settings with a game switcher, a live Discord status card under the name that shows the current game with its icon, the Discord avatar inside a ring of kanji with the display name, username and a row of round social link icons, a music player that fades in, with a seek bar and volume slider that reacts to the beat, and social links. Sharing the link shows a preview card. Similar to a link-in-bio page or an esports player card.">
 <meta name="theme-color" content="#06040a">
+<meta name="description" content="Mint's gamer page: ranks, gaming setup, game settings and a live Discord status.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MINT">
+<meta property="og:title" content="MINT">
+<meta property="og:description" content="Ranks, gaming setup, game settings and a live Discord status.">
+<meta property="og:url" content="https://tonyahihi03.github.io/tris/">
+<meta property="og:image" content="https://tonyahihi03.github.io/tris/assets/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="MINT, with Mint's Discord avatar">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/favicon.png" type="image/png" sizes="64x64">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <script>document.documentElement.classList.add('js');setTimeout(function(){if(!window.__siteOK)document.documentElement.classList.remove('js')},4000)</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -45,7 +58,8 @@ ul,dl,dd{margin:0;padding:0;list-style:none}
 .rail a[aria-current=true]::before{opacity:1;background:var(--ink);transform:scale(1.6)}
 
 /* slides */
-section{position:relative;min-height:100svh;display:flex;align-items:center;padding-block:clamp(96px,10vw,150px)}
+section{position:relative;display:flex;align-items:center;padding-block:clamp(96px,10vw,150px)}
+#find-me{min-height:72svh}
 .scene{overflow:clip}
 .band{background:var(--shrine);clip-path:polygon(0 var(--cut),100% 0,100% calc(100% - var(--cut)),0 100%);margin-block:calc(var(--cut) * -1);z-index:1}
 .head{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:20px 32px;margin-bottom:clamp(28px,4vw,52px)}
@@ -53,7 +67,7 @@ section{position:relative;min-height:100svh;display:flex;align-items:center;padd
 .fx-on .ghost{will-change:transform;transform:translate3d(0,calc(-50% + (.5 - var(--c,.5)) * 40vh),0) rotate(calc((var(--c,.5) - .5) * 18deg))}
 
 /* hero */
-.hero{isolation:isolate;overflow:hidden}
+.hero{min-height:100svh;isolation:isolate;overflow:hidden}
 .hero::before{content:"";position:absolute;inset:0 -20vw 0 0;z-index:-1;background:var(--shrine);clip-path:polygon(calc(66% - 10vw) 0,100% 0,100% 100%,calc(47% - 10vw) 100%);transform:translate3d(calc(var(--p,0) * 16vw),0,0)}
 .bgv{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.3;z-index:-2}
 .hero .wrap{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:clamp(24px,4vw,64px);align-items:center}
@@ -63,11 +77,8 @@ section{position:relative;min-height:100svh;display:flex;align-items:center;padd
 .name span{display:block}
 .name .a{clip-path:polygon(0 0,100% 0,100% 40%,0 64%);transform:translateX(calc(var(--p,0) * -10vw))}
 .name .b{position:absolute;inset:0;color:var(--violet);clip-path:polygon(0 64%,100% 40%,100% 100%,0 100%);transform:translate(calc(.05em + var(--p,0) * 10vw),.022em)}
-.cutl{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
-.cutl line{stroke:var(--red);stroke-width:2.5;vector-effect:non-scaling-stroke}
-.kana{flex:none;display:flex;flex-direction:column;align-items:center;gap:12px;padding-top:.3em;font:800 clamp(18px,1.9vw,26px)/1 var(--jp);color:var(--red)}
+.kana{flex:none;display:flex;flex-direction:column;align-items:center;padding-top:.3em;font:800 clamp(18px,1.9vw,26px)/1 var(--jp);color:var(--red)}
 .kana .kt{writing-mode:vertical-rl;letter-spacing:.28em}
-.seal{display:grid;place-items:center;width:1.75em;height:1.75em;border-radius:.22em;background:var(--red);color:var(--void);font-size:1.05em;transform:rotate(-7deg)}
 .tags{display:flex;flex-wrap:wrap;gap:8px}
 .tags li{padding:4px 12px;border:1px solid var(--line);border-radius:999px;font-size:14px;font-weight:500}
 .tags li:first-child{border-color:var(--violet);color:var(--violet)}
@@ -97,10 +108,10 @@ section{position:relative;min-height:100svh;display:flex;align-items:center;padd
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .bio{margin:22px 0 0;font-size:17px;max-width:34ch}
 .bio span{display:block;color:var(--dusk)}
-.stats{display:flex;flex-wrap:wrap;gap:12px 36px;margin-top:26px}
-.stats div{display:flex;flex-direction:column-reverse}
-.stats dd{font:800 clamp(27px,2.9vw,36px)/1.1 var(--disp)}
-.stats dt{color:var(--dusk);font-size:14px}
+.stats{margin:14px 0 0}
+.stats div{display:flex;gap:.45em;font-size:15px}
+.stats dt{color:var(--dusk)}
+.stats dd{margin:0;font-weight:600}
 
 /* song player */
 .player{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:30px}
@@ -149,13 +160,14 @@ section{position:relative;min-height:100svh;display:flex;align-items:center;padd
 .who span{color:var(--dusk);font-size:15px;transition:color .2s}
 .who:hover span{color:var(--ink)}
 .who.late{animation:presIn .9s cubic-bezier(.2,.8,.2,1) both}
+.qk{display:flex;gap:8px;margin-top:14px}
+.qk a{display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--line);border-radius:50%;background:rgba(6,4,10,.55);transition:border-color .2s,background-color .2s}
+.qk a:hover{border-color:var(--violet);background:var(--shrine)}
+.qk svg{width:19px;height:19px;fill:var(--ink)}
 .domain svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .domain .spin{transform-box:view-box;transform-origin:center;animation:spin 90s linear infinite}
-.domain .spin2{transform-box:view-box;transform-origin:center;animation:spin 140s linear infinite reverse}
 .domain text{font:900 23px var(--jp);fill:var(--ink);opacity:.72}
 .face{position:absolute;inset:25%;border-radius:50%;isolation:isolate;transform:scale(calc(1 + var(--beat,0) * .035))}
-.face::before{content:"";position:absolute;inset:-5px;border-radius:50%;background:conic-gradient(var(--violet),var(--red),var(--violet));animation:spin 5s linear infinite}
-.face::after{content:"";position:absolute;inset:-24%;z-index:-1;border-radius:50%;background:radial-gradient(closest-side,rgba(255,51,88,.9) 64%,rgba(255,51,88,.45) 75%,rgba(177,140,255,.22) 87%,transparent);opacity:var(--beat,0);transform:scale(calc(.9 + var(--beat,0) * .16))}
 .face img,.face video{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:cover;background:var(--void)}
 @keyframes spin{to{transform:rotate(360deg)}}
 
@@ -165,18 +177,15 @@ section{position:relative;min-height:100svh;display:flex;align-items:center;padd
 .hero-in .hero .h{opacity:1;transform:none;transition:opacity .95s ease,transform 1.2s cubic-bezier(.2,.8,.2,1);transition-delay:calc(var(--i,0) * 110ms + 450ms)}
 .hero-in .name .a{opacity:1;animation:inA 1.35s .2s cubic-bezier(.2,.8,.2,1) backwards}
 .hero-in .name .b{opacity:1;animation:inB 1.35s .2s cubic-bezier(.2,.8,.2,1) backwards}
-.hero-in .cutl{animation:wipe .65s 1.2s cubic-bezier(.6,0,.2,1) backwards}
 .hero-in .domain{opacity:1;animation:popIn 1.45s .3s cubic-bezier(.2,1.25,.35,1) backwards}
 .hero-in .who{opacity:1;transition:opacity .9s ease 1.1s}
+.js .qk{opacity:0}
+.hero-in .qk{opacity:1;transition:opacity .9s ease 1.3s}
 .js .kana .kt{opacity:0}
-.js .seal{opacity:0}
 .hero-in .kana .kt{opacity:1;animation:kanaIn 1.05s .9s cubic-bezier(.2,.8,.2,1) backwards}
-.hero-in .seal{opacity:1;animation:stamp .5s 1.6s cubic-bezier(.3,1.5,.5,1) backwards}
 @keyframes kanaIn{from{opacity:0;transform:translateY(-24px)}}
-@keyframes stamp{from{opacity:0;transform:scale(2.2) rotate(8deg)}}
 @keyframes inA{from{opacity:0;transform:translateX(-16vw)}}
 @keyframes inB{from{opacity:0;transform:translateX(16vw)}}
-@keyframes wipe{from{clip-path:inset(-30% 110% -30% -10%)}to{clip-path:inset(-30% -10% -30% -10%)}}
 @keyframes popIn{from{opacity:0;transform:scale(.7) rotate(-12deg)}}
 
 /* one-shot reveals for headings */
@@ -313,13 +322,13 @@ section{position:relative;min-height:100svh;display:flex;align-items:center;padd
   .hero::before{inset:0;clip-path:polygon(0 0,100% 0,100% 30%,0 46%);transform:translate3d(0,calc(var(--p,0) * -12vh),0)}
   .hero .wrap{grid-template-columns:minmax(0,1fr)}
   .side{order:-1}
-  .domain{width:min(340px,82vw)}
+  .domain{width:min(290px,74vw)}
+  .who b{display:none}
 }
 @media (max-width:480px){.top{gap:6px}.top nav a{padding:0 7px;font-size:14px}}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
-  .js .rv,.js .hero .h,.js .name .a,.js .name .b,.js .domain,.js .who,.js .sd>span,.js .kana .kt,.js .seal{opacity:1;transform:none}
-  .js .seal{transform:rotate(-7deg)}
+  .js .rv,.js .hero .h,.js .name .a,.js .name .b,.js .domain,.js .who,.js .sd>span,.js .kana .kt,.js .qk{opacity:1;transform:none}
   .js .spec .rv{transform:none}
 }
 </style>
@@ -359,8 +368,8 @@ section{position:relative;min-height:100svh;display:flex;align-items:center;padd
   <div class="wrap">
     <div class="copy">
       <div class="title">
-        <h1 class="name" aria-label="Mint"><span class="a" aria-hidden="true">Mint</span><span class="b" aria-hidden="true">Mint</span><svg class="cutl" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="-4" y1="64.96" x2="104" y2="39.04"/></svg></h1>
-        <div class="kana" aria-hidden="true" lang="ja"><span class="kt">ミント</span><span class="seal">斬</span></div>
+        <h1 class="name" aria-label="Mint"><span class="a" aria-hidden="true">Mint</span><span class="b" aria-hidden="true">Mint</span></h1>
+        <div class="kana" aria-hidden="true" lang="ja"><span class="kt">ミント</span></div>
       </div>
       <div class="pres h" id="pres" style="--i:0" hidden>
         <span class="pv"><img src="assets/avatar.webp" alt="" width="56" height="56" referrerpolicy="no-referrer" data-want="" hidden><span class="lt" aria-hidden="true" hidden></span><i class="pdot" data-s="offline"></i></span>
@@ -396,24 +405,19 @@ section{position:relative;min-height:100svh;display:flex;align-items:center;padd
     <div class="domain">
       <svg viewBox="0 0 400 400" aria-hidden="true">
         <defs>
-          <radialGradient id="glow"><stop offset="0" stop-color="#7c3aed" stop-opacity=".55"/><stop offset="1" stop-color="#7c3aed" stop-opacity="0"/></radialGradient>
           <path id="ringp" d="M200,200 m-177,0 a177,177 0 1,1 354,0 a177,177 0 1,1 -354,0"/>
         </defs>
-        <circle cx="200" cy="200" r="196" fill="url(#glow)"/>
         <g class="spin"><text><textPath href="#ringp" textLength="1108" lengthAdjust="spacing">領域展開　伏魔御廚子　解　捌　領域展開　伏魔御廚子　解　捌　</textPath></text></g>
-        <g class="spin2" transform="rotate(-90 200 200)">
-          <circle cx="200" cy="200" r="150" fill="none" stroke="#a99bc9" stroke-opacity=".55" stroke-width="10" stroke-dasharray="1.4 11.69"/>
-          <circle cx="200" cy="200" r="150" fill="none" stroke="#b18cff" stroke-width="22" stroke-dasharray="2.2 76.34"/>
-        </g>
-        <g fill="#ff3358">
-          <polygon points="300,34 384,128 380,131 294,40"/>
-          <polygon points="276,52 368,154 365,157 271,58"/>
-          <polygon points="22,262 120,372 116,374 18,266"/>
-        </g>
       </svg>
-      <div class="face"><img src="assets/avatar.webp" alt="Mint's avatar" width="560" height="560" fetchpriority="high"></div>
+      <div class="face"><img src="assets/avatar.webp" alt="Mint's avatar" width="512" height="512" fetchpriority="high"></div>
     </div>
     <a class="who" id="who" href="#" target="_blank" rel="noopener" title="Open my Discord profile" hidden><b id="who-n"></b><span id="who-u"></span></a>
+    <ul class="qk" aria-label="Quick links">
+      <li><a href="https://steamcommunity.com/profiles/76561198976825540/" target="_blank" rel="noopener" aria-label="Steam" title="Steam"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.98 0C5.68 0 .51 4.86.02 11.04l6.43 2.66a3.4 3.4 0 0 1 1.92-.59h.19l2.86-4.14V8.91a4.53 4.53 0 1 1 4.52 4.53h-.1l-4.08 2.91v.16a3.39 3.39 0 0 1-6.72.67L.44 15.27A12 12 0 1 0 11.98 0zM7.54 18.21l-1.47-.61a2.55 2.55 0 0 0 4.65-.12 2.55 2.55 0 0 0-1.37-3.33 2.54 2.54 0 0 0-1.88-.03l1.52.63a1.88 1.88 0 1 1-1.45 3.46zm11.42-9.3a3.02 3.02 0 1 0-6.03 0 3.02 3.02 0 0 0 6.03 0zm-5.28 0a2.27 2.27 0 1 1 4.53 0 2.27 2.27 0 0 1-4.53 0z"/></svg></a></li>
+      <li><a href="https://www.instagram.com/tmt_tris/" target="_blank" rel="noopener" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.16c3.2 0 3.58.01 4.85.07 3.25.15 4.77 1.69 4.92 4.92.06 1.27.07 1.65.07 4.85s-.01 3.58-.07 4.85c-.15 3.23-1.66 4.77-4.92 4.92-1.27.06-1.64.07-4.85.07s-3.58-.01-4.85-.07c-3.26-.15-4.77-1.7-4.92-4.92-.06-1.27-.07-1.64-.07-4.85s.01-3.58.07-4.85C2.38 3.92 3.9 2.38 7.15 2.23 8.42 2.17 8.8 2.16 12 2.16zM12 0C8.74 0 8.33.01 7.05.07 2.7.27.27 2.69.07 7.05.01 8.33 0 8.74 0 12s.01 3.67.07 4.95c.2 4.36 2.62 6.78 6.98 6.98 1.28.06 1.69.07 4.95.07s3.67-.01 4.95-.07c4.35-.2 6.78-2.62 6.98-6.98.06-1.28.07-1.69.07-4.95s-.01-3.67-.07-4.95c-.2-4.35-2.62-6.78-6.98-6.98C15.67.01 15.26 0 12 0zm0 5.84a6.16 6.16 0 1 0 0 12.32 6.16 6.16 0 0 0 0-12.32zM12 16a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm6.41-11.85a1.44 1.44 0 1 0 0 2.88 1.44 1.44 0 0 0 0-2.88z"/></svg></a></li>
+      <li><a href="https://discord.com/users/650593260045074448" target="_blank" rel="noopener" aria-label="Discord" title="Discord"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.32 4.37a19.8 19.8 0 0 0-4.89-1.52.07.07 0 0 0-.08.04c-.21.38-.44.86-.6 1.25a18.3 18.3 0 0 0-5.49 0 12.6 12.6 0 0 0-.62-1.25.08.08 0 0 0-.08-.04 19.7 19.7 0 0 0-4.88 1.52.07.07 0 0 0-.03.03C.53 9.05-.32 13.58.1 18.06a.08.08 0 0 0 .03.06 19.9 19.9 0 0 0 5.99 3.03.08.08 0 0 0 .09-.03c.46-.63.87-1.3 1.22-1.99a.08.08 0 0 0-.04-.11 13.1 13.1 0 0 1-1.87-.89.08.08 0 0 1-.01-.13l.37-.29a.07.07 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.06 0a.07.07 0 0 1 .08.01l.37.29a.08.08 0 0 1-.01.13c-.6.35-1.22.65-1.87.89a.08.08 0 0 0-.04.11c.36.7.77 1.36 1.22 1.99a.08.08 0 0 0 .09.03 19.8 19.8 0 0 0 6-3.03.08.08 0 0 0 .03-.05c.5-5.18-.84-9.67-3.55-13.66a.06.06 0 0 0-.03-.03zM8.02 15.33c-1.18 0-2.16-1.09-2.16-2.42s.96-2.42 2.16-2.42c1.21 0 2.18 1.1 2.16 2.42 0 1.33-.96 2.42-2.16 2.42zm7.97 0c-1.18 0-2.15-1.09-2.15-2.42s.95-2.42 2.15-2.42c1.21 0 2.18 1.1 2.16 2.42 0 1.33-.95 2.42-2.16 2.42z"/></svg></a></li>
+      <li><a href="https://locket.cam/shikii" target="_blank" rel="noopener" aria-label="Locket" title="Locket"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 2.9 4.5 6.6 4.5c2.2 0 3.8 1.3 5.4 3.2 1.6-1.9 3.2-3.2 5.4-3.2 3.7 0 5.7 3.9 4.2 7.3C19.5 16.4 12 21 12 21z"/></svg></a></li>
+    </ul>
     </div>
   </div>
 </section>
@@ -537,7 +541,7 @@ window.__siteOK = true;
    slashY / slashAngle: where the cut crosses the clip (0 = top, 1 = bottom) and its tilt in degrees
    avatarVideo / bgVideo: optional webm videos for the avatar circle and the first slide */
 const CONFIG = {
-  song: 'assets/stay-at-your-house.mp3', songTitle: 'I Really Want to Stay at Your House', songLength: 227.8, songVolume: 0.5, autoplaySong: true,
+  song: 'assets/stay-at-your-house-aac.mp4', songFallback: 'assets/stay-at-your-house.mp3', songTitle: 'I Really Want to Stay at Your House', songLength: 227.8, songVolume: 0.5, autoplaySong: true,
   introVideo: 'assets/intro.mp4', introVideoWebm: 'assets/intro.webm', introImage: 'assets/intro.webp', slashAt: 1.1, slashY: 0.64, slashAngle: 6,
   slashSound: 'assets/sfx-slash.mp3', slashHit: 0.34, slashGain: 0.85,
   burnSound: 'assets/sfx-burn.mp3', burnGain: 0.9, burnMs: 1900,
@@ -587,9 +591,9 @@ function setPlaying(on) {
   if (!np.classList.contains('nofile')) npState.textContent = on ? 'Now playing' : 'Paused';
   if (on) startBeat();
 }
-if (CONFIG.song) song.src = CONFIG.song;
+if (CONFIG.song) song.src = !CONFIG.songFallback || song.canPlayType('audio/mp4; codecs="mp4a.40.2"') ? CONFIG.song : CONFIG.songFallback;
 song.addEventListener('play', () => { if (!song.muted) setPlaying(true); });
-song.addEventListener('playing', () => { if (!song.muted) setPlaying(true); });
+song.addEventListener('playing', () => { if (!song.muted) { setPlaying(true); fadeStart(); } });
 song.addEventListener('pause', () => setPlaying(false));
 song.addEventListener('error', () => { np.classList.add('nofile'); setPlaying(false); npState.textContent = 'Song file not found'; });
 /* seek bar: drag to any minute or second of the song */
@@ -631,7 +635,7 @@ function unlockSong() {
   const done = () => { unlocking = false; song.muted = false; };
   if (!p) { done(); return; }
   const at = +seekIn.value || 0;
-  p.then(() => { done(); if (wantPlay) setPlaying(true); else { song.pause(); song.currentTime = at; } }).catch(done);
+  p.then(() => { done(); if (wantPlay) { setPlaying(true); fadeStart(); } else { song.pause(); song.currentTime = at; } }).catch(done);
 }
 playBtn.addEventListener('click', () => {
   if (!CONFIG.song) { npState.textContent = 'Song file not added yet'; return; }
@@ -639,7 +643,7 @@ playBtn.addEventListener('click', () => {
   if (song.paused) playSong(); else { wantPlay = false; song.pause(); }
 });
 
-/* the bars and the avatar glow follow the beat (only for a song file on this site) */
+/* the bars and the avatar pulse follow the beat (only for a song file on this site) */
 const face = $('.face'), barEls = [...np.querySelectorAll('.bars i')];
 let an = null, songGain = null, fbins = null, beatRaf = 0, bassAvg = 0, beat = 0;
 function hookSong() {
@@ -714,6 +718,20 @@ muteBtn.addEventListener('click', () => {
   applyVol();
 });
 function duck(k) { duckK = k; applyVol(); }
+let fadeNext = false, fadeRaf = 0;
+function fadeArm() { fadeNext = true; cancelAnimationFrame(fadeRaf); duckK = 0; applyVol(true); }
+function fadeStart() {
+  if (!fadeNext) return;
+  fadeNext = false;
+  if (reduce) { duck(1); return; }
+  const t0 = performance.now(), ms = 2000;
+  const step = t => {
+    const k = Math.min(1, (t - t0) / ms);
+    duckK = k * k; applyVol(true);
+    fadeRaf = k < 1 ? requestAnimationFrame(step) : 0;
+  };
+  fadeRaf = requestAnimationFrame(step);
+}
 applyVol(true);
 
 /* number count-up */
@@ -1113,7 +1131,7 @@ function endIntro(skipped) {
   skipBtn.hidden = true;
   lockSite(false);
   heroIn();
-  if (me.autoplay && CONFIG.autoplaySong) playSong();
+  if (me.autoplay && CONFIG.autoplaySong) { if (song.paused) fadeArm(); playSong(); }
   onScroll();
   setTimeout(() => {
     if (run) return;
@@ -1343,7 +1361,8 @@ function clock(sec) {
 }
 function actImage(a) {
   const v = a.assets && a.assets.large_image;
-  if (!v || typeof v !== 'string') return '';
+  const app = /^\d+$/.test(a.application_id || '') ? a.application_id : '';
+  if (!v || typeof v !== 'string') return app ? 'https://dcdn.dstn.to/app-icons/' + app + '?size=128' : '';
   if (v.startsWith('mp:external/')) return 'https://media.discordapp.net/external/' + v.slice(12);
   if (v.startsWith('mp:')) return 'https://media.discordapp.net/' + v.slice(3);
   if (v.startsWith('spotify:')) return 'https://i.scdn.co/image/' + encodeURIComponent(v.slice(8));
