@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>isitmeyoulookingfor</title>
-<meta name="claude:search" content="A dark purple and black personal gamer profile site with Japanese mincho type. It opens with a click-to-enter screen, then an anime clip of a girl swinging a purple blade, synced to one purple sword slash, then both halves of the screen burn away in purple fire to reveal the page. Smooth scrolling reveals game ranks, a deck of gaming gear photos that deals out, mouse and display settings with a game switcher, a live Discord status card under the name, a music player with a seek bar and volume slider that reacts to the beat, and social links. Similar to a link-in-bio page or an esports player card.">
+<meta name="claude:search" content="A dark purple and black personal gamer profile site with Japanese mincho type. It opens with a click-to-enter screen, then an anime clip of a girl swinging a purple blade, synced to one purple sword slash, then both halves of the screen burn away in purple fire to reveal the page. Smooth scrolling reveals game ranks, a deck of gaming gear photos that deals out, a specs panel for the graphics card, processor and monitor, mouse and display settings with a game switcher, a live Discord status card under the name, a music player with a seek bar and volume slider that reacts to the beat, and social links. Similar to a link-in-bio page or an esports player card.">
 <meta name="theme-color" content="#06040a">
 <script>document.documentElement.classList.add('js');setTimeout(function(){if(!window.__siteOK)document.documentElement.classList.remove('js')},4000)</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -210,6 +210,20 @@ section{position:relative;min-height:100svh;display:flex;align-items:center;padd
 @media (max-width:760px){.plate .kb{width:94%}.plate .pad{width:76%}.plate .mouse{width:90%}}
 .track .cat{display:block;margin-top:16px;color:var(--violet);font-size:14px;font-weight:500}
 .track li>b{display:block;font-weight:600;font-size:17px;line-height:1.35}
+/* specs: the PC behind the gear, one card per part with its headline number */
+.specs{margin-top:clamp(64px,8vw,110px)}
+.sub{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;font-size:clamp(28px,3.4vw,40px);padding-bottom:18px;border-bottom:1px solid var(--line)}
+.sub .jp{font-size:15px;letter-spacing:.4em;color:var(--red)}
+.spec{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(14px,2vw,28px);margin-top:clamp(24px,3vw,36px)}
+@media (max-width:860px){.spec{grid-template-columns:minmax(0,1fr)}}
+.spec li{position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;padding:clamp(22px,2.4vw,30px);border-radius:22px;background:linear-gradient(#1f1038,#110a1d);box-shadow:0 22px 44px rgba(0,0,0,.36),inset 0 0 0 1px rgba(241,236,255,.07)}
+.spec .mk{position:absolute;right:-.06em;bottom:-.22em;z-index:-1;font:800 clamp(140px,14vw,190px)/1 var(--jp);color:rgba(177,140,255,.07);pointer-events:none;user-select:none}
+.spec .cat{color:var(--violet);font-size:14px;font-weight:500}
+.spec .big{margin:12px 0 20px;font:800 clamp(56px,6.2vw,84px)/.95 var(--disp);font-variant-numeric:tabular-nums;white-space:nowrap}
+.spec .big small{font-size:.34em;color:var(--dusk);margin-left:.22em}
+.spec li>b{font-weight:600;font-size:17px;line-height:1.35}
+.spec .note{margin-top:3px;color:var(--dusk);font-size:14px}
+.js .spec .rv{transform:translateY(30px)}
 
 /* settings */
 .sw{position:relative;display:inline-grid;grid-template-columns:1fr 1fr;padding:4px;border-radius:999px;background:rgba(6,4,10,.5);border:1px solid var(--line)}
@@ -296,6 +310,7 @@ section{position:relative;min-height:100svh;display:flex;align-items:center;padd
   *,*::before,*::after{animation:none!important;transition:none!important}
   .js .rv,.js .hero .h,.js .name .a,.js .name .b,.js .domain,.js .sd>span,.js .kana .kt,.js .seal{opacity:1;transform:none}
   .js .seal{transform:rotate(-7deg)}
+  .js .spec .rv{transform:none}
 }
 </style>
 </head>
@@ -413,6 +428,14 @@ section{position:relative;min-height:100svh;display:flex;align-items:center;padd
       <li><div class="plate"><img class="mouse" src="assets/gear-mouse.webp" alt="Logitech G Pro X Superlight 2 mouse in black, seen from the side" width="1000" height="332" loading="lazy" decoding="async"></div><span class="cat">Mouse</span><b>Logitech G Pro X Superlight 2 Black</b></li>
       <li><div class="plate"><img class="photo" src="assets/gear-mic.webp" alt="Razer Seiren Mini microphone on a desk lit in purple" width="800" height="600" loading="lazy" decoding="async"><span class="shade" aria-hidden="true"></span></div><span class="cat">Microphone</span><b>Razer Seiren Mini</b></li>
     </ul>
+    <div class="specs">
+      <h3 class="sub rv"><span class="jp" aria-hidden="true" lang="ja">性能</span>Specs</h3>
+      <ul class="spec">
+        <li class="rv" style="--i:0"><span class="mk" aria-hidden="true" lang="ja">描</span><span class="cat">Graphics card</span><span class="big"><span data-n="16">16</span><small>GB</small></span><b>NVIDIA GeForce RTX 5070 Ti</b><span class="note">GDDR7 video memory</span></li>
+        <li class="rv" style="--i:1"><span class="mk" aria-hidden="true" lang="ja">脳</span><span class="cat">Processor</span><span class="big"><span data-n="5.6">5.6</span><small>GHz</small></span><b>Intel Core i7-14700KF</b><span class="note">20 cores · 28 threads · max turbo</span></li>
+        <li class="rv" style="--i:2"><span class="mk" aria-hidden="true" lang="ja">映</span><span class="cat">Monitor</span><span class="big"><span data-n="240">240</span><small>Hz</small></span><b>MSI MAG 274QF X24</b><span class="note">27″ · 2560×1440 · Rapid IPS</span></li>
+      </ul>
+    </div>
   </div>
 </section>
 
@@ -710,7 +733,8 @@ const countIO = hasIO ? new IntersectionObserver(entries => {
     countIO.unobserve(e.target);
   }
 }, { threshold: 0.6 }) : null;
-if (countIO) document.querySelectorAll('#p-val .grp').forEach(g => countIO.observe(g));
+if (countIO) document.querySelectorAll('#p-val .grp, .spec li').forEach(g => countIO.observe(g));
+if (countIO && !reduce) document.querySelectorAll('.spec [data-n]').forEach(n => { n.textContent = '0'; });
 
 /* gear deck: the cards start as a fanned stack and deal out to their spots
    over a short stretch of scrolling, with no pinning */
