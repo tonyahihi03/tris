@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>isitmeyoulookingfor</title>
-<meta name="claude:search" content="A dark purple and black personal gamer profile site with Japanese mincho type. It opens with a click-to-enter screen, then an anime clip of a girl swinging a purple blade, synced to one purple sword slash, then both halves of the screen burn away in purple fire to reveal the page. Smooth scrolling reveals game ranks, a deck of gaming gear photos that deals out, a specs panel for the graphics card, processor and monitor, mouse and display settings with a game switcher, a live Discord status card under the name, a music player with a seek bar and volume slider that reacts to the beat, and social links. Similar to a link-in-bio page or an esports player card.">
+<meta name="claude:search" content="A dark purple and black personal gamer profile site with Japanese mincho type. It opens on a single question-mark button wrapped in purple fire, then an anime clip of a girl swinging a purple blade, synced to one purple sword slash, then both halves of the screen burn away in purple fire to reveal the page. Smooth scrolling reveals game ranks, a deck of gaming gear photos that deals out, a specs panel for the graphics card, processor and monitor, mouse and display settings with a game switcher, a live Discord status card under the name, a music player with a seek bar and volume slider that reacts to the beat, and social links. Similar to a link-in-bio page or an esports player card.">
 <meta name="theme-color" content="#06040a">
 <script>document.documentElement.classList.add('js');setTimeout(function(){if(!window.__siteOK)document.documentElement.classList.remove('js')},4000)</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -279,7 +279,7 @@ section{position:relative;min-height:100svh;display:flex;align-items:center;padd
 .stage.cut .bg{opacity:0}
 .cam{position:absolute;inset:0}
 .stage{position:absolute;inset:0;overflow:hidden;opacity:0;background:var(--void)}
-.gating .stage{opacity:.16}
+.gating .stage{opacity:0}
 .stage .bg{position:absolute;inset:-6%;width:112%;height:112%;max-width:none;object-fit:cover;opacity:.85}
 .frame{position:absolute;left:50%;top:50%;width:min(92vw,1000px,calc((100svh - 150px) * 1.796));aspect-ratio:492/274;transform:translate(-50%,-50%)}
 .frame video{visibility:hidden}
@@ -289,15 +289,17 @@ section{position:relative;min-height:100svh;display:flex;align-items:center;padd
 .stage i{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 50%,transparent 45%,rgba(6,4,10,.72) 100%),linear-gradient(rgba(43,15,87,.14),rgba(43,15,87,.14))}
 .fxc,.burn{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .burn{display:none}
-#gate{position:absolute;inset:0;z-index:2;display:none;width:100%;height:100%;padding:0;border:0;background:transparent;place-items:center;align-content:center;gap:16px}
+/* the way in: one "?" in the middle, wrapped in purple fire */
+#gate{position:absolute;inset:0;z-index:2;display:none;width:100%;height:100%;padding:0;border:0;background:transparent;place-items:center}
 .gating #gate{display:grid}
-#gate::before{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:linear-gradient(90deg,transparent,var(--red) 25%,var(--red) 75%,transparent);opacity:.75}
-#gate .lbl{position:relative;display:inline-flex;align-items:center;gap:10px;padding:13px 24px;border-radius:999px;background:var(--void);border:1px solid var(--line);font-weight:600;font-size:16px;transition:border-color .25s}
-#gate .lbl svg{width:18px;height:18px;fill:none;stroke:var(--ink);stroke-width:1.8}
-#gate small{position:relative;color:var(--dusk);font-size:14px;margin-top:40px}
-#gate:hover .lbl,#gate:focus-visible .lbl{border-color:var(--red)}
 #gate:focus-visible{outline:none}
-#gate:focus-visible .lbl{outline:2px solid var(--violet);outline-offset:3px}
+.orb{--d:clamp(104px,15vw,132px);position:relative;display:grid;place-items:center;width:var(--d);height:var(--d)}
+.orb .fire{position:absolute;left:50%;top:50%;width:calc(var(--d) * 2.8);height:calc(var(--d) * 2.8);max-width:none;transform:translate(-50%,-56%);pointer-events:none}
+.orb .core{position:relative;display:grid;place-items:center;width:100%;height:100%;border-radius:50%;background:radial-gradient(circle at 50% 38%,#1d0c36,#07040c 72%);box-shadow:inset 0 0 0 1px rgba(177,140,255,.3);transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+.orb .q{font:800 calc(var(--d) * .5)/1 var(--disp);color:var(--ink);transform:translateY(.02em)}
+#gate:hover .core,#gate:focus-visible .core{transform:scale(1.05)}
+#gate:focus-visible .core{outline:2px solid var(--violet);outline-offset:5px}
+.nofire .orb .core{box-shadow:inset 0 0 0 1px var(--violet)}
 #skip{position:absolute;z-index:3;right:max(16px,env(safe-area-inset-right,0px));bottom:max(16px,env(safe-area-inset-bottom,0px));min-height:44px;padding:0 20px;border-radius:999px;border:1px solid var(--line);background:rgba(6,4,10,.6);font-weight:500;font-size:15px}
 
 @media (max-width:860px){
@@ -321,7 +323,7 @@ section{position:relative;min-height:100svh;display:flex;align-items:center;padd
     <canvas class="burn" aria-hidden="true"></canvas>
     <canvas class="fxc" aria-hidden="true"></canvas>
   </div>
-  <button id="gate" type="button"><span class="lbl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>Click to enter</span><small>Sound on</small></button>
+  <button id="gate" type="button" aria-label="Enter the site (plays sound)"><span class="orb" aria-hidden="true"><canvas class="fire"></canvas><span class="core"><span class="q">?</span></span></span></button>
   <button id="skip" type="button" hidden>Skip intro</button>
 </div>
 
@@ -1075,6 +1077,92 @@ function onScreen(P, d, W, H) {
   return [[P[0] + d[0] * t0, P[1] + d[1] * t0], [P[0] + d[0] * t1, P[1] + d[1] * t1]];
 }
 function rewindClip() { if (clip) { try { clip.pause(); clip.currentTime = 0; } catch {} } }
+/* ---------- the entry button's fire: a small WebGL canvas behind the "?" disc. Flames rise from the
+   disc's edge, short along the bottom and tall over the top, and grow a little on hover ---------- */
+const fireCv = gate.querySelector('.fire'), fireCore = gate.querySelector('.core');
+const FIRE_FS = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform vec2 R;
+uniform float B, T, H, A;
+float h21(vec2 p) { p = fract(p * vec2(234.34, 435.345)); p += dot(p, p + 34.23); return fract(p.x * p.y); }
+float n2(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(h21(i), h21(i + vec2(1., 0.)), f.x), mix(h21(i + vec2(0., 1.)), h21(i + vec2(1., 1.)), f.x), f.y);
+}
+float fbm(vec2 p) { float s = 0., a = .5; for (int i = 0; i < 5; i++) { s += a * n2(p); p = p * 2.02 + vec2(3.1, 1.7); a *= .5; } return s; }
+void main() {
+  vec2 p = (gl_FragCoord.xy - R * vec2(.5, .44)) / B;
+  float r = length(p), d = r - 1.;
+  float up = clamp(p.y / max(r, .001) * .5 + .5, 0., 1.);
+  /* rising noise, stretched tall so it reads as tongues of flame */
+  float w = fbm(vec2(p.x * 1.3, p.y * .7 - T * 1.1));
+  float n = fbm(vec2(p.x * 2.3 + (w - .5) * 1.6, p.y * .95 - T * 2.5));
+  /* how far the fire reaches from the edge: little along the bottom, tall over the top */
+  float fall = .15 + .55 * up * up + .14 * H * (.4 + up);
+  float base = exp(-max(d, 0.) / fall);
+  float heat = clamp(base * (n * 2.1 - .3), 0., 1.) * smoothstep(-.06, .01, d);
+  heat *= .92 + .08 * n2(vec2(T * 9., 1.3));
+  vec3 c = mix(vec3(.16, .02, .36), vec3(.5, .2, .96), smoothstep(.1, .38, heat));
+  c = mix(c, vec3(.84, .64, 1.), smoothstep(.42, .7, heat));
+  c = mix(c, vec3(1., .97, 1.), smoothstep(.76, .95, heat));
+  float a = smoothstep(.08, .3, heat);
+  float haze = base * .12 * (.5 + .5 * n);
+  vec3 col = c * a + vec3(.4, .16, .85) * haze * (1. - a);
+  gl_FragColor = vec4(col * A, max(a, haze) * A);
+}`;
+const fire = { gl: null, u: null, ok: null, raf: 0, t0: 0, h: 0, hv: 0 };
+function fireInit() {
+  if (fire.ok !== null) return fire.ok;
+  fire.ok = false;
+  let gl = null;
+  try { gl = fireCv.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false }); } catch {}
+  if (!gl) return false;
+  const sh = (type, src) => { const x = gl.createShader(type); gl.shaderSource(x, src); gl.compileShader(x); return gl.getShaderParameter(x, gl.COMPILE_STATUS) ? x : null; };
+  const vs = sh(gl.VERTEX_SHADER, 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'), fs = sh(gl.FRAGMENT_SHADER, FIRE_FS);
+  if (!vs || !fs) return false;
+  const pr = gl.createProgram();
+  gl.attachShader(pr, vs); gl.attachShader(pr, fs); gl.linkProgram(pr);
+  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return false;
+  gl.useProgram(pr);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const ap = gl.getAttribLocation(pr, 'p');
+  gl.enableVertexAttribArray(ap); gl.vertexAttribPointer(ap, 2, gl.FLOAT, false, 0, 0);
+  fire.u = {}; ['R', 'B', 'T', 'H', 'A'].forEach(k => (fire.u[k] = gl.getUniformLocation(pr, k)));
+  fire.gl = gl;
+  return (fire.ok = true);
+}
+function fireDraw(now) {
+  const gl = fire.gl, dpr = Math.min(devicePixelRatio || 1, 2);
+  const w = Math.round(fireCv.clientWidth * dpr), h = Math.round(fireCv.clientHeight * dpr);
+  if (!w || !h) return;
+  if (fireCv.width !== w || fireCv.height !== h) { fireCv.width = w; fireCv.height = h; gl.viewport(0, 0, w, h); }
+  const t = (now - fire.t0) / 1000;
+  fire.h += (fire.hv - fire.h) * 0.07;
+  gl.uniform2f(fire.u.R, w, h);
+  gl.uniform1f(fire.u.B, fireCore.offsetWidth * dpr / 2);
+  gl.uniform1f(fire.u.T, t + 7);
+  gl.uniform1f(fire.u.H, fire.h);
+  gl.uniform1f(fire.u.A, easeOut(clamp(t / 0.9)));
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+function fireStart() {
+  if (fire.raf) return;
+  if (!fireInit()) { intro.classList.add('nofire'); return; }
+  fire.t0 = performance.now();
+  const loop = now => { fireDraw(now); fire.raf = requestAnimationFrame(loop); };
+  fire.raf = requestAnimationFrame(loop);
+}
+function fireStop() { cancelAnimationFrame(fire.raf); fire.raf = 0; }
+fireCore.addEventListener('pointerenter', () => (fire.hv = 1));
+fireCore.addEventListener('pointerleave', () => (fire.hv = 0));
+gate.addEventListener('focus', () => { if (gate.matches(':focus-visible')) fire.hv = 1; });
+gate.addEventListener('blur', () => (fire.hv = 0));
+
 function openGate() {
   intro.hidden = false;
   intro.classList.remove('done', 'open');
@@ -1083,7 +1171,8 @@ function openGate() {
   scrollTo(0, 0);
   skipBtn.hidden = true;
   rewindClip();
-  gate.focus({ preventScroll: true });
+  fireStart();
+  gate.focus({ preventScroll: true, focusVisible: false });
 }
 function endIntro(skipped) {
   if (!run) return;
@@ -1120,6 +1209,7 @@ function playIntro(autoplay) {
   root.classList.remove('hero-in');
   intro.hidden = false;
   intro.classList.remove('done', 'open', 'gating', 'slow');
+  fireStop();
   stage.classList.remove('cut');
   burnCv.style.display = '';
   lockSite(true);
