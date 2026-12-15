@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>isitmeyoulookingfor</title>
-<meta name="claude:search" content="A dark purple and black personal gamer profile site with Japanese mincho type. It opens on a single question-mark button wrapped in flat, hand-drawn-style purple flames, then an anime clip of a girl swinging a purple blade, synced to one purple sword slash, then both halves of the screen burn away in purple fire to reveal the page. Smooth scrolling reveals game ranks, a deck of gaming gear photos that deals out, a specs panel for the graphics card, processor and monitor, mouse and display settings with a game switcher, a live Discord status card under the name, the Discord avatar with display name and username, a music player with a seek bar and volume slider that reacts to the beat, and social links. Similar to a link-in-bio page or an esports player card.">
+<meta name="claude:search" content="A dark purple and black personal gamer profile site with Japanese mincho type. It opens on a single Start button, then an anime clip of a girl swinging a purple blade, synced to one purple sword slash, then both halves of the screen burn away in purple fire to reveal the page. Smooth scrolling reveals game ranks, a deck of gaming gear photos that deals out, a specs panel for the graphics card, processor and monitor, mouse and display settings with a game switcher, a live Discord status card under the name, the Discord avatar with display name and username, a music player with a seek bar and volume slider that reacts to the beat, and social links. Similar to a link-in-bio page or an esports player card.">
 <meta name="theme-color" content="#06040a">
 <script>document.documentElement.classList.add('js');setTimeout(function(){if(!window.__siteOK)document.documentElement.classList.remove('js')},4000)</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -59,13 +59,13 @@ section{position:relative;min-height:100svh;display:flex;align-items:center;padd
 .hero .wrap{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:clamp(24px,4vw,64px);align-items:center}
 .copy{container-type:inline-size;transform:translate3d(0,calc(var(--p,0) * -90px),0);opacity:calc(1 - var(--p,0) * 1.15)}
 .title{display:flex;align-items:flex-start;gap:clamp(10px,1.4vw,20px);margin:0 0 .3em}
-.name{position:relative;display:inline-block;flex:none;font-size:clamp(88px,13.5vw,188px);font-size:clamp(64px,calc((100cqi - 72px) / 2.88),188px);line-height:.86;letter-spacing:.02em;margin:0;text-transform:uppercase}
+.name{position:relative;display:inline-block;flex:none;font-size:clamp(88px,13.5vw,188px);font-size:clamp(64px,calc((100cqi - 72px) / 3.16),188px);line-height:.86;letter-spacing:.02em;margin:0;text-transform:uppercase}
 .name span{display:block}
 .name .a{clip-path:polygon(0 0,100% 0,100% 40%,0 64%);transform:translateX(calc(var(--p,0) * -10vw))}
 .name .b{position:absolute;inset:0;color:var(--violet);clip-path:polygon(0 64%,100% 40%,100% 100%,0 100%);transform:translate(calc(.05em + var(--p,0) * 10vw),.022em)}
 .cutl{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
 .cutl line{stroke:var(--red);stroke-width:2.5;vector-effect:non-scaling-stroke}
-.kana{display:flex;flex-direction:column;align-items:center;gap:12px;padding-top:.3em;font:800 clamp(18px,1.9vw,26px)/1 var(--jp);color:var(--red)}
+.kana{flex:none;display:flex;flex-direction:column;align-items:center;gap:12px;padding-top:.3em;font:800 clamp(18px,1.9vw,26px)/1 var(--jp);color:var(--red)}
 .kana .kt{writing-mode:vertical-rl;letter-spacing:.28em}
 .seal{display:grid;place-items:center;width:1.75em;height:1.75em;border-radius:.22em;background:var(--red);color:var(--void);font-size:1.05em;transform:rotate(-7deg)}
 .tags{display:flex;flex-wrap:wrap;gap:8px}
@@ -297,17 +297,16 @@ section{position:relative;min-height:100svh;display:flex;align-items:center;padd
 .stage i{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 50%,transparent 45%,rgba(6,4,10,.72) 100%),linear-gradient(rgba(43,15,87,.14),rgba(43,15,87,.14))}
 .fxc,.burn{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .burn{display:none}
-/* the way in: one "?" in the middle, wrapped in purple fire */
+/* the way in: one word in the middle; its rule draws out on hover and focus */
 #gate{position:absolute;inset:0;z-index:2;display:none;width:100%;height:100%;padding:0;border:0;background:transparent;place-items:center}
 .gating #gate{display:grid}
 #gate:focus-visible{outline:none}
-.orb{--d:clamp(104px,15vw,132px);position:relative;display:grid;place-items:center;width:var(--d);height:var(--d)}
-.orb .fire{position:absolute;left:50%;top:50%;width:calc(var(--d) * 2.8);height:calc(var(--d) * 2.8);max-width:none;transform:translate(-50%,-56%);pointer-events:none}
-.orb .core{position:relative;display:grid;place-items:center;width:100%;height:100%;border-radius:50%;background:#000;box-shadow:inset 0 0 0 2px var(--ink);transition:transform .5s cubic-bezier(.2,.8,.2,1)}
-.orb .q{font:800 calc(var(--d) * .5)/1 var(--disp);color:var(--ink);transform:translateY(.02em)}
-#gate:hover .core,#gate:focus-visible .core{transform:scale(1.05)}
-#gate:focus-visible .core{outline:2px solid var(--violet);outline-offset:5px}
-.nofire .orb .core{box-shadow:inset 0 0 0 1px var(--violet)}
+.go{position:relative;padding:10px 4px 14px;font:800 clamp(34px,4.4vw,52px)/1 var(--disp);letter-spacing:.04em;color:var(--ink)}
+.go::after{content:"";position:absolute;left:4px;right:4px;bottom:0;height:1px;background:var(--ink);transform:scaleX(.28);transition:transform .45s cubic-bezier(.2,.8,.2,1)}
+#gate:hover .go::after,#gate:focus-visible .go::after{transform:scaleX(1)}
+#gate:focus-visible .go{outline:2px solid var(--violet);outline-offset:8px;border-radius:4px}
+.gating .go{animation:goIn 1s .15s cubic-bezier(.2,.8,.2,1) backwards}
+@keyframes goIn{from{opacity:0;transform:translateY(10px)}}
 #skip{position:absolute;z-index:3;right:max(16px,env(safe-area-inset-right,0px));bottom:max(16px,env(safe-area-inset-bottom,0px));min-height:44px;padding:0 20px;border-radius:999px;border:1px solid var(--line);background:rgba(6,4,10,.6);font-weight:500;font-size:15px}
 
 @media (max-width:860px){
@@ -332,14 +331,14 @@ section{position:relative;min-height:100svh;display:flex;align-items:center;padd
     <canvas class="burn" aria-hidden="true"></canvas>
     <canvas class="fxc" aria-hidden="true"></canvas>
   </div>
-  <button id="gate" type="button" aria-label="Enter the site (plays sound)"><span class="orb" aria-hidden="true"><canvas class="fire"></canvas><span class="core"><span class="q">?</span></span></span></button>
+  <button id="gate" type="button"><span class="go">Start<span class="sr"> (plays sound)</span></span></button>
   <button id="skip" type="button" hidden>Skip intro</button>
 </div>
 
 <div id="site">
 <div class="prog" aria-hidden="true"><i></i></div>
 <header class="top" id="topbar">
-  <a class="wm" href="#top">TRIS</a>
+  <a class="wm" href="#top">MINT</a>
   <nav aria-label="Sections">
     <a href="#ranks">Ranks</a>
     <a href="#gear">Setup</a>
@@ -360,8 +359,8 @@ section{position:relative;min-height:100svh;display:flex;align-items:center;padd
   <div class="wrap">
     <div class="copy">
       <div class="title">
-        <h1 class="name" aria-label="Tris"><span class="a" aria-hidden="true">Tris</span><span class="b" aria-hidden="true">Tris</span><svg class="cutl" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="-4" y1="64.96" x2="104" y2="39.04"/></svg></h1>
-        <div class="kana" aria-hidden="true" lang="ja"><span class="kt">トリス</span><span class="seal">斬</span></div>
+        <h1 class="name" aria-label="Mint"><span class="a" aria-hidden="true">Mint</span><span class="b" aria-hidden="true">Mint</span><svg class="cutl" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="-4" y1="64.96" x2="104" y2="39.04"/></svg></h1>
+        <div class="kana" aria-hidden="true" lang="ja"><span class="kt">ミント</span><span class="seal">斬</span></div>
       </div>
       <div class="pres h" id="pres" style="--i:0" hidden>
         <span class="pv"><img src="assets/avatar.webp" alt="" width="56" height="56" referrerpolicy="no-referrer" data-want="" hidden><span class="lt" aria-hidden="true" hidden></span><i class="pdot" data-s="offline"></i></span>
@@ -412,7 +411,7 @@ section{position:relative;min-height:100svh;display:flex;align-items:center;padd
           <polygon points="22,262 120,372 116,374 18,266"/>
         </g>
       </svg>
-      <div class="face"><img src="assets/avatar.webp" alt="Tris's avatar" width="560" height="560" fetchpriority="high"></div>
+      <div class="face"><img src="assets/avatar.webp" alt="Mint's avatar" width="560" height="560" fetchpriority="high"></div>
     </div>
     <a class="who" id="who" href="#" target="_blank" rel="noopener" title="Open my Discord profile" hidden><b id="who-n"></b><span id="who-u"></span></a>
     </div>
@@ -516,7 +515,7 @@ section{position:relative;min-height:100svh;display:flex;align-items:center;padd
 
 <footer class="foot">
   <div class="wrap">
-    <span class="wm">TRIS</span>
+    <span class="wm">MINT</span>
     <div class="btns">
       <button type="button" class="pill" id="replay">Replay intro</button>
       <a class="pill" href="#top">Back to top</a>
@@ -1089,93 +1088,6 @@ function onScreen(P, d, W, H) {
   return [[P[0] + d[0] * t0, P[1] + d[1] * t0], [P[0] + d[0] * t1, P[1] + d[1] * t1]];
 }
 function rewindClip() { if (clip) { try { clip.pause(); clip.currentTime = 0; } catch {} } }
-/* ---------- the entry button's fire: a small WebGL canvas behind the "?" disc. Flames rise from the
-   disc's edge, short along the bottom and tall over the top, and grow a little on hover ---------- */
-const fireCv = gate.querySelector('.fire'), fireCore = gate.querySelector('.core');
-const FIRE_FS = `
-#ifdef GL_FRAGMENT_PRECISION_HIGH
-precision highp float;
-#else
-precision mediump float;
-#endif
-uniform vec2 R;
-uniform float B, T, H, A;
-float h21(vec2 p) { p = fract(p * vec2(234.34, 435.345)); p += dot(p, p + 34.23); return fract(p.x * p.y); }
-float n2(vec2 p) {
-  vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
-  return mix(mix(h21(i), h21(i + vec2(1., 0.)), f.x), mix(h21(i + vec2(0., 1.)), h21(i + vec2(1., 1.)), f.x), f.y);
-}
-float fbm(vec2 p) { float s = 0., a = .5; for (int i = 0; i < 3; i++) { s += a * n2(p); p = p * 2.02 + vec2(3.1, 1.7); a *= .5; } return s / .875; }
-void main() {
-  vec2 p = (gl_FragCoord.xy - R * vec2(.5, .44)) / B;
-  float r = length(p), d = r - 1.;
-  float up = clamp(p.y / max(r, .001) * .5 + .5, 0., 1.);
-  float t = floor(T * 12.) / 12.;
-  float w = fbm(vec2(p.x * 1.3, p.y * .7 - t * 1.1));
-  float n = fbm(vec2(p.x * 2.6 + (w - .5) * 1.8, p.y * .85 - t * 2.6));
-  float fall = .15 + .6 * up * up + .14 * H * (.4 + up);
-  float base = exp(-max(d, 0.) / fall);
-  float heat = clamp(base * (n * 2.2 - .32), 0., 1.) * step(0., d + .01);
-  float e = .012;
-  float o = smoothstep(.17 - e, .17 + e, heat);
-  float m = smoothstep(.42 - e, .42 + e, heat);
-  float c = smoothstep(.7 - e, .7 + e, heat);
-  vec3 col = mix(vec3(.33, .09, .66), vec3(.68, .44, 1.), m);
-  col = mix(col, vec3(.98, .94, 1.), c);
-  gl_FragColor = vec4(col * o * A, o * A);
-}`;
-const fire = { gl: null, u: null, ok: null, raf: 0, t0: 0, h: 0, hv: 0, step: -1, hd: -1 };
-function fireInit() {
-  if (fire.ok !== null) return fire.ok;
-  fire.ok = false;
-  let gl = null;
-  try { gl = fireCv.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false }); } catch {}
-  if (!gl) return false;
-  const sh = (type, src) => { const x = gl.createShader(type); gl.shaderSource(x, src); gl.compileShader(x); return gl.getShaderParameter(x, gl.COMPILE_STATUS) ? x : null; };
-  const vs = sh(gl.VERTEX_SHADER, 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'), fs = sh(gl.FRAGMENT_SHADER, FIRE_FS);
-  if (!vs || !fs) return false;
-  const pr = gl.createProgram();
-  gl.attachShader(pr, vs); gl.attachShader(pr, fs); gl.linkProgram(pr);
-  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return false;
-  gl.useProgram(pr);
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  const ap = gl.getAttribLocation(pr, 'p');
-  gl.enableVertexAttribArray(ap); gl.vertexAttribPointer(ap, 2, gl.FLOAT, false, 0, 0);
-  fire.u = {}; ['R', 'B', 'T', 'H', 'A'].forEach(k => (fire.u[k] = gl.getUniformLocation(pr, k)));
-  fire.gl = gl;
-  return (fire.ok = true);
-}
-function fireDraw(now) {
-  const gl = fire.gl, dpr = Math.min(devicePixelRatio || 1, 2);
-  const w = Math.round(fireCv.clientWidth * dpr), h = Math.round(fireCv.clientHeight * dpr);
-  if (!w || !h) return;
-  if (fireCv.width !== w || fireCv.height !== h) { fireCv.width = w; fireCv.height = h; gl.viewport(0, 0, w, h); fire.step = -1; }
-  const t = (now - fire.t0) / 1000;
-  fire.h += (fire.hv - fire.h) * 0.07;
-  const step = Math.floor(t * 12);
-  if (step === fire.step && Math.abs(fire.h - fire.hd) < 0.01) return;
-  fire.step = step; fire.hd = fire.h;
-  gl.uniform2f(fire.u.R, w, h);
-  gl.uniform1f(fire.u.B, fireCore.offsetWidth * dpr / 2);
-  gl.uniform1f(fire.u.T, t + 7);
-  gl.uniform1f(fire.u.H, fire.h);
-  gl.uniform1f(fire.u.A, easeOut(clamp(t / 0.9)));
-  gl.drawArrays(gl.TRIANGLES, 0, 3);
-}
-function fireStart() {
-  if (fire.raf) return;
-  if (!fireInit()) { intro.classList.add('nofire'); return; }
-  fire.t0 = performance.now(); fire.step = -1;
-  const loop = now => { fireDraw(now); fire.raf = requestAnimationFrame(loop); };
-  fire.raf = requestAnimationFrame(loop);
-}
-function fireStop() { cancelAnimationFrame(fire.raf); fire.raf = 0; }
-fireCore.addEventListener('pointerenter', () => (fire.hv = 1));
-fireCore.addEventListener('pointerleave', () => (fire.hv = 0));
-gate.addEventListener('focus', () => { if (gate.matches(':focus-visible')) fire.hv = 1; });
-gate.addEventListener('blur', () => (fire.hv = 0));
-
 function openGate() {
   intro.hidden = false;
   intro.classList.remove('done', 'open');
@@ -1184,7 +1096,6 @@ function openGate() {
   scrollTo(0, 0);
   skipBtn.hidden = true;
   rewindClip();
-  fireStart();
   gate.focus({ preventScroll: true, focusVisible: false });
 }
 function endIntro(skipped) {
@@ -1222,7 +1133,6 @@ function playIntro(autoplay) {
   root.classList.remove('hero-in');
   intro.hidden = false;
   intro.classList.remove('done', 'open', 'gating', 'slow');
-  fireStop();
   stage.classList.remove('cut');
   burnCv.style.display = '';
   lockSite(true);
