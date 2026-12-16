@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>isitmeyoulookingfor</title>
-<meta name="claude:search" content="A dark purple and black personal gamer profile site with Japanese mincho type. It opens on a single Start button, then an anime clip of a girl swinging a purple blade, synced to one purple sword slash, then both halves of the screen burn away in purple fire to reveal the page. Smooth scrolling reveals game ranks, a deck of gaming gear photos that deals out, a specs panel for the graphics card, processor and monitor, mouse and display settings with a game switcher, a live Discord status card under the name that shows the current game with its icon, the Discord avatar inside a ring of kanji with the display name, username and a row of round social link icons, a music player that fades in, with a seek bar and volume slider that reacts to the beat, and social links. Sharing the link shows a preview card. Similar to a link-in-bio page or an esports player card.">
+<meta name="claude:search" content="A dark purple and black personal gamer profile site with Japanese mincho type. It opens on a single Start button, then an anime clip of a girl swinging a purple blade, synced to one purple sword slash, then both halves of the screen burn away in purple fire to reveal the page. Smooth scrolling reveals game ranks, a deck of gaming gear photos that deals out, a specs panel for the graphics card, processor and monitor, mouse and display settings with a game switcher, a live Discord status card under the name that shows the current game with its icon, the Discord avatar inside a turning ring with the Japanese proverb 七転び八起き and its meaning, fall seven times, stand up eight, with the display name, username and a row of round social link icons, the red Valorant crosshair as the mouse pointer with a hit marker on each click, a crosshair panel with a copy button, an avatar that gets sliced when clicked, a proverb ring that spins faster with the music, a music player that fades in, with a seek bar and volume slider that reacts to the beat, and social links. Sharing the link shows a preview card. Similar to a link-in-bio page or an esports player card.">
 <meta name="theme-color" content="#06040a">
 <meta name="description" content="Mint's gamer page: ranks, gaming setup, game settings and a live Discord status.">
 <meta property="og:type" content="website">
@@ -40,14 +40,14 @@ h1,h2,h3{font-family:var(--disp);font-weight:800;margin:0;line-height:1.05;text-
 h2{font-size:clamp(38px,5.8vw,66px);letter-spacing:.005em}
 h2 .jp{display:block;margin-bottom:.4em;font-size:17px;letter-spacing:.4em;color:var(--red)}
 ul,dl,dd{margin:0;padding:0;list-style:none}
-.wrap{position:relative;z-index:1;width:100%;max-width:1240px;margin:0 auto;padding-inline:max(5vw,16px,env(safe-area-inset-left,0px))}
+.wrap{position:relative;z-index:1;width:100%;max-width:var(--wmax,1320px);margin:0 auto;padding-inline:max(min(5vw,64px),16px,env(safe-area-inset-left,0px))}
 
 /* top bar, progress line, slide rail */
 .prog{position:fixed;inset:0 0 auto;height:2px;z-index:45;pointer-events:none}
 .prog i{display:block;height:100%;background:var(--red);transform-origin:left;transform:scaleX(0)}
 .top{position:fixed;inset:0 0 auto;z-index:40;display:flex;align-items:center;justify-content:space-between;gap:16px;height:64px;padding-inline:max(5vw,16px);transition:background-color .3s}
 .top.solid{background:rgba(6,4,10,.88)}
-.wm{font:800 21px/1 var(--disp);letter-spacing:.06em}
+.wm{display:inline-flex;align-items:center;min-height:44px;font:800 21px/1 var(--disp);letter-spacing:.06em}
 .top nav{display:flex;overflow-x:auto;scrollbar-width:none}
 .top nav a{flex:none;display:inline-flex;align-items:center;min-height:44px;padding:0 12px;font-weight:500;font-size:15px;color:var(--dusk);transition:color .2s}
 .top nav a:hover,.top nav a[aria-current=true]{color:var(--ink)}
@@ -166,8 +166,22 @@ section{position:relative;display:flex;align-items:center;padding-block:clamp(96
 .qk svg{width:19px;height:19px;fill:var(--ink)}
 .domain svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .domain .spin{transform-box:view-box;transform-origin:center;animation:spin 90s linear infinite}
-.domain text{font:900 23px var(--jp);fill:var(--ink);opacity:.72}
-.face{position:absolute;inset:25%;border-radius:50%;isolation:isolate;transform:scale(calc(1 + var(--beat,0) * .035))}
+.domain .spin.js{animation:none}
+.domain text{font:900 23px var(--jp);fill:var(--ink);opacity:calc(.72 + var(--rb,0) * .28)}
+.face{position:absolute;inset:25%;display:block;padding:0;border:0;background:none;border-radius:50%;isolation:isolate;transform:scale(calc(1 + var(--beat,0) * .035))}
+.face:focus-visible{border-radius:50%;outline-offset:6px}
+/* clicking the picture slices it along the same angle as the name, then it pulls back together */
+.face::before,.face::after{content:"";position:absolute;inset:0;z-index:1;border-radius:50%;background:var(--av,none) center/cover no-repeat;opacity:0;pointer-events:none}
+.face::before{clip-path:polygon(0 0,100% 0,100% 25%,0 75%)}
+.face::after{clip-path:polygon(0 75%,100% 25%,100% 100%,0 100%)}
+.face .sl{position:absolute;left:-20%;right:-20%;top:50%;z-index:2;height:3px;margin-top:-1.5px;background:linear-gradient(90deg,transparent,var(--violet) 16%,#fff 50%,var(--violet) 84%,transparent);transform:rotate(-26.57deg);opacity:0;pointer-events:none}
+.face.cut img{visibility:hidden}
+.face.cut::before{animation:cutA .8s both}
+.face.cut::after{animation:cutB .8s both}
+.face.cut .sl{animation:cutL .45s both}
+@keyframes cutA{0%,12%{opacity:1;transform:none;animation-timing-function:cubic-bezier(.1,.9,.2,1)}24%{opacity:1;transform:translate(8%,-4%) rotate(-2.5deg)}55%{opacity:1;transform:translate(7%,-3.5%) rotate(-2deg);animation-timing-function:cubic-bezier(.6,0,.3,1.15)}100%{opacity:1;transform:none}}
+@keyframes cutB{0%,12%{opacity:1;transform:none;animation-timing-function:cubic-bezier(.1,.9,.2,1)}24%{opacity:1;transform:translate(-8%,4%) rotate(-2.5deg)}55%{opacity:1;transform:translate(-7%,3.5%) rotate(-2deg);animation-timing-function:cubic-bezier(.6,0,.3,1.15)}100%{opacity:1;transform:none}}
+@keyframes cutL{0%{opacity:1;clip-path:inset(0 100% 0 0)}30%{opacity:1;clip-path:inset(0 0 0 0)}100%{opacity:0;clip-path:inset(0 0 0 0)}}
 .face img,.face video{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:cover;background:var(--void)}
 @keyframes spin{to{transform:rotate(360deg)}}
 
@@ -260,6 +274,14 @@ section{position:relative;display:flex;align-items:center;padding-block:clamp(96
 .figs dd small{font:800 max(14px,.42em) var(--disp);color:var(--dusk);margin-left:.3em}
 .figs .wide{grid-column:span 2}
 @media (min-width:700px){.figs .wide{grid-column:auto}}
+/* crosshair: the real one drawn big, its numbers, and its code to copy */
+.xh{display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:center;margin-top:22px}
+.xh .figs{margin-top:0}
+.xhp{display:grid;place-items:center;width:clamp(96px,10vw,128px);aspect-ratio:1;border:1px solid var(--line);border-radius:16px;background:var(--void)}
+.xhp svg{width:45%;height:45%}
+.xcode{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin-top:24px}
+.xcode code{flex:1 1 280px;min-width:0;font:15px/1.5 "Be Vietnam Pro",system-ui,sans-serif;color:var(--dusk);overflow-wrap:anywhere;user-select:all}
+@media (max-width:560px){.xh{grid-template-columns:minmax(0,1fr)}}
 .pop dd{animation:dropIn .55s cubic-bezier(.2,.9,.3,1.2) backwards}
 .pop div:nth-child(2) dd{animation-delay:.06s}.pop div:nth-child(3) dd{animation-delay:.12s}.pop div:nth-child(4) dd{animation-delay:.18s}.pop div:nth-child(5) dd{animation-delay:.24s}
 @keyframes dropIn{from{opacity:0;transform:translateY(-22px)}}
@@ -318,7 +340,7 @@ section{position:relative;display:flex;align-items:center;padding-block:clamp(96
 @keyframes goIn{from{opacity:0;transform:translateY(10px)}}
 #skip{position:absolute;z-index:3;right:max(16px,env(safe-area-inset-right,0px));bottom:max(16px,env(safe-area-inset-bottom,0px));min-height:44px;padding:0 20px;border-radius:999px;border:1px solid var(--line);background:rgba(6,4,10,.6);font-weight:500;font-size:15px}
 
-@media (max-width:860px){
+@media (max-width:860px) and (orientation:portrait),(max-width:560px){
   .hero::before{inset:0;clip-path:polygon(0 0,100% 0,100% 30%,0 46%);transform:translate3d(0,calc(var(--p,0) * -12vh),0)}
   .hero .wrap{grid-template-columns:minmax(0,1fr)}
   .side{order:-1}
@@ -326,10 +348,40 @@ section{position:relative;display:flex;align-items:center;padding-block:clamp(96
   .who b{display:none}
 }
 @media (max-width:480px){.top{gap:6px}.top nav a{padding:0 7px;font-size:14px}}
+/* the smallest phones: the whole menu fits without scrolling */
+@media (max-width:380px){.top{gap:2px;padding-inline:12px}.wm{font-size:18px}.top nav a{padding:0 5px;font-size:13.5px}}
+/* phones held sideways: everything sized by the short screen height */
+@media (orientation:landscape) and (max-height:520px){
+  section{padding-block:84px 56px}
+  .name{font-size:min(clamp(48px,calc((100cqi - 72px) / 3.16),188px),25svh)}
+  .domain{width:min(300px,66svh)}
+  .hero .wrap{align-items:start}
+}
+/* big monitors: a wider page and larger type */
+@media (min-width:1900px){
+  :root{--wmax:1640px}
+  body{font-size:17px}
+  .top{height:76px}
+  .wm{font-size:24px}
+  .top nav a{font-size:17px;padding:0 16px}
+  h2{font-size:clamp(66px,4vw,90px)}
+  .name{font-size:clamp(64px,calc((100cqi - 72px) / 3.16),240px)}
+  .kana{font-size:30px}
+  .domain{width:min(600px,100%)}
+  .bio{font-size:19px}
+}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
   .js .rv,.js .hero .h,.js .name .a,.js .name .b,.js .domain,.js .who,.js .sd>span,.js .kana .kt,.js .qk{opacity:1;transform:none}
   .js .spec .rv{transform:none}
+}
+/* a small hit marker where you click */
+.hm{position:fixed;left:0;top:0;z-index:70;width:22px;height:22px;margin:-11px 0 0 -11px;opacity:0;pointer-events:none}
+.hm svg{display:block;width:100%;height:100%;fill:none;stroke:#fffaff;stroke-width:2;stroke-linecap:square}
+/* on a computer, the pointer is the Valorant crosshair (preset red); over anything clickable its lines open up */
+@media (hover:hover) and (pointer:fine){
+  html,#gate{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' shape-rendering='crispEdges'%3E%3Cpath fill='rgba%286,4,10,.4%29' d='M1 5h12v4H1zM5 1h4v12H5z'/%3E%3Cpath fill='%23FF0000' d='M2 6h10v2H2zM6 2h2v10H6z'/%3E%3C/svg%3E") 7 7,crosshair}
+  html :is(a,button,input,[role=tab]),#gate .go{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' shape-rendering='crispEdges'%3E%3Cpath fill='rgba%286,4,10,.4%29' d='M1 7h6v4H1zM11 7h6v4h-6zM7 1h4v6H7zM7 11h4v6H7z'/%3E%3Cpath fill='%23FF0000' d='M2 8h4v2H2zM12 8h4v2h-4zM8 2h2v4H8zM8 12h2v4H8z'/%3E%3C/svg%3E") 9 9,pointer}
 }
 </style>
 </head>
@@ -407,9 +459,9 @@ section{position:relative;display:flex;align-items:center;padding-block:clamp(96
         <defs>
           <path id="ringp" d="M200,200 m-177,0 a177,177 0 1,1 354,0 a177,177 0 1,1 -354,0"/>
         </defs>
-        <g class="spin"><text><textPath href="#ringp" textLength="1108" lengthAdjust="spacing">領域展開　伏魔御廚子　解　捌　領域展開　伏魔御廚子　解　捌　</textPath></text></g>
+        <g class="spin"><text><textPath href="#ringp" textLength="1108" lengthAdjust="spacing">七転び八起き　Fall seven times, stand up eight　七転び八起き　Fall seven times, stand up eight　</textPath></text></g>
       </svg>
-      <div class="face"><img src="assets/avatar.webp" alt="Mint's avatar" width="512" height="512" fetchpriority="high"></div>
+      <button class="face" id="face" type="button" title="Slash" aria-label="Mint's avatar. Click to slash it"><img src="assets/avatar.webp" alt="" width="512" height="512" fetchpriority="high"><i class="sl" aria-hidden="true"></i></button>
     </div>
     <a class="who" id="who" href="#" target="_blank" rel="noopener" title="Open my Discord profile" hidden><b id="who-n"></b><span id="who-u"></span></a>
     <ul class="qk" aria-label="Quick links">
@@ -479,6 +531,20 @@ section{position:relative;display:flex;align-items:center;padding-block:clamp(96
           <div><dt>Raw input buffer</dt><dd>Off</dd></div>
         </dl>
       </div>
+      <div class="grp" style="--i:1">
+        <h3><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" aria-hidden="true"><path d="M12 3v6M12 15v6M3 12h6M15 12h6"/></svg>Crosshair</h3>
+        <div class="xh">
+          <span class="xhp" role="img" aria-label="My crosshair: a small red plus with no gap"><svg viewBox="0 0 5 5" shape-rendering="crispEdges" aria-hidden="true"><path fill="#FF0000" d="M0 2h5v1H0zM2 0h1v5H2z"/></svg></span>
+          <dl class="figs">
+            <div><dt>Thickness</dt><dd>1</dd></div>
+            <div><dt>Length</dt><dd>2</dd></div>
+            <div><dt>Offset</dt><dd>0</dd></div>
+            <div><dt>Center dot</dt><dd>Off</dd></div>
+            <div><dt>Outlines</dt><dd>Off</dd></div>
+          </dl>
+        </div>
+        <div class="xcode"><code id="xh-code">0;P;c;7;u;FFFAFFFF;h;0;0t;1;0l;2;0v;2;0o;0;0a;1;0f;0;1b;0</code><button type="button" class="pill" id="copy-xh"><span aria-live="polite">Copy code</span></button></div>
+      </div>
     </div>
 
     <div class="panel" id="p-df" role="tabpanel" aria-labelledby="t-df" hidden>
@@ -528,6 +594,7 @@ section{position:relative;display:flex;align-items:center;padding-block:clamp(96
 </footer>
 </div>
 
+<i class="hm" aria-hidden="true"><svg viewBox="0 0 22 22"><path d="M4 4l4 4M18 4l-4 4M4 18l4-4M18 18l-4-4"/></svg></i>
 <script src="vendor/lenis-1.3.29.min.js"></script>
 <script>
 {
@@ -643,6 +710,28 @@ playBtn.addEventListener('click', () => {
   if (song.paused) playSong(); else { wantPlay = false; song.pause(); }
 });
 
+/* the song on the phone lock screen and in the browser's media controls; keyboard media keys work too */
+if ('mediaSession' in navigator && window.MediaMetadata) {
+  const ms = navigator.mediaSession;
+  try {
+    ms.metadata = new MediaMetadata({ title: CONFIG.songTitle, artist: 'Laaemel', album: 'MINT',
+      artwork: [{ src: 'assets/avatar.webp', sizes: '512x512', type: 'image/webp' }, { src: 'assets/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }] });
+  } catch {}
+  const msPos = () => { try { if (isFinite(song.duration)) ms.setPositionState({ duration: song.duration, position: Math.min(song.currentTime, song.duration), playbackRate: 1 }); } catch {} };
+  const act = (k, fn) => { try { ms.setActionHandler(k, fn); } catch {} };
+  act('play', () => { audioInit(); playSong(); });
+  act('pause', () => { wantPlay = false; song.pause(); });
+  act('seekto', d => { song.currentTime = d.seekTime; msPos(); });
+  act('seekbackward', d => { song.currentTime = Math.max(0, song.currentTime - (d.seekOffset || 10)); msPos(); });
+  act('seekforward', d => { song.currentTime = Math.min(songLen(), song.currentTime + (d.seekOffset || 10)); msPos(); });
+  song.addEventListener('play', () => { ms.playbackState = 'playing'; msPos(); });
+  song.addEventListener('pause', () => { ms.playbackState = 'paused'; });
+  song.addEventListener('seeked', msPos);
+  song.addEventListener('loadedmetadata', msPos);
+}
+/* a tiny buzz on phones that support it (Android), for the slash and for copying */
+const buzz = ms => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch {} };
+
 /* the bars and the avatar pulse follow the beat (only for a song file on this site) */
 const face = $('.face'), barEls = [...np.querySelectorAll('.bars i')];
 let an = null, songGain = null, fbins = null, beatRaf = 0, bassAvg = 0, beat = 0;
@@ -731,6 +820,26 @@ function fadeStart() {
     fadeRaf = k < 1 ? requestAnimationFrame(step) : 0;
   };
   fadeRaf = requestAnimationFrame(step);
+}
+
+/* the kanji ring turns slowly on its own; while the song plays it turns faster,
+   each bass hit kicks it along and brightens the kanji, and on pause it slows back down */
+const ring = $('.domain .spin');
+if (ring && !reduce) {
+  ring.classList.add('js');
+  let ang = 0, vel = 4, last = performance.now();
+  const turn = t => {
+    const dt = Math.min(0.05, (t - last) / 1000); last = t;
+    const on = !song.paused && !song.muted;
+    vel += ((on ? 10 + beat * 45 : 4) - vel) * Math.min(1, dt * (on ? 7 : 1.2));
+    ang = (ang + vel * dt) % 360;
+    if (scrollY < innerHeight * 1.2) {
+      ring.style.transform = `rotate(${ang.toFixed(2)}deg) scale(${(1 + beat * 0.03).toFixed(4)})`;
+      ring.style.setProperty('--rb', beat.toFixed(3));
+    }
+    requestAnimationFrame(turn);
+  };
+  requestAnimationFrame(turn);
 }
 applyVol(true);
 
@@ -878,10 +987,34 @@ sw.addEventListener('keydown', e => {
 const copyBtn = $('#copy-discord');
 copyBtn.addEventListener('click', async () => {
   const lab = copyBtn.querySelector('.act');
-  try { await navigator.clipboard.writeText('tris_shiki'); lab.textContent = 'Copied'; }
+  try { await navigator.clipboard.writeText('tris_shiki'); lab.textContent = 'Copied'; buzz(15); }
   catch { lab.textContent = 'Copy blocked, select the name instead'; }
   setTimeout(() => { lab.textContent = 'Copy'; }, 2200);
 });
+
+/* copy crosshair code */
+const xhBtn = $('#copy-xh');
+xhBtn.addEventListener('click', async () => {
+  const lab = xhBtn.querySelector('span');
+  try { await navigator.clipboard.writeText($('#xh-code').textContent.trim()); lab.textContent = 'Copied'; buzz(15); }
+  catch { lab.textContent = 'Copy blocked, select the code instead'; }
+  setTimeout(() => { lab.textContent = 'Copy code'; }, 2200);
+});
+
+/* a "keep out" sign on the usual ways into the browser's developer tools and the page source:
+   F12, Ctrl+Shift+I / J / C / K / E, Cmd+Option+I / J / C / U on a Mac, Ctrl+U, Ctrl+S, and the right-click menu.
+   It only stops casual poking: the browser's own menu still opens the tools, and the code is public on GitHub. */
+addEventListener('keydown', e => {
+  const c = e.code || '', mod = e.ctrlKey || e.metaKey;
+  if (e.key === 'F12' || c === 'F12' ||
+      (mod && e.shiftKey && ['KeyI', 'KeyJ', 'KeyC', 'KeyK', 'KeyE'].includes(c)) ||
+      (e.metaKey && e.altKey && ['KeyI', 'KeyJ', 'KeyC', 'KeyU'].includes(c)) ||
+      (mod && !e.shiftKey && !e.altKey && (c === 'KeyU' || c === 'KeyS'))) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+}, true);
+addEventListener('contextmenu', e => e.preventDefault());
 
 /* ---------- sound effects, made with Web Audio ---------- */
 let ac = null, master = null, noiseBuf = null;
@@ -951,6 +1084,35 @@ function sfxSlash(out, t, pan, big) {
   k.frequency.setValueAtTime(160, t); k.frequency.exponentialRampToValueAtTime(42, t + 0.14);
   env(kg, t, 0.6, 0.006, 0.2);
   k.connect(kg); kg.connect(out); k.start(t); k.stop(t + 0.25);
+}
+
+/* click or tap the picture: a purple slash cuts it, with the slash sound (quiet when muted) */
+const faceBtn = $('#face');
+let cutT = 0;
+faceBtn.addEventListener('click', () => {
+  audioInit();
+  buzz([18, 40, 10]);
+  if (ac && master && !isMuted && vol > 0) {
+    const t = ac.currentTime + 0.005, g = 0.7 * Math.min(1, vol * 1.6);
+    if (!playSample('slash', master, t, g, CONFIG.slashHit - 0.03)) sfxSlash(master, t, 0, false);
+  }
+  if (reduce) return;
+  faceBtn.style.setProperty('--av', `url("${(faceBtn.querySelector('img').currentSrc || '').replace(/"/g, '%22')}")`);
+  faceBtn.classList.remove('cut');
+  void faceBtn.offsetWidth;
+  faceBtn.classList.add('cut');
+  clearTimeout(cutT);
+  cutT = setTimeout(() => faceBtn.classList.remove('cut'), 850);
+});
+
+/* with a mouse, every click leaves a small hit marker */
+const hm = $('.hm');
+if (!reduce && matchMedia('(hover: hover) and (pointer: fine)').matches) {
+  addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    hm.style.left = e.clientX + 'px'; hm.style.top = e.clientY + 'px';
+    hm.animate([{ opacity: 1, transform: 'scale(.6)' }, { opacity: 1, transform: 'scale(1)', offset: 0.35 }, { opacity: 0, transform: 'scale(1.2)' }], { duration: 260, easing: 'ease-out' });
+  }, { passive: true });
 }
 
 /* ---------- intro: the clip plays, one purple sword slash lands with her swing,
