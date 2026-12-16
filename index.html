@@ -1034,6 +1034,19 @@ function equip(tab, focus) {
   stageJp.textContent = tab.dataset.jp;
   gearOn = tab;
 }
+/* the hidden photos are clipped to nothing, so the browser never lazy-loads them by itself;
+   fetch and decode all four once the visitor gets near, so the first pick is not empty */
+let gearWarm = false;
+const warmGear = () => {
+  if (gearWarm) return; gearWarm = true;
+  shots.forEach(f => { const i = f.querySelector('img'); i.loading = 'eager'; if (i.decode) i.decode().catch(() => {}); });
+};
+if ('IntersectionObserver' in window) {
+  const wio = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { warmGear(); wio.disconnect(); } }, { rootMargin: '900px 0px' });
+  wio.observe(gStage);
+} else warmGear();
+picksEl.addEventListener('pointerenter', warmGear, { once: true });
+picksEl.addEventListener('focusin', warmGear, { once: true });
 const fineHover = matchMedia('(hover: hover) and (pointer: fine)').matches;
 picks.forEach(b => {
   b.addEventListener('click', () => { if (b !== gearOn && typeof sfxTick === 'function') sfxTick(); equip(b); });
