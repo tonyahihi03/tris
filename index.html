@@ -251,12 +251,12 @@ section{position:relative;display:flex;align-items:center;padding-block:clamp(96
 .js .loadout.rv{opacity:1}
 .gstage{position:relative;isolation:isolate;overflow:hidden;min-height:clamp(320px,33vw,620px);background:radial-gradient(58% 50% at 50% 56%,rgba(177,140,255,.2),transparent 72%),var(--grain) 0 0/200px,linear-gradient(#1d0d37,#0c0616);clip-path:polygon(0 0,calc(100% - 30px) 0,100% 30px,100% 100%,30px 100%,0 calc(100% - 30px))}
 .shot{position:absolute;inset:0;margin:0;display:grid;place-items:center;clip-path:polygon(0 0,0 0,-30% 100%,-30% 100%)}
-.shot.on,.shot.was{clip-path:polygon(0 0,130% 0,100% 100%,-30% 100%)}
-.shot.on{z-index:2;transition:clip-path .4s cubic-bezier(.16,.84,.3,1)}
-.shot.was{z-index:1}
-.js .loadout:not(.in) .shot.on{clip-path:polygon(0 0,0 0,-30% 100%,-30% 100%)}
+/* without script the picked piece just shows; with script the cut is drawn frame by frame (see "gear loadout") */
+.shot.on{z-index:2;clip-path:polygon(0 0,130% 0,100% 100%,-30% 100%)}
+.shot.leaving{z-index:1}
 .shot img{transition:transform .6s cubic-bezier(.2,.8,.2,1)}
 .shot:not(.on) img{transform:translateX(-3%) scale(1.05)}
+.shot.leaving img{transform:translateX(4%)}
 .shot .kb{width:84%;filter:drop-shadow(0 26px 24px rgba(0,0,0,.55))}
 .shot .pad{width:52%;border-radius:12px;filter:drop-shadow(0 26px 26px rgba(0,0,0,.6))}
 .shot .mouse{width:72%;filter:drop-shadow(0 26px 22px rgba(0,0,0,.6))}
@@ -1017,20 +1017,53 @@ if (countIO && !reduce) document.querySelectorAll('.spec [data-n]').forEach(n =>
 
 /* gear loadout: choose a piece (click, tap, arrow keys, or rest the mouse on it) and it is cut onto the stage */
 const gStage = $('#gear-stage'), picksEl = $('.picks'), picks = [...picksEl.querySelectorAll('[role=tab]')], shots = [...gStage.querySelectorAll('.shot')], stageJp = gStage.querySelector('.sk');
-let gearOn = picks[0], gearT = 0;
+let gearOn = picks[0];
+/* the slash between gear pieces. Every cut is a slanted line sweeping left to right; the newest piece shows left of
+   the newest line and each older piece shows in the strip between the line after it and its own line. One timer
+   draws all of them, so the old piece is cut away exactly where the new one arrives, even when the pointer sweeps
+   across the whole list: no overlap (the cutouts are see-through), no empty gap, nothing left behind to pop off. */
+const WIPE_MS = 420, wipeEase = k => 1 - (1 - k) ** 4;
+const slashPoly = (a, b) => `polygon(${(130 * a).toFixed(2)}% 0,${(130 * b).toFixed(2)}% 0,${(130 * b - 30).toFixed(2)}% 100%,${(130 * a - 30).toFixed(2)}% 100%)`;
+let wipeLayers = [], wipeRaf = 0;
+function drawWipe(now) {
+  wipeRaf = 0;
+  let left = 0;
+  const pos = wipeLayers.map(L => wipeEase(Math.min(1, Math.max(0, (now - L.t0) / WIPE_MS))));
+  wipeLayers.forEach((L, i) => { const right = Math.max(left, pos[i]); L.el.style.clipPath = slashPoly(left, right); left = right; });
+  if (pos[0] >= 1) {
+    wipeLayers.slice(1).forEach(L => { L.el.style.clipPath = slashPoly(0, 0); L.el.classList.remove('leaving'); });
+    wipeLayers.length = 1;
+  } else wipeRaf = requestAnimationFrame(drawWipe);
+}
+function cutIn(next) {
+  wipeLayers = wipeLayers.filter(L => L.el !== next);
+  wipeLayers.forEach(L => { L.el.classList.remove('on'); L.el.classList.add('leaving'); L.el.setAttribute('aria-hidden', 'true'); });
+  next.classList.remove('leaving'); next.classList.add('on'); next.removeAttribute('aria-hidden');
+  if (reduce) {
+    wipeLayers.forEach(L => { L.el.style.clipPath = slashPoly(0, 0); L.el.classList.remove('leaving'); });
+    next.style.clipPath = slashPoly(0, 1); wipeLayers = [{ el: next, t0: -1e9 }]; return;
+  }
+  next.style.clipPath = slashPoly(0, 0);
+  wipeLayers.unshift({ el: next, t0: performance.now() });
+  if (!wipeRaf) wipeRaf = requestAnimationFrame(drawWipe);
+}
+// the first piece is cut in when the section scrolls into view
+{
+  const first = shots.find(f => f.classList.contains('on')), lo = gStage.closest('.loadout');
+  if (reduce || !lo.classList.contains('rv') || !('IntersectionObserver' in window)) { first.style.clipPath = slashPoly(0, 1); wipeLayers = [{ el: first, t0: -1e9 }]; }
+  else {
+    first.style.clipPath = slashPoly(0, 0);
+    const go = () => { if (!wipeLayers.length) cutIn(first); };
+    if (lo.classList.contains('in')) go();
+    else { const mo = new MutationObserver(() => { if (lo.classList.contains('in')) { mo.disconnect(); setTimeout(go, 150); } }); mo.observe(lo, { attributes: true, attributeFilter: ['class'] }); }
+  }
+}
 function equip(tab, focus) {
   if (focus) tab.focus();
   if (tab === gearOn) return;
   picks.forEach(b => { const on = b === tab; b.setAttribute('aria-selected', on ? 'true' : 'false'); b.tabIndex = on ? 0 : -1; });
   gStage.setAttribute('aria-labelledby', tab.id);
-  const cur = shots.find(f => f.classList.contains('on')), next = shots.find(f => f.dataset.k === tab.dataset.k);
-  shots.forEach(f => f.classList.remove('was'));
-  if (cur) { cur.classList.remove('on'); cur.classList.add('was'); cur.setAttribute('aria-hidden', 'true'); }
-  void next.offsetWidth;
-  next.classList.add('on');
-  next.removeAttribute('aria-hidden');
-  clearTimeout(gearT);
-  gearT = setTimeout(() => shots.forEach(f => f.classList.remove('was')), 450);
+  cutIn(shots.find(f => f.dataset.k === tab.dataset.k));
   stageJp.textContent = tab.dataset.jp;
   gearOn = tab;
 }
