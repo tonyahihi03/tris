@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>isitmeyoulookingfor</title>
-<meta name="claude:search" content="A dark purple and black personal gamer profile site with Japanese mincho type. It opens on a single Start button, then an anime clip of a girl swinging a purple blade, synced to one purple sword slash, then both halves of the screen burn away in purple fire to reveal the page. Smooth scrolling reveals tall cut-corner rank cards that tilt and catch a foil light under the pointer, a gear loadout screen where picking the keyboard, mouse pad, mouse or microphone from a list cuts its photo onto a stage along a slash, a spec sheet with big numbers for the graphics card, processor and monitor, mouse and display settings with a game switcher, a live Discord status card under the name that shows the current game with its icon, the Discord avatar inside a turning ring of text with the song title in the sea and the composer Kensuke Ushio, from the Chainsaw Man Reze Arc movie, split by small red diamonds, like a spinning record label, with the display name, username and a row of round social link icons, the red Valorant crosshair as the mouse pointer with a hit marker on each click, a crosshair panel with a copy button, an avatar that gets sliced when clicked with a shooter-style kill feed, a rising kill sound for each slash in a streak and an ace on the fifth, after which the avatar dims and recharges behind a filling ring, menu jumps that cut the screen with a blade and flash the section title in kanji, number keys 1 to 5 to switch sections, a Playing now marker on the rank card of the game being played, a Listen along link to the Spotify song, a song ring that spins faster with the music, a music player that fades in, with a seek bar and volume slider that reacts to the beat, a small floating player that appears once the main one scrolls away so the song can be paused anywhere, a large type list of social links, and a footer with Replay intro and Back to top. Each section heading carries a small vertical red kanji beside it. Sharing the link shows a preview card. Similar to a link-in-bio page or an esports player card.">
+<meta name="claude:search" content="A dark purple and black personal gamer profile site with sharp serif titles and red Chinese brush words. It opens on a single Start button, then an anime clip of a girl swinging her blade, synced to one huge red ink brush slash. The picture freezes as a black, purple and white ink drawing, then black brush strokes paint it away and dry off hair by hair to reveal the page. Smooth scrolling reveals tall cut-corner rank cards that tilt and catch a foil light under the pointer, a gear loadout screen where picking the keyboard, mouse pad, mouse or microphone from a list cuts its photo onto a stage along a slash, a spec sheet with big numbers for the graphics card, processor and monitor, mouse and display settings with a game switcher, a live Discord status card under the name that shows the current game with its icon, the Discord avatar inside a white ink brush circle that keeps painting itself around the picture like hand-drawn anime, with the display name, username and a row of round social link icons, the red Valorant crosshair as the mouse pointer with a hit marker on each click, a crosshair panel with a copy button, an avatar that gets sliced by a red ink brush stroke when clicked, with a shooter-style kill feed, a rising kill sound for each slash in a streak and an ace on the fifth, after which black ink floods the avatar and dries off while the ring paints itself again, menu jumps that paint over the screen with one giant stroke of black ink and show the section title in Chinese, number keys 1 to 5 to switch sections, a Playing now marker on the rank card of the game being played, a Listen along link to the Spotify song, an ink ring that swells with the bass of the song in the sea by Kensuke Ushio, a music player that fades in, with a seek bar and volume slider that reacts to the beat, a small floating player that appears once the main one scrolls away so the song can be paused anywhere, a large type list of social links, and a footer with Replay intro and Back to top. Each section heading carries a small vertical red kanji beside it. Sharing the link shows a preview card. Similar to a link-in-bio page or an esports player card.">
 <meta name="theme-color" content="#06040a">
 <meta name="description" content="Mint's gamer page: ranks, gaming setup, game settings and a live Discord status.">
 <meta property="og:type" content="website">
@@ -20,11 +20,28 @@
 <link rel="icon" href="assets/favicon.png" type="image/png" sizes="64x64">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <script>document.documentElement.classList.add('js');setTimeout(function(){if(!window.__siteOK)document.documentElement.classList.remove('js')},4000)</script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Shippori+Mincho+B1:wght@800&display=swap" rel="stylesheet">
+<link rel="preload" href="assets/fonts/shippori-800.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/be-vietnam-400-latin.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-:root{color-scheme:dark;--grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .3 0 0 0 -.14'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)'/%3E%3C/svg%3E");--void:#06040a;--shrine:#2b0f57;--deep:#1b0838;--violet:#b18cff;--ink:#f1ecff;--dusk:#a99bc9;--red:#ff3358;--line:rgba(241,236,255,.14);--cut:clamp(28px,5vw,80px);--disp:"Shippori Mincho B1","Hiragino Mincho ProN","Yu Mincho",Georgia,serif;--jp:var(--disp)}
+/* fonts live on this site. The Chinese brush font only holds the characters used here:
+   if you add a new Chinese word, it falls back to the computer's own font */
+@font-face{font-family:"Be Vietnam Pro";font-weight:400;font-display:swap;src:url(assets/fonts/be-vietnam-400-vietnamese.woff2) format("woff2");unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB}
+@font-face{font-family:"Be Vietnam Pro";font-weight:400;font-display:swap;src:url(assets/fonts/be-vietnam-400-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Be Vietnam Pro";font-weight:400;font-display:swap;src:url(assets/fonts/be-vietnam-400-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Be Vietnam Pro";font-weight:500;font-display:swap;src:url(assets/fonts/be-vietnam-500-vietnamese.woff2) format("woff2");unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB}
+@font-face{font-family:"Be Vietnam Pro";font-weight:500;font-display:swap;src:url(assets/fonts/be-vietnam-500-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Be Vietnam Pro";font-weight:500;font-display:swap;src:url(assets/fonts/be-vietnam-500-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Be Vietnam Pro";font-weight:600;font-display:swap;src:url(assets/fonts/be-vietnam-600-vietnamese.woff2) format("woff2");unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB}
+@font-face{font-family:"Be Vietnam Pro";font-weight:600;font-display:swap;src:url(assets/fonts/be-vietnam-600-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Be Vietnam Pro";font-weight:600;font-display:swap;src:url(assets/fonts/be-vietnam-600-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Shippori Mincho B1";font-weight:800;font-display:swap;src:url(assets/fonts/shippori-800.woff2) format("woff2")}
+@font-face{font-family:"Ma Shan Zheng";font-display:swap;src:url(assets/fonts/ma-shan-zheng.woff2) format("woff2")}
+/* scroll positions, set by the scroll engine straight on the parts that move. They do not
+   inherit, so scrolling never restyles everything inside a section */
+@property --p{syntax:"<number>";inherits:false;initial-value:0}
+@property --e{syntax:"<number>";inherits:false;initial-value:1}
+@property --c{syntax:"<number>";inherits:false;initial-value:.5}
+:root{color-scheme:dark;--grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .3 0 0 0 -.14'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)'/%3E%3C/svg%3E");--void:#06040a;--shrine:#2b0f57;--deep:#1b0838;--violet:#b18cff;--ink:#f1ecff;--dusk:#a99bc9;--red:#ff3358;--line:rgba(241,236,255,.14);--cut:5vw;--ew:clamp(1000px,125vw,2200px);--eh:calc(var(--ew)*.0625);--field:url(assets/ink-edge.webp) 0 0/var(--ew) var(--eh) repeat-x,linear-gradient(#000 0 0) 0 calc(var(--eh) - 1px)/100% 100% no-repeat;--stroke:url(assets/ink-stroke.webp) 0 0/100% 100% no-repeat;--dab:url(assets/ink-dab.webp) 0 0/100% 100% no-repeat;--hair:url(assets/ink-line.webp) 0 0/100% 100% no-repeat;--disp:"Shippori Mincho B1","Hiragino Mincho ProN","Yu Mincho",Georgia,serif;--zh:"Ma Shan Zheng","Kaiti SC","STKaiti","KaiTi",var(--disp)}
 *{box-sizing:border-box;min-width:0}
 html{background:var(--void)}
 html.lenis,html.lenis body{height:auto}
@@ -39,21 +56,23 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
 :focus-visible{outline:2px solid var(--violet);outline-offset:3px;border-radius:6px}
 h1,h2,h3{font-family:var(--disp);font-weight:800;margin:0;line-height:1.05;text-wrap:balance}
 h2{font-size:clamp(38px,5.8vw,66px);letter-spacing:.005em}
-/* every section title is a lockup like the hero's: the word, with its Japanese name standing in red beside it */
+/* every section title is a lockup like the hero's: the word, with its Chinese name painted in red beside it */
 .hd>span{display:inline-flex;align-items:flex-start;gap:.22em}
-.hk{writing-mode:vertical-rl;font:800 max(15px,.3em)/1 var(--jp);letter-spacing:.2em;color:var(--red);margin-top:.12em}
+.hk{writing-mode:vertical-rl;font:400 max(19px,.38em)/1 var(--zh);letter-spacing:.06em;color:var(--red);margin-top:.08em}
 ul,dl,dd{margin:0;padding:0;list-style:none}
 .wrap{position:relative;z-index:1;width:100%;max-width:var(--wmax,1320px);margin:0 auto;padding-inline:max(min(5vw,64px),16px,env(safe-area-inset-left,0px))}
 
 /* top bar, progress line, slide rail */
-.prog{position:fixed;inset:0 0 auto;height:2px;z-index:45;pointer-events:none}
-.prog i{display:block;height:100%;background:var(--red);transform-origin:left;transform:scaleX(0)}
+.prog{position:fixed;inset:0 0 auto;height:6px;z-index:45;overflow:hidden;pointer-events:none}
+.prog i{display:block;height:100%;background:var(--red);-webkit-mask:var(--hair);mask:var(--hair);transform:translateX(-100%)}
 .top{position:fixed;inset:0 0 auto;z-index:40;display:flex;align-items:center;justify-content:space-between;gap:16px;height:64px;padding-inline:max(5vw,16px);transition:background-color .3s}
-.top.solid{background:rgba(6,4,10,.88)}
+.top.solid{background:#06040a}
 .wm{display:inline-flex;align-items:center;min-height:44px;font:800 21px/1 var(--disp);letter-spacing:.06em}
 .top nav{display:flex;overflow-x:auto;scrollbar-width:none}
-.top nav a{flex:none;display:inline-flex;align-items:center;min-height:44px;padding:0 12px;font-weight:500;font-size:15px;color:var(--dusk);transition:color .2s}
+.top nav a{position:relative;flex:none;display:inline-flex;align-items:center;min-height:44px;padding:0 12px;font-weight:500;font-size:15px;color:var(--dusk);transition:color .2s}
 .top nav a:hover,.top nav a[aria-current=true]{color:var(--ink)}
+.top nav a::after{content:"";position:absolute;left:8px;right:6px;bottom:5px;height:5px;background:var(--red);-webkit-mask:var(--hair);mask:var(--hair);clip-path:inset(0 100% 0 0);transition:clip-path .35s cubic-bezier(.2,.8,.2,1)}
+.top nav a[aria-current=true]::after{clip-path:inset(0)}
 .rail{position:fixed;right:14px;top:50%;transform:translateY(-50%);z-index:30;display:none;flex-direction:column}
 @media (min-width:1300px){.rail{display:flex}}
 .rail a{width:44px;height:30px;display:grid;place-items:center}
@@ -64,14 +83,17 @@ ul,dl,dd{margin:0;padding:0;list-style:none}
 section{position:relative;display:flex;align-items:center;padding-block:clamp(96px,10vw,150px)}
 #find-me{min-height:80svh}
 .scene{overflow:clip}
-.band{background:var(--grain) 0 0/200px,var(--shrine);clip-path:polygon(0 var(--cut),100% 0,100% calc(100% - var(--cut)),0 100%);margin-block:calc(var(--cut) * -1);z-index:1}
+.band{margin-block:calc(var(--cut) * -1);padding-block:max(clamp(96px,10vw,150px),calc(var(--cut) + var(--eh)*.55 + 16px));z-index:1}
+/* the purple slides are painted fields: a dry brush edge along the site's slant, the same art turned over for the bottom */
+.band::before,.band::after,.foot::before{content:"";position:absolute;left:-2%;right:-2%;top:calc(var(--cut)/2);bottom:calc(50% - 1px);z-index:-1;background:var(--grain) 0 0/200px,var(--shrine);-webkit-mask:var(--field);mask:var(--field);transform:skewY(-2.862deg)}
+.band::after{top:50%;bottom:calc(var(--cut)/2);transform:skewY(-2.862deg) rotate(180deg)}
 .head{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:20px 32px;margin-bottom:clamp(28px,4vw,52px)}
-.ghost{position:absolute;right:-4vw;top:50%;z-index:0;font:800 min(54vw,660px)/1 var(--jp);color:rgba(241,236,255,.05);pointer-events:none;user-select:none;transform:translate3d(0,-50%,0)}
+.ghost{position:absolute;right:-4vw;top:50%;z-index:0;font:400 min(54vw,660px)/1 var(--zh);color:rgba(241,236,255,.05);pointer-events:none;user-select:none;transform:translate3d(0,-50%,0)}
 .fx-on .ghost{will-change:transform;transform:translate3d(0,calc(-50% + (.5 - var(--c,.5)) * 40vh),0) rotate(calc((var(--c,.5) - .5) * 18deg))}
 
 /* hero */
 .hero{min-height:100svh;isolation:isolate;overflow:hidden}
-.hero::before{content:"";position:absolute;inset:0 -20vw 0 0;z-index:-1;background:var(--grain) 0 0/200px,var(--shrine);clip-path:polygon(calc(66% - 10vw) 0,100% 0,100% 100%,calc(47% - 10vw) 100%);transform:translate3d(calc(var(--p,0) * 16vw),0,0)}
+.hero::before{--p:inherit;content:"";position:absolute;left:0;top:50%;z-index:-1;width:190vmax;height:130vmax;background:var(--grain) 0 0/200px,var(--shrine);-webkit-mask:var(--field);mask:var(--field);transform-origin:0 0;transform:translate3d(calc(56vw + var(--p,0) * 16vw),0,0) rotate(-70deg) translate3d(-50%,-3vw,0)}
 .bgv{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.3;z-index:-2}
 .hero .wrap{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:clamp(24px,4vw,64px);align-items:center}
 .copy{container-type:inline-size;transform:translate3d(0,calc(var(--p,0) * -90px),0);opacity:calc(1 - var(--p,0) * 1.15)}
@@ -80,8 +102,8 @@ section{position:relative;display:flex;align-items:center;padding-block:clamp(96
 .name span{display:block}
 .name .a{clip-path:polygon(0 0,100% 0,100% 40%,0 64%);transform:translateX(calc(var(--p,0) * -10vw))}
 .name .b{position:absolute;inset:0;color:var(--violet);clip-path:polygon(0 64%,100% 40%,100% 100%,0 100%);transform:translate(calc(.05em + var(--p,0) * 10vw),.022em)}
-.kana{flex:none;display:flex;flex-direction:column;align-items:center;padding-top:.3em;font:800 clamp(18px,1.9vw,26px)/1 var(--jp);color:var(--red)}
-.kana .kt{writing-mode:vertical-rl;letter-spacing:.28em}
+.han{flex:none;display:flex;flex-direction:column;align-items:center;padding-top:.3em;font:400 clamp(26px,2.7vw,38px)/1 var(--zh);color:var(--red)}
+.han .kt{writing-mode:vertical-rl;letter-spacing:.1em}
 .tags{display:flex;flex-wrap:wrap;gap:8px}
 .tags li{padding:4px 12px;border:1px solid var(--line);border-radius:999px;font-size:14px;font-weight:500}
 .tags li:first-child{border-color:var(--violet);color:var(--violet)}
@@ -115,13 +137,16 @@ section{position:relative;display:flex;align-items:center;padding-block:clamp(96
 .stats div{display:flex;gap:.45em;font-size:15px}
 .stats dt{color:var(--dusk)}
 .stats dd{margin:0;font-weight:600}
+.stats{display:flex;flex-wrap:wrap;gap:4px 18px}
+.stats [hidden]{display:none}
+.stats .vis dd{font-variant-numeric:tabular-nums;color:var(--violet)}
 
 /* song player */
 .player{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"np vol" "seek seek";align-items:center;gap:0 8px;width:min(100%,560px);margin-top:clamp(30px,3.4vw,48px);padding:8px 8px 4px;border:1px solid var(--line);border-radius:30px;background:rgba(6,4,10,.62)}
 .np{grid-area:np;position:relative;display:flex;align-items:center;gap:14px;min-width:0}
 .disc{position:relative;flex:none;display:grid;place-items:center;width:48px;height:48px;padding:0;border:0;border-radius:50%;background:none}
-.disc::before{content:"";position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,var(--shrine) 0 31%,var(--red) 32% 34%,#120b1f 35% 47%,#1d1430 48% 60%,#120b1f 61% 74%,#1d1430 75%)}
-.playing .disc::before{animation:spin 2.6s linear infinite}
+.disc::before{content:"";position:absolute;inset:-2px;background:var(--ink);-webkit-mask:url(assets/ink-disc.webp) center/100% no-repeat;mask:url(assets/ink-disc.webp) center/100% no-repeat}
+.playing .disc::before{animation:spin 2.6s steps(31) infinite}
 .disc svg{position:relative;width:18px;height:18px;fill:var(--ink)}
 .disc .ipa,.playing .disc .ip{display:none}
 .playing .disc .ipa{display:block}
@@ -167,25 +192,19 @@ section{position:relative;display:flex;align-items:center;padding-block:clamp(96
 .qk a{display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--line);border-radius:50%;background:rgba(6,4,10,.55);transition:border-color .2s,background-color .2s}
 .qk a:hover{border-color:var(--violet);background:var(--shrine)}
 .qk svg{width:19px;height:19px;fill:var(--ink)}
-.domain svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.domain .spin{transform-box:view-box;transform-origin:center;animation:spin 90s linear infinite}
-.domain .spin.js{animation:none}
-.domain text{font:900 23px var(--jp);fill:var(--ink);opacity:calc(.72 + var(--rb,0) * .28)}
-.domain .rd{fill:var(--red);font-size:.7em}
-.face{position:absolute;inset:25%;display:block;padding:0;border:0;background:none;border-radius:50%;isolation:isolate;transform:scale(calc(1 + var(--beat,0) * .035))}
+/* the ink ring is painted here, a little wider than the box so a cut can run past the edge */
+#ink{position:absolute;inset:-22%;z-index:2;width:144%;height:144%;pointer-events:none}
+.face{position:absolute;inset:22%;display:block;padding:0;border:0;background:none;border-radius:50%;isolation:isolate;transform:scale(calc(1 + var(--beat,0) * .035))}
 .face:focus-visible{border-radius:50%;outline-offset:6px}
 /* clicking the picture slices it along the same angle as the name, then it pulls back together */
 .face::before,.face::after{content:"";position:absolute;inset:0;z-index:1;border-radius:50%;background:var(--av,none) center/cover no-repeat;opacity:0;pointer-events:none}
 .face::before{clip-path:polygon(0 0,100% 0,100% 25%,0 75%)}
 .face::after{clip-path:polygon(0 75%,100% 25%,100% 100%,0 100%)}
-.face .sl{position:absolute;left:-20%;right:-20%;top:50%;z-index:2;height:3px;margin-top:-1.5px;background:linear-gradient(90deg,transparent,var(--violet) 16%,#fff 50%,var(--violet) 84%,transparent);transform:rotate(-26.57deg);opacity:0;pointer-events:none}
 .face.cut img{visibility:hidden}
 .face.cut::before{animation:cutA .8s both}
 .face.cut::after{animation:cutB .8s both}
-.face.cut .sl{animation:cutL .45s both}
-@keyframes cutA{0%,12%{opacity:1;transform:none;animation-timing-function:cubic-bezier(.1,.9,.2,1)}24%{opacity:1;transform:translate(8%,-4%) rotate(-2.5deg)}55%{opacity:1;transform:translate(7%,-3.5%) rotate(-2deg);animation-timing-function:cubic-bezier(.6,0,.3,1.15)}100%{opacity:1;transform:none}}
-@keyframes cutB{0%,12%{opacity:1;transform:none;animation-timing-function:cubic-bezier(.1,.9,.2,1)}24%{opacity:1;transform:translate(-8%,4%) rotate(-2.5deg)}55%{opacity:1;transform:translate(-7%,3.5%) rotate(-2deg);animation-timing-function:cubic-bezier(.6,0,.3,1.15)}100%{opacity:1;transform:none}}
-@keyframes cutL{0%{opacity:1;clip-path:inset(0 100% 0 0)}30%{opacity:1;clip-path:inset(0 0 0 0)}100%{opacity:0;clip-path:inset(0 0 0 0)}}
+@keyframes cutA{0%,10%{opacity:1;transform:translate(3%,-1.5%);animation-timing-function:steps(1,end)}20%{opacity:1;transform:translate(9%,-4.5%) rotate(-3deg);animation-timing-function:steps(3,end)}55%{opacity:1;transform:translate(7%,-3.5%) rotate(-2deg);animation-timing-function:steps(4,end)}100%{opacity:1;transform:none}}
+@keyframes cutB{0%,10%{opacity:1;transform:translate(-3%,1.5%);animation-timing-function:steps(1,end)}20%{opacity:1;transform:translate(-9%,4.5%) rotate(-3deg);animation-timing-function:steps(3,end)}55%{opacity:1;transform:translate(-7%,3.5%) rotate(-2deg);animation-timing-function:steps(4,end)}100%{opacity:1;transform:none}}
 .face img,.face video{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:cover;background:var(--void)}
 @keyframes spin{to{transform:rotate(360deg)}}
 
@@ -199,9 +218,9 @@ section{position:relative;display:flex;align-items:center;padding-block:clamp(96
 .hero-in .who{opacity:1;transition:opacity .9s ease 1.1s}
 .js .qk{opacity:0}
 .hero-in .qk{opacity:1;transition:opacity .9s ease 1.3s}
-.js .kana .kt{opacity:0}
-.hero-in .kana .kt{opacity:1;animation:kanaIn 1.05s .9s cubic-bezier(.2,.8,.2,1) backwards}
-@keyframes kanaIn{from{opacity:0;transform:translateY(-24px)}}
+.js .han .kt{opacity:0}
+.hero-in .han .kt{opacity:1;animation:hanIn 1.05s .9s cubic-bezier(.2,.8,.2,1) backwards}
+@keyframes hanIn{from{opacity:0;transform:translateY(-24px)}}
 @keyframes inA{from{opacity:0;transform:translateX(-16vw)}}
 @keyframes inB{from{opacity:0;transform:translateX(16vw)}}
 @keyframes popIn{from{opacity:0;transform:scale(.7) rotate(-12deg)}}
@@ -209,7 +228,7 @@ section{position:relative;display:flex;align-items:center;padding-block:clamp(96
 /* one-shot reveals for headings */
 .js .rv{opacity:0;transition:opacity .6s ease,transform .9s cubic-bezier(.2,.8,.2,1);transition-delay:calc(var(--i,0) * 90ms)}
 .sd{overflow:hidden;padding-bottom:.1em}
-.sd>span{display:inline-block}
+.sd:not(.hd)>span{display:inline-block}
 .js .sd>span{transform:translateY(-110%);transition:transform 1s cubic-bezier(.2,.8,.2,1) calc(var(--i,0) * 90ms + 80ms)}
 .js .sd.in>span{transform:none}
 .js .sdn{transform:translateY(-32px)}
@@ -220,14 +239,17 @@ section{position:relative;display:flex;align-items:center;padding-block:clamp(96
 @media (max-width:1000px){.ranks{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .fx-on .ranks li{--t:clamp(0,calc((var(--e,1) - .1 - var(--i) * .07) / .42),1);--u:calc(1 - var(--t));will-change:transform,opacity;opacity:var(--t);transform:translate3d(calc(var(--u) * var(--u) * (var(--i) - 1.5) * 190px),calc(var(--u) * var(--u) * 240px),0) rotate(calc(var(--u) * (var(--i) - 1.5) * 16deg))}
 .rk{position:relative;isolation:isolate;display:flex;flex-direction:column;gap:6px;height:100%;min-height:clamp(330px,30vw,420px);padding:clamp(18px,1.6vw,24px) clamp(18px,1.6vw,24px) clamp(20px,1.8vw,26px);
-  background:radial-gradient(75% 40% at 50% 74%,color-mix(in srgb,var(--t2) 26%,transparent),transparent 72%),var(--grain) 0 0/200px,linear-gradient(#1f0c40,#12072a 70%);
+  background:var(--grain) 0 0/200px,#140830;
   clip-path:polygon(0 0,calc(100% - 26px) 0,100% 26px,100% 100%,26px 100%,0 calc(100% - 26px));transform:perspective(800px) rotateX(var(--ty,0deg)) rotateY(var(--tx,0deg));transition:transform .35s ease}
 /* a light sheen that follows the pointer across the card, like a foil card */
 .rk::after{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;background:linear-gradient(105deg,transparent 30%,rgba(255,255,255,.09) 44%,rgba(255,255,255,.03) 50%,transparent 62%) calc(100% - var(--gx,50%)) 0/260% 100% no-repeat;opacity:var(--go,0);transition:opacity .35s}
 .rk .g{display:flex;align-items:center;gap:9px;color:var(--dusk);font-size:14px;line-height:1.3}
 .rk .g::before{content:"";flex:none;width:7px;height:7px;background:var(--t2);transform:rotate(45deg)}
 .rk .em{position:relative;flex:1;display:grid;place-items:center;min-height:150px}
-.rk .em::after{content:"";position:absolute;left:22%;right:22%;bottom:12%;height:12px;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--t2) 50%,transparent),transparent);z-index:-1}
+.rk .em::after{content:"";position:absolute;left:50%;top:50%;width:clamp(410px,35vw,520px);aspect-ratio:1;margin:0;translate:-50% -50%;z-index:-1;pointer-events:none;background:color-mix(in srgb,var(--t2) 58%,#140830);-webkit-mask:url(assets/ink-splash.webp) calc(var(--i) * 33.3333%) 0/400% 100% no-repeat;mask:url(assets/ink-splash.webp) calc(var(--i) * 33.3333%) 0/400% 100% no-repeat}
+.ranks li:nth-child(2) .em::after{rotate:255deg}
+.ranks li:nth-child(3) .em::after{rotate:75deg}
+.ranks li:nth-child(4) .em::after{rotate:-60deg}
 .rk img{position:relative;max-height:clamp(112px,10.5vw,150px);width:auto;filter:drop-shadow(0 10px 16px rgba(0,0,0,.5));transition:transform .7s cubic-bezier(.2,.8,.2,1)}
 .rk img.wide{max-width:min(92%,210px)}
 .rk:hover img{transform:translateY(-8px) scale(1.04)}
@@ -236,9 +258,9 @@ section{position:relative;display:flex;align-items:center;padding-block:clamp(96
 @media (max-width:640px){
   .ranks{grid-template-columns:minmax(0,1fr);gap:10px}
   .rk{display:grid;grid-template-columns:76px minmax(0,1fr);grid-template-areas:"em g" "em b" "em now";grid-template-rows:auto auto 1fr;align-items:start;column-gap:16px;row-gap:4px;min-height:0;padding:16px 18px;clip-path:polygon(0 0,calc(100% - 18px) 0,100% 18px,100% 100%,18px 100%,0 calc(100% - 18px));
-    background:radial-gradient(60% 90% at 12% 60%,color-mix(in srgb,var(--t2) 24%,transparent),transparent 70%),var(--grain) 0 0/200px,linear-gradient(#1f0c40,#12072a)}
+    }
   .rk .em{grid-area:em;min-height:76px;align-self:center}
-  .rk .em::after{bottom:0;left:10%;right:10%}
+  .rk .em::after{width:228px}
   .rk img{max-height:64px}
   .rk img.wide{max-width:76px}
   .rk .g{grid-area:g;align-self:end}
@@ -249,7 +271,8 @@ section{position:relative;display:flex;align-items:center;padding-block:clamp(96
 /* gear: a loadout screen. Pick a piece from the list and it is cut onto the stage along the site's slash angle */
 .loadout{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:clamp(18px,3vw,52px);align-items:stretch}
 .js .loadout.rv{opacity:1}
-.gstage{position:relative;isolation:isolate;overflow:hidden;min-height:clamp(320px,33vw,620px);background:radial-gradient(58% 50% at 50% 56%,rgba(177,140,255,.2),transparent 72%),var(--grain) 0 0/200px,linear-gradient(#1d0d37,#0c0616);clip-path:polygon(0 0,calc(100% - 30px) 0,100% 30px,100% 100%,30px 100%,0 calc(100% - 30px))}
+.gstage{position:relative;isolation:isolate;overflow:hidden;min-height:clamp(320px,33vw,620px);background:var(--grain) 0 0/200px,#10071f;clip-path:polygon(0 0,calc(100% - 30px) 0,100% 30px,100% 100%,30px 100%,0 calc(100% - 30px))}
+.gstage::before{content:"";position:absolute;left:3%;right:-5%;top:20%;height:62%;z-index:0;background:#3a1674;transform:rotate(-7deg);-webkit-mask:var(--stroke);mask:var(--stroke)}
 .shot{position:absolute;inset:0;margin:0;display:grid;place-items:center;clip-path:polygon(0 0,0 0,-30% 100%,-30% 100%)}
 /* without script the picked piece just shows; with script the cut is drawn frame by frame (see "gear loadout") */
 .shot.on{z-index:2;clip-path:polygon(0 0,130% 0,100% 100%,-30% 100%)}
@@ -262,12 +285,14 @@ section{position:relative;display:flex;align-items:center;padding-block:clamp(96
 .shot .mouse{width:72%;filter:drop-shadow(0 26px 22px rgba(0,0,0,.6))}
 .shot[data-k=mic]{grid-template-rows:100%}
 .shot .mic{width:auto;height:80%;filter:drop-shadow(0 26px 24px rgba(0,0,0,.6))}
-.sk{position:absolute;top:22px;right:22px;z-index:3;writing-mode:vertical-rl;font:800 16px/1 var(--jp);letter-spacing:.3em;color:var(--red)}
-.picks{display:grid;grid-auto-rows:1fr;border-top:1px solid var(--line)}
-.picks button{position:relative;isolation:isolate;display:flex;flex-direction:column;justify-content:center;gap:7px;min-height:76px;padding:14px clamp(14px,1.5vw,22px);border:0;border-bottom:1px solid var(--line);background:none;text-align:left;color:var(--dusk)}
-.picks button::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--grain) 0 0/200px,var(--shrine);transform:scaleX(0);transform-origin:left;transition:transform .32s cubic-bezier(.2,.8,.2,1)}
+.sk{position:absolute;top:22px;right:22px;z-index:3;writing-mode:vertical-rl;font:400 24px/1 var(--zh);letter-spacing:.12em;color:var(--red)}
+.picks{display:grid;grid-auto-rows:1fr}
+.picks button{position:relative;isolation:isolate;display:flex;flex-direction:column;justify-content:center;gap:7px;min-height:76px;padding:14px clamp(14px,1.5vw,22px);border:0;background:none;text-align:left;color:var(--dusk)}
+.picks button::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:3px;background:var(--ink);opacity:.2;-webkit-mask:var(--hair);mask:var(--hair)}
+.picks button:last-child::after{display:none}
+.picks button::before{content:"";position:absolute;inset:-4px -14px -4px -10px;z-index:-1;background:#3a1674;-webkit-mask:var(--stroke);mask:var(--stroke);clip-path:inset(0 100% 0 0);transition:clip-path .32s cubic-bezier(.3,.7,.2,1)}
 .picks button[aria-selected=true]{color:var(--ink)}
-.picks button[aria-selected=true]::before{transform:none}
+.picks button[aria-selected=true]::before{clip-path:inset(0)}
 .picks button:hover{color:var(--ink)}
 .picks .cat{display:flex;align-items:center;gap:10px;color:var(--violet);font-size:14px;font-weight:500}
 .picks .cat::before{content:"";flex:none;width:6px;height:6px;background:currentColor;opacity:.45;transform:rotate(45deg);transition:background-color .3s,opacity .3s}
@@ -281,7 +306,7 @@ section{position:relative;display:flex;align-items:center;padding-block:clamp(96
 }
 @media (max-width:760px){
   .gstage{aspect-ratio:4/3;clip-path:polygon(0 0,calc(100% - 20px) 0,100% 20px,100% 100%,20px 100%,0 calc(100% - 20px))}
-  .sk{top:16px;right:16px;font-size:14px}
+  .sk{top:16px;right:auto;left:18px;writing-mode:horizontal-tb;letter-spacing:.06em;font-size:21px}
   .shot .kb{width:92%}.shot .pad{width:62%}.shot .mouse{width:84%}
   .picks button{min-height:68px;gap:5px;padding:12px 16px}
   .picks b{font-size:18px}
@@ -289,11 +314,15 @@ section{position:relative;display:flex;align-items:center;padding-block:clamp(96
 /* specs: the PC behind the gear, one card per part with its headline number */
 .specs{margin-top:clamp(64px,8vw,110px)}
 .sub{font-size:clamp(30px,3.6vw,46px)}
-.spec{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:clamp(20px,2.4vw,30px);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.spec{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));position:relative;margin-top:clamp(20px,2.4vw,30px)}
+.spec::before,.spec::after,.grp h3::after,.links li::after,.links::before{content:"";position:absolute;left:0;right:0;height:3px;background:var(--ink);opacity:.22;-webkit-mask:var(--hair);mask:var(--hair);pointer-events:none}
+.spec::before,.links::before{top:0}
+.spec::after,.grp h3::after,.links li::after{bottom:0}
+.spec::after{rotate:180deg}
 .spec li{position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;padding:clamp(26px,2.8vw,40px) clamp(18px,2.4vw,36px) clamp(26px,2.8vw,40px) 0}
-.spec li+li{padding-left:clamp(18px,2.4vw,36px);border-left:1px solid var(--line)}
-@media (max-width:860px){.spec{grid-template-columns:minmax(0,1fr)}.spec li+li{padding-left:0;border-left:0;border-top:1px solid var(--line)}}
-.spec .mk{position:absolute;right:.04em;bottom:-.2em;z-index:-1;font:800 clamp(130px,12vw,180px)/1 var(--jp);color:rgba(177,140,255,.04);pointer-events:none;user-select:none}
+.spec li+li{padding-left:clamp(18px,2.4vw,36px)}
+@media (max-width:860px){.spec{grid-template-columns:minmax(0,1fr)}.spec li+li{padding-left:0;border-top:1px solid var(--line)}}
+.spec .mk{position:absolute;right:.04em;bottom:-.2em;z-index:-1;font:400 clamp(130px,12vw,180px)/1 var(--zh);color:rgba(177,140,255,.04);pointer-events:none;user-select:none}
 .spec .cat{color:var(--violet);font-size:14px;font-weight:500}
 .spec .big{margin:14px 0 22px;font:800 clamp(60px,6.6vw,96px)/.92 var(--disp);font-variant-numeric:tabular-nums;white-space:nowrap}
 .spec .big small{font-size:.34em;color:var(--dusk);margin-left:.22em}
@@ -302,15 +331,15 @@ section{position:relative;display:flex;align-items:center;padding-block:clamp(96
 .js .spec .rv:not(.in){transform:translateY(30px)}
 
 /* settings */
-.sw{position:relative;display:inline-grid;grid-template-columns:1fr 1fr;padding:4px;border-radius:999px;background:rgba(6,4,10,.5);border:1px solid var(--line)}
-.sw .thumb{position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);border-radius:999px;background:var(--ink);transition:transform .45s cubic-bezier(.3,1.3,.5,1)}
+.sw{position:relative;display:inline-grid;grid-template-columns:1fr 1fr;padding:4px}
+.sw .thumb{position:absolute;top:-4px;bottom:-4px;left:-8px;width:calc(50% + 14px);background:var(--ink);-webkit-mask:var(--dab);mask:var(--dab);transition:transform .38s cubic-bezier(.3,.9,.3,1)}
 .sw[data-g=df] .thumb{transform:translateX(100%)}
 .sw button{position:relative;min-height:44px;padding:0 24px;border:0;background:none;font-weight:600;font-size:15px;border-radius:999px;transition:color .3s}
 .sw button[aria-selected=true]{color:var(--void)}
 .panel{display:grid;gap:clamp(28px,4vw,48px)}
 .panel[hidden]{display:none}
 .fx-on .grp{--t:clamp(0,calc((var(--e,1) - .22 - var(--i,0) * .1) / .4),1);--u:calc(1 - var(--t));opacity:var(--t);transform:translate3d(calc(var(--u) * var(--u) * -180px),0,0)}
-.grp h3{display:flex;align-items:center;gap:12px;font-size:21px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.grp h3{position:relative;display:flex;align-items:center;gap:12px;font-size:21px;padding-bottom:16px}
 .grp h3 svg{width:22px;height:22px;flex:none;stroke:var(--violet)}
 .figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:22px 28px;margin-top:22px}
 .figs div{display:flex;flex-direction:column-reverse;gap:4px}
@@ -332,19 +361,19 @@ section{position:relative;display:flex;align-items:center;padding-block:clamp(96
 @keyframes dropIn{from{opacity:0;transform:translateY(-22px)}}
 
 /* links */
-.links{border-top:1px solid var(--line)}
-.links li{border-bottom:1px solid var(--line)}
+.links{position:relative}
+.links li{position:relative}
 .fx-on .links li{--t:clamp(0,calc((var(--e,1) - .18 - var(--i) * .06) / .34),1);--u:calc(1 - var(--t));opacity:var(--t);transform:translate3d(calc(var(--u) * var(--u) * -220px),0,0)}
 .links a,.links button{position:relative;isolation:isolate;display:flex;align-items:center;gap:clamp(16px,2vw,28px);width:100%;min-height:clamp(92px,9vw,128px);padding:16px clamp(10px,1.4vw,22px);border:0;background:none;text-align:left}
-.links a::before,.links button::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--shrine);transform:scaleX(0);transform-origin:left;transition:transform .45s cubic-bezier(.2,.8,.2,1)}
-.links a:hover::before,.links button:hover::before,.links a:focus-visible::before,.links button:focus-visible::before{transform:scaleX(1)}
+.links a::before,.links button::before{content:"";position:absolute;inset:3px -18px 3px -14px;z-index:-1;background:#3a1674;-webkit-mask:var(--stroke);mask:var(--stroke);clip-path:inset(0 100% 0 0);transition:clip-path .42s cubic-bezier(.3,.7,.2,1)}
+.links a:hover::before,.links button:hover::before,.links a:focus-visible::before,.links button:focus-visible::before{clip-path:inset(0)}
 .ic{flex:none;display:grid;place-items:center;width:clamp(48px,4.4vw,60px);aspect-ratio:1;border:1px solid var(--line);border-radius:50%;background:rgba(6,4,10,.5);transition:border-color .3s,background-color .3s}
 .ic svg{width:44%;height:44%;fill:var(--ink)}
 .ln{flex:1;display:flex;align-items:center;justify-content:space-between;gap:8px 24px;min-width:0}
 .ln b{font:800 clamp(30px,5vw,72px)/1 var(--disp);letter-spacing:.005em;transition:transform .55s cubic-bezier(.2,.8,.2,1)}
 .ln small{color:var(--dusk);font-size:clamp(14px,1.15vw,17px);overflow-wrap:anywhere;text-align:right;transition:color .3s}
 .links a:hover .ln b,.links button:hover .ln b,.links a:focus-visible .ln b,.links button:focus-visible .ln b{transform:translateX(12px)}
-.links a:hover .ln small,.links button:hover .ln small{color:var(--ink)}
+.links a:hover .ln small,.links button:hover .ln small,.links a:focus-visible .ln small,.links button:focus-visible .ln small{color:var(--ink)}
 .links a:hover .ic,.links button:hover .ic{border-color:var(--violet);background:var(--void)}
 .out{flex:none;width:22px;height:22px;fill:none;stroke:var(--dusk);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:stroke .3s,transform .45s cubic-bezier(.2,.8,.2,1)}
 .links a:hover .out{stroke:var(--ink);transform:translate(3px,-3px)}
@@ -352,8 +381,13 @@ section{position:relative;display:flex;align-items:center;padding-block:clamp(96
 @media (max-width:640px){.ln{flex-direction:column;align-items:flex-start;gap:6px}.ln small{text-align:left}.links a,.links button{min-height:96px}}
 
 /* footer */
-.foot{background:var(--grain) 0 0/200px,var(--shrine);clip-path:polygon(0 var(--cut),100% 0,100% 100%,0 100%);margin-top:calc(var(--cut) * -1);position:relative;z-index:2;padding:calc(var(--cut) + 40px) 0 max(100px,calc(env(safe-area-inset-bottom) + 84px))}
+.foot::before{bottom:-6vw}
+.foot{overflow:clip;margin-top:calc(var(--cut) * -1);position:relative;z-index:2;padding:calc(var(--cut) + max(72px,var(--eh)*.55 + 24px)) 0 max(100px,calc(env(safe-area-inset-bottom) + 84px))}
 .foot .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px}
+.sig{display:inline-flex;align-items:center;gap:16px}
+.seal{width:47px;height:72px;rotate:-4deg}
+.js .seal.rv{opacity:0;transform:scale(1.6) rotate(-9deg);transition:opacity .12s ease .25s,transform .2s cubic-bezier(.3,0,.7,1) .25s}
+.js .seal.rv.in{opacity:1;transform:none}
 .foot .btns{display:flex;flex-wrap:wrap;gap:10px}
 .pill{display:inline-flex;align-items:center;min-height:44px;padding:0 20px;border-radius:999px;border:1px solid var(--line);background:rgba(6,4,10,.35);font-weight:600;font-size:15px}
 .pill:hover{border-color:var(--violet)}
@@ -387,35 +421,38 @@ section{position:relative;display:flex;align-items:center;padding-block:clamp(96
 .frame.vid img{visibility:hidden}
 .frame img,.frame video,.frame canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;-webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent),linear-gradient(transparent,#000 8%,#000 92%,transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent),linear-gradient(transparent,#000 8%,#000 92%,transparent);mask-composite:intersect}
 .stage i{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 50%,transparent 45%,rgba(6,4,10,.72) 100%),linear-gradient(rgba(43,15,87,.14),rgba(43,15,87,.14))}
-.fxc,.burn{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.burn{display:none}
+.fxc,.wash{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.wash{display:none}
 /* the way in: one word in the middle; its rule draws out on hover and focus */
 #gate{position:absolute;inset:0;z-index:2;display:none;width:100%;height:100%;padding:0;border:0;background:transparent;place-items:center}
 .gating #gate{display:grid}
 #gate:focus-visible{outline:none}
 .go{position:relative;padding:10px 4px 14px;font:800 clamp(34px,4.4vw,52px)/1 var(--disp);letter-spacing:.04em;color:var(--ink)}
-.go::after{content:"";position:absolute;left:4px;right:4px;bottom:0;height:1px;background:var(--ink);transform:scaleX(.28);transition:transform .45s cubic-bezier(.2,.8,.2,1)}
-#gate:hover .go::after,#gate:focus-visible .go::after{transform:scaleX(1)}
+.go::after{content:"";position:absolute;left:-2px;right:-8px;bottom:-3px;height:9px;background:var(--ink);-webkit-mask:var(--hair);mask:var(--hair);clip-path:inset(0 66% 0 0);transition:clip-path .45s cubic-bezier(.2,.8,.2,1)}
+#gate:hover .go::after,#gate:focus-visible .go::after{clip-path:inset(0)}
 #gate:focus-visible .go{outline:2px solid var(--violet);outline-offset:8px;border-radius:4px}
 .gating .go{animation:goIn 1s .15s cubic-bezier(.2,.8,.2,1) backwards}
 @keyframes goIn{from{opacity:0;transform:translateY(10px)}}
 #skip{position:absolute;z-index:3;right:max(16px,env(safe-area-inset-right,0px));bottom:max(16px,env(safe-area-inset-bottom,0px));min-height:44px;padding:0 20px;border-radius:999px;border:1px solid var(--line);background:rgba(6,4,10,.6);font-weight:500;font-size:15px}
 
 @media (max-width:860px) and (orientation:portrait),(max-width:560px){
-  .hero::before{inset:0;clip-path:polygon(0 0,100% 0,100% 30%,0 46%);transform:translate3d(0,calc(var(--p,0) * -12vh),0)}
+  .hero::before{top:39%;transform:translate3d(50vw,calc(var(--p,0) * -12vh),0) rotate(162deg) translate3d(-50%,-24px,0)}
   .hero .wrap{grid-template-columns:minmax(0,1fr)}
   .side{order:-1}
   .domain{width:min(290px,74vw)}
   .who b{display:none}
 }
-@media (max-width:480px){.top{gap:6px}.top nav a{padding:0 7px;font-size:14px}}
+@media (max-width:480px){.top{gap:6px}.top nav a{padding:0 7px;font-size:14px}
+  /* the record already spins, so the bars make room for the artist to stay on one line */
+  .bars{display:none}.vol input{width:52px}.npt .art{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
 /* the smallest phones: the whole menu fits without scrolling */
-@media (max-width:380px){.top{gap:2px;padding-inline:12px}.wm{font-size:18px}.top nav a{padding:0 5px;font-size:13.5px}}
+@media (max-width:380px){.top{gap:2px;padding-inline:12px}.wm{font-size:18px}.top nav a{padding:0 5px;font-size:13.5px}h2{font-size:34px}.flm{display:none}}
 /* phones held sideways: everything sized by the short screen height */
 @media (orientation:landscape) and (max-height:520px){
   section{padding-block:84px 56px}
   .name{font-size:min(clamp(48px,calc((100cqi - 72px) / 3.16),188px),25svh)}
   .domain{width:min(300px,66svh)}
+  .bars{display:none}.npt .art{white-space:nowrap}
   .hero .wrap{align-items:start}
 }
 /* big monitors: a wider page and larger type */
@@ -427,14 +464,15 @@ section{position:relative;display:flex;align-items:center;padding-block:clamp(96
   .top nav a{font-size:17px;padding:0 16px}
   h2{font-size:clamp(66px,4vw,90px)}
   .name{font-size:clamp(64px,calc((100cqi - 72px) / 3.16),280px)}
-  .kana{font-size:30px}
+  .han{font-size:44px}
   .domain{width:min(680px,100%)}
   .player{width:min(100%,620px)}
 }
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
-  .js .rv,.js .hero .h,.js .name .a,.js .name .b,.js .domain,.js .who,.js .sd>span,.js .kana .kt,.js .qk,.js .loadout .picks button{opacity:1;transform:none}
+  .js .rv,.js .hero .h,.js .name .a,.js .name .b,.js .domain,.js .who,.js .sd>span,.js .han .kt,.js .qk,.js .loadout .picks button{opacity:1;transform:none}
   .js .spec .rv,.js .spec .rv:not(.in){transform:none}
+  .js .seal.rv{opacity:1;transform:none;transition:none}
 }
 /* live game sync: the rank card and settings tab of the game being played right now */
 .rk .now{display:none;align-items:center;gap:7px;color:var(--red);font-size:13px;font-weight:600}
@@ -448,6 +486,43 @@ section{position:relative;display:flex;align-items:center;padding-block:clamp(96
 .plink{position:absolute;inset:0;border-radius:22px}
 .plink[hidden]{display:none}
 .pres:has(.plink:not([hidden]):hover){border-color:var(--violet)}
+/* the sea (assets/sea.js): the water canvas sits behind the page, and in front of it only while the
+   water rises or drains. The slides give up their own backgrounds so the water shows through. */
+#seacv,#seafx{position:fixed;left:0;top:0;width:100%;height:100vh;height:100lvh;display:none;pointer-events:none}
+#seacv.on{display:block;z-index:-1}
+#seacv.on.front{z-index:54}
+.sea #seafx{display:block;z-index:43}
+.sea body{background:none}
+.sea .hero::before,.sea .band::before,.sea .band::after,.sea .foot::before,.sea .bgv,.sea .ghost{visibility:hidden}
+.sea .top{background:linear-gradient(rgba(6,4,10,.72),rgba(6,4,10,0))}
+.sea .top.solid{background:linear-gradient(rgba(6,4,10,.86),rgba(6,4,10,.62))}
+.sea .top nav a{color:var(--ink)}
+.sea .dive{visibility:hidden}
+.sea main{text-shadow:0 0 14px rgba(6,4,14,.8)}
+.sea .name,.sea .sw [aria-selected=true]{text-shadow:none}
+.sea .picks{background:rgba(6,4,14,.66)}
+.sea .picks button b{color:var(--ink)}
+.sea .ln small{color:var(--ink);text-shadow:0 0 12px var(--void),0 0 4px var(--void)}
+.sea .ln b{text-shadow:0 0 26px rgba(6,4,10,.8)}
+.dive{position:relative;isolation:isolate;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;min-height:48px;min-width:132px;margin-top:16px;padding:0 28px;border:1px solid var(--violet);border-radius:999px;background:rgba(6,4,10,.55);font-weight:600}
+.dive[hidden]{display:none}
+.dive::before{content:"";position:absolute;z-index:-1;left:-66px;right:0;top:100%;height:calc(100% + 14px);background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='66' height='9' viewBox='0 0 66 9'%3E%3Cpath fill='%23693fd0' d='M0 5C11 0 22 0 33 5s22 5 33 0v5H0z'/%3E%3C/svg%3E") repeat-x 0 0/66px 9px,linear-gradient(#693fd0,#4a249f) 0 8px/100% 100% no-repeat;transform:translateY(-26%);transition:transform .75s cubic-bezier(.3,.9,.3,1);animation:slosh 2.6s linear infinite}
+.dive:hover::before,.dive:focus-visible::before,.dive.busy::before{transform:translateY(-100%)}
+@keyframes slosh{to{translate:66px 0}}
+#surf{position:fixed;z-index:42;right:max(16px,env(safe-area-inset-right,0px));bottom:max(16px,env(safe-area-inset-bottom,0px));display:none;align-items:center;gap:14px;min-height:48px;padding:0 20px;border:1px solid var(--line);border-radius:999px;background:rgba(6,4,10,.72);font-weight:600;transition:border-color .2s}
+#surf:hover{border-color:var(--violet)}
+#surf b{font:800 19px/1 var(--disp);font-variant-numeric:tabular-nums}
+.sea #surf{display:flex}
+/* on a phone the corner belongs to the music, so the depth goes under the menu */
+@media (max-width:640px),(orientation:landscape) and (max-height:520px){#surf{bottom:auto;top:66px;gap:9px;min-height:34px;padding:0 14px;font-size:13.5px}#surf b{font-size:16px}#surf::after{content:"";position:absolute;inset:-5px -4px}.sea .kf{top:112px}}
+/* everything hangs in the water and drifts a little; it holds still under the pointer */
+@keyframes bob{0%,100%{translate:0 -4px;rotate:-.35deg}50%{translate:0 5px;rotate:.4deg}}
+.sea :is(.title,.pres,.bio,.meta,.player,.side,.ranks>li,.hd,.links .ic){animation:bob 7s ease-in-out infinite}
+.sea .pres,.sea .ranks>li:nth-child(2n){animation-duration:8.3s;animation-delay:-3.1s}
+.sea .player,.sea .ranks>li:nth-child(3n){animation-duration:9.1s;animation-delay:-5.6s}
+.sea .side,.sea .links li:nth-child(2n) .ic{animation-duration:10.4s;animation-delay:-2.2s}
+.sea .meta,.sea .hd{animation-duration:7.7s;animation-delay:-4.4s}
+.sea :is(.pres,.player,.side,.ranks>li):is(:hover,:focus-within){animation-play-state:paused}
 /* kill feed: what you just did, the way a shooter reports it */
 .kf{position:fixed;top:78px;right:max(5vw,16px);z-index:41;display:flex;flex-direction:column;align-items:flex-end;gap:6px;pointer-events:none}
 .kfe{display:flex;align-items:center;gap:10px;height:34px;padding:0 14px;border-left:2px solid var(--violet);border-radius:3px;background:rgba(6,4,10,.8);font-size:14px;font-weight:600;white-space:nowrap;animation:kfIn .22s cubic-bezier(.2,.8,.2,1) both}
@@ -462,12 +537,17 @@ section{position:relative;display:flex;align-items:center;padding-block:clamp(96
 @keyframes kfOut{to{opacity:0;transform:translateX(14px)}}
 @media (max-width:480px){.kf{top:72px;right:12px;gap:5px}.kfe{height:27px;gap:8px;padding:0 10px;font-size:12.5px}.kfe svg{width:17px;height:17px}.kfe.ace .big{font-size:16px}}
 @media (min-width:1900px){.kf{top:92px}}
-/* section jumps: a blade cuts the screen, the section's title flashes, then the cut opens onto it */
-.wipe{position:fixed;inset:0;z-index:55;display:none;pointer-events:none}
+/* section jumps: one stroke of black ink, as tall as the screen, paints over the page and off the other side */
+.wipe{position:fixed;inset:0;z-index:55;display:none;overflow:hidden;pointer-events:none}
 .wipe.on{display:block}
-.wipe .wp{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;background:var(--shrine);clip-path:polygon(0 0,0 0,0 0,0 0)}
-.wipe .we{position:absolute;inset:0;background:var(--violet);clip-path:polygon(0 0,0 0,0 0,0 0)}
-.wipe .wk{font:800 clamp(72px,13vw,170px)/1 var(--jp);letter-spacing:.08em;color:var(--red)}
+.wipe .wb{position:absolute;left:-12vw;top:-22vh;width:124vw;height:144vh;transform:translateX(-200vw) rotate(-7deg);will-change:transform;background:var(--void)}
+.wipe .wb i{position:absolute;top:0;bottom:0;background:var(--void);-webkit-mask:url(assets/ink-end.webp) 0 0/100% 100% no-repeat;mask:url(assets/ink-end.webp) 0 0/100% 100% no-repeat}
+.wipe .wb i:nth-child(-n+2){left:calc(100% - 1px);width:46vh}
+.wipe .wb i:nth-child(1){left:calc(100% + .8vh);width:49vh;background:var(--red)}
+.wipe .wb i:nth-child(n+3){right:calc(100% - 1px);width:120vh;scale:-1 1}
+.wipe .wb i:nth-child(3){right:calc(100% + 1vh);width:124vh;background:var(--red)}
+.wipe .wt{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;opacity:0;will-change:transform}
+.wipe .wk{font:400 clamp(84px,15vw,200px)/1 var(--zh);letter-spacing:.08em;color:var(--red)}
 .wipe .wn{font:800 clamp(20px,2.2vw,30px)/1 var(--disp);color:var(--ink)}
 main section[tabindex="-1"]:focus{outline:none}
 /* weapon-slot keys: the number that jumps to each section */
@@ -476,6 +556,10 @@ main section[tabindex="-1"]:focus{outline:none}
 /* after an ace the picture recharges: it dims, a ring fills around it, and a click meanwhile only gets a small "no" shake */
 .face .cdr{position:absolute;inset:-10px;z-index:3;border-radius:50%;background:conic-gradient(var(--violet) 0 calc(var(--cd,0) * 360deg),rgba(241,236,255,.16) 0);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2.5px));mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2.5px));opacity:0;transition:opacity .25s;pointer-events:none}
 .face.cd .cdr{opacity:1}
+/* the ink ring shows the recharge itself, so the plain line is only for when it can't run */
+.inked .cdr{display:none}
+.plain #ink{display:none}
+.plain::after{content:"";position:absolute;inset:-22%;background:url(assets/ink-ring.webp) center/100% no-repeat;pointer-events:none}
 .face img{transition:filter .3s}
 .face.cd img{filter:grayscale(.75) brightness(.6)}
 html .face.cd{cursor:inherit}
@@ -496,8 +580,8 @@ html .face.cd{cursor:inherit}
 <body>
 <div id="intro">
   <div class="cam">
-    <div class="stage"><img class="bg" src="assets/intro-bg.webp" alt=""><div class="frame"><img class="main" src="assets/intro.webp" alt="" decoding="async"></div><i></i></div>
-    <canvas class="burn" aria-hidden="true"></canvas>
+    <div class="stage"><img class="bg" src="assets/intro-bg.webp" alt=""><div class="frame"><img class="main" src="assets/intro.webp" alt="" fetchpriority="high"></div><i></i></div>
+    <canvas class="wash" aria-hidden="true"></canvas>
     <canvas class="fxc" aria-hidden="true"></canvas>
   </div>
   <button id="gate" type="button"><span class="go">Start<span class="sr"> (plays sound)</span></span></button>
@@ -529,7 +613,7 @@ html .face.cd{cursor:inherit}
     <div class="copy">
       <div class="title">
         <h1 class="name" aria-label="Mint"><span class="a" aria-hidden="true">Mint</span><span class="b" aria-hidden="true">Mint</span></h1>
-        <div class="kana" aria-hidden="true" lang="ja"><span class="kt">ミント</span></div>
+        <div class="han" aria-hidden="true" lang="zh-Hans"><span class="kt">薄荷</span></div>
       </div>
       <div class="pres h" id="pres" style="--i:0" hidden>
         <span class="pv"><img src="assets/avatar.webp" alt="" width="56" height="56" referrerpolicy="no-referrer" data-want="" hidden><span class="lt" aria-hidden="true" hidden></span><i class="pdot" data-s="offline"></i></span>
@@ -539,7 +623,7 @@ html .face.cd{cursor:inherit}
       <p class="bio h" style="--i:1">2 3 con muc<span>na' na' na na</span></p>
       <div class="meta h" style="--i:2">
         <ul class="tags" aria-label="Badges"><li>Owner</li><li>Developer</li><li>&lt;3</li></ul>
-        <dl class="stats"><div><dt>AI</dt><dd>1</dd></div></dl>
+        <dl class="stats"><div><dt>AI</dt><dd>1</dd></div><div class="vis" id="vis" hidden><dt>Visitors</dt><dd id="vis-n">0</dd></div></dl>
       </div>
       <div class="player h" style="--i:3" role="group" aria-label="Music player">
       <div class="np">
@@ -547,7 +631,7 @@ html .face.cd{cursor:inherit}
           <svg class="ip" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.5v13l10.5-6.5z"/></svg>
           <svg class="ipa" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/></svg>
         </button>
-        <span class="npt"><small id="np-state" aria-live="polite">Paused</small><b>in the sea</b><span class="art">Kensuke Ushio · Reze Arc</span></span>
+        <span class="npt"><small id="np-state" aria-live="polite">Paused</small><b>in the sea</b><span class="art">Kensuke Ushio<span class="flm"> · Reze Arc</span></span></span>
         <span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
       </div>
       <div class="vol" data-l="1">
@@ -556,21 +640,17 @@ html .face.cd{cursor:inherit}
       </div>
       <div class="seek">
         <span class="tm" id="t-cur">0:00</span>
-        <input type="range" id="seek" min="0" max="228" step="1" value="0" aria-label="Song position" aria-valuetext="0:00 of 3:47" style="--v:0%">
-        <span class="tm" id="t-dur">3:47</span>
+        <input type="range" id="seek" min="0" max="62" step="1" value="0" aria-label="Song position" aria-valuetext="0:00 of 1:02" style="--v:0%">
+        <span class="tm" id="t-dur">1:02</span>
       </div>
       </div>
+      <button class="dive h" id="dive" type="button" style="--i:4">Dive in</button>
       <audio id="song" preload="none" loop></audio>
     </div>
     <div class="side">
     <div class="domain">
-      <svg viewBox="0 0 400 400" aria-hidden="true">
-        <defs>
-          <path id="ringp" d="M200,200 m-177,0 a177,177 0 1,1 354,0 a177,177 0 1,1 -354,0"/>
-        </defs>
-        <g class="spin"><text><textPath href="#ringp" textLength="1108" lengthAdjust="spacing">in the sea<tspan class="rd"> ◆ </tspan>Kensuke Ushio<tspan class="rd"> ◆ </tspan>in the sea<tspan class="rd"> ◆ </tspan>Kensuke Ushio<tspan class="rd"> ◆ </tspan>in the sea<tspan class="rd"> ◆ </tspan>Kensuke Ushio<tspan class="rd"> ◆ </tspan></textPath></text></g>
-      </svg>
-      <button class="face" id="face" type="button" title="Slash" aria-label="Mint's avatar. Click to slash it"><img src="assets/avatar.webp" alt="" width="512" height="512" fetchpriority="high"><i class="sl" aria-hidden="true"></i><i class="cdr" aria-hidden="true"></i></button>
+      <button class="face" id="face" type="button" title="Slash" aria-label="Mint's avatar. Click to slash it"><img src="assets/avatar.webp" alt="" width="512" height="512"><i class="cdr" aria-hidden="true"></i></button>
+      <canvas id="ink" aria-hidden="true"></canvas>
     </div>
     <a class="who" id="who" href="#" target="_blank" rel="noopener" title="Open my Discord profile" hidden><b id="who-n"></b><span id="who-u"></span></a>
     <ul class="qk" aria-label="Quick links">
@@ -584,9 +664,9 @@ html .face.cd{cursor:inherit}
 </section>
 
 <section class="band scene" id="ranks">
-  <span class="ghost" aria-hidden="true">階</span>
+  <span class="ghost" aria-hidden="true">段</span>
   <div class="wrap">
-    <div class="head"><h2 class="rv sd hd"><span>Ranks<span class="hk" aria-hidden="true" lang="ja">階級</span></span></h2></div>
+    <div class="head"><h2 class="rv sd hd"><span>Ranks<span class="hk" aria-hidden="true" lang="zh-Hans">段位</span></span></h2></div>
     <ul class="ranks">
       <li style="--i:0" data-game="val"><div class="rk" style="--t2:#ff4d6d"><span class="g">Valorant</span><span class="now">Playing now</span><span class="em"><img src="assets/rank-immortal.webp" alt="" width="208" height="208" loading="lazy"></span><b>Immortal 1</b></div></li>
       <li style="--i:1" data-game="cs"><div class="rk" style="--t2:#e0b44a"><span class="g">Counter-Strike: Global Offensive</span><span class="now">Playing now</span><span class="em"><img class="wide" src="assets/rank-lem.webp" alt="" width="360" height="143" loading="lazy"></span><b>Legendary Eagle Master</b></div></li>
@@ -597,40 +677,40 @@ html .face.cd{cursor:inherit}
 </section>
 
 <section class="scene" id="gear">
-  <span class="ghost" aria-hidden="true">器</span>
+  <span class="ghost" aria-hidden="true">装</span>
   <div class="wrap">
-    <div class="head"><h2 class="rv sd hd"><span>Gaming setup<span class="hk" aria-hidden="true" lang="ja">装備</span></span></h2></div>
+    <div class="head"><h2 class="rv sd hd"><span>Gaming setup<span class="hk" aria-hidden="true" lang="zh-Hans">装备</span></span></h2></div>
     <div class="loadout rv">
       <div class="gstage" id="gear-stage" role="tabpanel" aria-labelledby="g-kb">
         <figure class="shot on" data-k="kb"><img class="kb" src="assets/gear-keyboard.webp" alt="FIRE68 Ultra keyboard, Hallo Rose edition, in pink with a checkered side strip" width="696" height="256" loading="lazy" decoding="async"></figure>
         <figure class="shot" data-k="pad" aria-hidden="true"><img class="pad" src="assets/gear-mousepad.webp" alt="Pulsar Superglide v2 Glass mouse pad with the Aimerz Yui anime artwork" width="781" height="670" loading="lazy" decoding="async"></figure>
         <figure class="shot" data-k="mouse" aria-hidden="true"><img class="mouse" src="assets/gear-mouse.webp" alt="Logitech G Pro X Superlight 2 mouse in black, seen from the side" width="1000" height="332" loading="lazy" decoding="async"></figure>
         <figure class="shot" data-k="mic" aria-hidden="true"><img class="mic" src="assets/gear-mic.webp" alt="Razer Seiren Mini microphone" width="323" height="543" loading="lazy" decoding="async"></figure>
-        <span class="sk" aria-hidden="true" lang="ja">キーボード</span>
+        <span class="sk" aria-hidden="true" lang="zh-Hans">键盘</span>
       </div>
       <div class="picks" role="tablist" aria-label="Gaming gear" aria-orientation="vertical">
-        <button type="button" role="tab" id="g-kb" aria-selected="true" aria-controls="gear-stage" data-k="kb" data-jp="キーボード" style="--i:0"><span class="cat">Keyboard</span><b>FIRE68 Ultra · Hallo Rose</b></button>
-        <button type="button" role="tab" id="g-pad" aria-selected="false" aria-controls="gear-stage" tabindex="-1" data-k="pad" data-jp="マウスパッド" style="--i:1"><span class="cat">Mouse pad</span><b>Pulsar Superglide v2 Glass, Aimerz Yui Edition</b></button>
-        <button type="button" role="tab" id="g-mouse" aria-selected="false" aria-controls="gear-stage" tabindex="-1" data-k="mouse" data-jp="マウス" style="--i:2"><span class="cat">Mouse</span><b>Logitech G Pro X Superlight 2 Black</b></button>
-        <button type="button" role="tab" id="g-mic" aria-selected="false" aria-controls="gear-stage" tabindex="-1" data-k="mic" data-jp="マイク" style="--i:3"><span class="cat">Microphone</span><b>Razer Seiren Mini</b></button>
+        <button type="button" role="tab" id="g-kb" aria-selected="true" aria-controls="gear-stage" data-k="kb" data-zh="键盘" style="--i:0"><span class="cat">Keyboard</span><b>FIRE68 Ultra · Hallo Rose</b></button>
+        <button type="button" role="tab" id="g-pad" aria-selected="false" aria-controls="gear-stage" tabindex="-1" data-k="pad" data-zh="鼠标垫" style="--i:1"><span class="cat">Mouse pad</span><b>Pulsar Superglide v2 Glass, Aimerz Yui Edition</b></button>
+        <button type="button" role="tab" id="g-mouse" aria-selected="false" aria-controls="gear-stage" tabindex="-1" data-k="mouse" data-zh="鼠标" style="--i:2"><span class="cat">Mouse</span><b>Logitech G Pro X Superlight 2 Black</b></button>
+        <button type="button" role="tab" id="g-mic" aria-selected="false" aria-controls="gear-stage" tabindex="-1" data-k="mic" data-zh="麦克风" style="--i:3"><span class="cat">Microphone</span><b>Razer Seiren Mini</b></button>
       </div>
     </div>
     <div class="specs">
-      <h3 class="sub rv hd"><span>Specs<span class="hk" aria-hidden="true" lang="ja">性能</span></span></h3>
+      <h3 class="sub rv hd"><span>Specs<span class="hk" aria-hidden="true" lang="zh-Hans">配置</span></span></h3>
       <ul class="spec">
-        <li class="rv" style="--i:0"><span class="mk" aria-hidden="true" lang="ja">描</span><span class="cat">Graphics card</span><span class="big"><span data-n="16">16</span><small>GB</small></span><b>NVIDIA GeForce RTX 5070 Ti</b><span class="note">GDDR7 video memory</span></li>
-        <li class="rv" style="--i:1"><span class="mk" aria-hidden="true" lang="ja">脳</span><span class="cat">Processor</span><span class="big"><span data-n="5.6">5.6</span><small>GHz</small></span><b>Intel Core i7-14700KF</b><span class="note">20 cores · 28 threads · max turbo</span></li>
-        <li class="rv" style="--i:2"><span class="mk" aria-hidden="true" lang="ja">映</span><span class="cat">Monitor</span><span class="big"><span data-n="240">240</span><small>Hz</small></span><b>MSI MAG 274QF X24</b><span class="note">27″ · 2560×1440 · Rapid IPS</span></li>
+        <li class="rv" style="--i:0"><span class="mk" aria-hidden="true" lang="zh-Hans">显</span><span class="cat">Graphics card</span><span class="big"><span data-n="16">16</span><small>GB</small></span><b>NVIDIA GeForce RTX 5070 Ti</b><span class="note">GDDR7 video memory</span></li>
+        <li class="rv" style="--i:1"><span class="mk" aria-hidden="true" lang="zh-Hans">芯</span><span class="cat">Processor</span><span class="big"><span data-n="5.6">5.6</span><small>GHz</small></span><b>Intel Core i7-14700KF</b><span class="note">20 cores · 28 threads · max turbo</span></li>
+        <li class="rv" style="--i:2"><span class="mk" aria-hidden="true" lang="zh-Hans">屏</span><span class="cat">Monitor</span><span class="big"><span data-n="240">240</span><small>Hz</small></span><b>MSI MAG 274QF X24</b><span class="note">27″ · 2560×1440 · Rapid IPS</span></li>
       </ul>
     </div>
   </div>
 </section>
 
 <section class="band scene" id="game-settings">
-  <span class="ghost" aria-hidden="true">設</span>
+  <span class="ghost" aria-hidden="true">设</span>
   <div class="wrap">
     <div class="head">
-      <h2 class="rv sd hd"><span>Settings<span class="hk" aria-hidden="true" lang="ja">設定</span></span></h2>
+      <h2 class="rv sd hd"><span>Settings<span class="hk" aria-hidden="true" lang="zh-Hans">设置</span></span></h2>
       <div class="sw rv sdn" role="tablist" aria-label="Game" data-g="val" style="--i:1">
         <span class="thumb" aria-hidden="true"></span>
         <button type="button" role="tab" id="t-val" aria-selected="true" aria-controls="p-val">Valorant<i class="ld" aria-hidden="true"></i></button>
@@ -688,9 +768,9 @@ html .face.cd{cursor:inherit}
 </section>
 
 <section class="scene" id="find-me">
-  <span class="ghost" aria-hidden="true">縁</span>
+  <span class="ghost" aria-hidden="true">缘</span>
   <div class="wrap">
-    <div class="head"><h2 class="rv sd hd"><span>Find me<span class="hk" aria-hidden="true" lang="ja">連絡</span></span></h2></div>
+    <div class="head"><h2 class="rv sd hd"><span>Find me<span class="hk" aria-hidden="true" lang="zh-Hans">找我</span></span></h2></div>
     <ul class="links">
       <li style="--i:0"><a href="https://steamcommunity.com/profiles/76561198976825540/" target="_blank" rel="noopener"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.98 0C5.68 0 .51 4.86.02 11.04l6.43 2.66a3.4 3.4 0 0 1 1.92-.59h.19l2.86-4.14V8.91a4.53 4.53 0 1 1 4.52 4.53h-.1l-4.08 2.91v.16a3.39 3.39 0 0 1-6.72.67L.44 15.27A12 12 0 1 0 11.98 0zM7.54 18.21l-1.47-.61a2.55 2.55 0 0 0 4.65-.12 2.55 2.55 0 0 0-1.37-3.33 2.54 2.54 0 0 0-1.88-.03l1.52.63a1.88 1.88 0 1 1-1.45 3.46zm11.42-9.3a3.02 3.02 0 1 0-6.03 0 3.02 3.02 0 0 0 6.03 0zm-5.28 0a2.27 2.27 0 1 1 4.53 0 2.27 2.27 0 0 1-4.53 0z"/></svg></span><span class="ln"><b>Steam</b><small>Steam profile</small></span><svg class="out" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16 16.5 7.5M9.5 7h7.5v7.5"/></svg></a></li>
       <li style="--i:1"><a href="https://www.instagram.com/tmt_tris/" target="_blank" rel="noopener"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.16c3.2 0 3.58.01 4.85.07 3.25.15 4.77 1.69 4.92 4.92.06 1.27.07 1.65.07 4.85s-.01 3.58-.07 4.85c-.15 3.23-1.66 4.77-4.92 4.92-1.27.06-1.64.07-4.85.07s-3.58-.01-4.85-.07c-3.26-.15-4.77-1.7-4.92-4.92-.06-1.27-.07-1.64-.07-4.85s.01-3.58.07-4.85C2.38 3.92 3.9 2.38 7.15 2.23 8.42 2.17 8.8 2.16 12 2.16zM12 0C8.74 0 8.33.01 7.05.07 2.7.27.27 2.69.07 7.05.01 8.33 0 8.74 0 12s.01 3.67.07 4.95c.2 4.36 2.62 6.78 6.98 6.98 1.28.06 1.69.07 4.95.07s3.67-.01 4.95-.07c4.35-.2 6.78-2.62 6.98-6.98.06-1.28.07-1.69.07-4.95s-.01-3.67-.07-4.95c-.2-4.35-2.62-6.78-6.98-6.98C15.67.01 15.26 0 12 0zm0 5.84a6.16 6.16 0 1 0 0 12.32 6.16 6.16 0 0 0 0-12.32zM12 16a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm6.41-11.85a1.44 1.44 0 1 0 0 2.88 1.44 1.44 0 0 0 0-2.88z"/></svg></span><span class="ln"><b>Instagram</b><small>@tmt_tris</small></span><svg class="out" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16 16.5 7.5M9.5 7h7.5v7.5"/></svg></a></li>
@@ -703,7 +783,7 @@ html .face.cd{cursor:inherit}
 
 <footer class="foot">
   <div class="wrap">
-    <span class="wm">MINT</span>
+    <span class="sig"><span class="wm">MINT</span><img class="seal rv" src="assets/ink-seal.webp" alt="" width="47" height="72" loading="lazy"></span>
     <div class="btns">
       <button type="button" class="pill" id="replay">Replay intro</button>
       <a class="pill" href="#top">Back to top</a>
@@ -717,7 +797,10 @@ html .face.cd{cursor:inherit}
 </div>
 </div>
 
-<div class="wipe" aria-hidden="true"><div class="wp"><span class="wk" lang="ja"></span><span class="wn"></span></div><div class="wp"><span class="wk" lang="ja"></span><span class="wn"></span></div><div class="we"></div></div>
+<canvas id="seacv" aria-hidden="true"></canvas>
+<canvas id="seafx" aria-hidden="true"></canvas>
+<button id="surf" type="button"><b id="surf-m">3 m</b>Surface</button>
+<div class="wipe" aria-hidden="true"><div class="wb"><i></i><i></i><i></i><i></i></div><div class="wt"><span class="wk" lang="zh-Hans"></span><span class="wn"></span></div></div>
 <div class="kf" aria-hidden="true"></div>
 <i class="hm" aria-hidden="true"><svg viewBox="0 0 22 22"><path d="M4 4l4 4M18 4l-4 4M4 18l4-4M18 18l-4-4"/></svg></i>
 <script src="vendor/lenis-1.3.29.min.js"></script>
@@ -729,21 +812,25 @@ window.__siteOK = true;
    songVolume: starting volume, 0 to 1 (visitors can change it with the slider)
    autoplaySong: start the song by itself when the intro ends
    introVideo / introVideoWebm: the intro clip (made from the GIF) in two formats; introImage: its first frame
-   slashAt: second in the clip when the purple slash starts (her swing)
+   slashAt: second in the clip when the red ink slash starts (her swing)
    slashY / slashAngle: where the cut crosses the clip (0 = top, 1 = bottom) and its tilt in degrees
    avatarVideo / bgVideo: optional webm videos for the avatar circle and the first slide */
 const CONFIG = {
   song: 'assets/in-the-sea-aac.mp4', songFallback: 'assets/in-the-sea.mp3', songTitle: 'in the sea', songLength: 62.06, songVolume: 0.5, autoplaySong: true,
   introVideo: 'assets/intro.mp4', introVideoWebm: 'assets/intro.webm', introImage: 'assets/intro.webp', slashAt: 1.1, slashY: 0.64, slashAngle: 6,
   slashSound: 'assets/sfx-slash.mp3', slashHit: 0.34, slashGain: 0.85,
-  burnSound: 'assets/sfx-burn.mp3', burnGain: 0.9, burnMs: 1900,
+  // ink colors: the brush ring around the picture, a slash, and the flood of an ace
+  inkRing: '#f1ecff', inkCut: '#ff3358', inkAce: '#06040a',
   // slashing the picture: one kill sound per slash in a streak, the 5th is the ace, then the picture recharges
   killSounds: ['assets/kill-1.mp3', 'assets/kill-2.mp3', 'assets/kill-3.mp3', 'assets/kill-4.mp3', 'assets/kill-5.mp3'],
   killLevel: [1, 0.89, 0.95, 1.05, 0.84], killGain: 1.1, streakGap: 3000, killMinGap: 220, aceCooldown: 5000,
   avatarVideo: '', bgVideo: '',
   // Live Discord status: your Discord user ID (a long number). The account also has to be in the
   // Lanyard Discord server (discord.gg/lanyard) for this to work. Leave it empty to hide the card.
-  discordId: '650593260045074448'
+  discordId: '650593260045074448',
+  // Visitor count: your GoatCounter code (the part before .goatcounter.com). In GoatCounter's settings,
+  // tick "Allow adding visitor counts on your website". Leave it empty to hide the count.
+  goatcounter: ''
 };
 
 const $ = s => document.querySelector(s);
@@ -884,6 +971,7 @@ function hookSong() {
     fbins = new Uint8Array(an.frequencyBinCount);
     np.classList.add('live');
     applyVol(true);
+    if (seaState === 'on' || seaState === 'moving') seaMuffle(true);
   } catch { an = null; }
 }
 function startBeat() {
@@ -910,7 +998,7 @@ function startBeat() {
     bass /= (bands[0][1] - bands[0][0]) * 255;
     bassAvg += (bass - bassAvg) * 0.04;
     beat = Math.max(clamp((bass - bassAvg * 0.9) * 3.5), beat * 0.86);
-    face.style.setProperty('--beat', beat.toFixed(3));
+    if (!inkOn || reduce) face.style.setProperty('--beat', beat.toFixed(3));
     beatRaf = requestAnimationFrame(tick);
   };
   beatRaf = requestAnimationFrame(tick);
@@ -958,27 +1046,196 @@ function fadeStart() {
   fadeRaf = requestAnimationFrame(step);
 }
 
-/* the song ring turns slowly on its own; while the song plays it turns faster,
-   each bass hit kicks it along and brightens the text, and on pause it slows back down */
-const ring = $('.domain .spin');
-let ringKick = () => {};
-if (ring && !reduce) {
-  ring.classList.add('js');
-  let ang = 0, vel = 4, kick = 0, last = performance.now();
-  ringKick = v => { kick = Math.min(900, kick + v); };
-  const turn = t => {
-    const dt = Math.min(0.05, (t - last) / 1000); last = t;
-    const on = !song.paused && !song.muted;
-    vel += ((on ? 10 + beat * 45 : 4) - vel) * Math.min(1, dt * (on ? 7 : 1.2));
-    kick *= Math.exp(-dt / 0.45);
-    ang = (ang + (vel + kick) * dt) % 360;
-    if (scrollY < innerHeight * 1.2) {
-      ring.style.transform = `rotate(${ang.toFixed(2)}deg) scale(${(1 + beat * 0.03).toFixed(4)})`;
-      ring.style.setProperty('--rb', beat.toFixed(3));
+/* the ink ring: one big brush circle painted around the picture, hair by hair, on a small WebGL canvas.
+   assets/ink.webp holds four painted brush bands and four splashes. Its brightness says how hard the brush must press
+   before ink shows, so the same art can go from soaked to dry. Everything is drawn 12 times a second, like hand-drawn anime.
+   - the brush keeps circling: the front is wet, the tail dries out. The song's bass presses it harder
+   - pointing at the picture makes the ink lean toward the mouse
+   - each slash is a red brush cut with a splash: one cut for the first kill, two for the second, up to four
+   - an ACE drowns the picture in ink; it dries off while the ring paints itself again, and a full ring means ready */
+const inkCv = $('#ink');
+let inkSlash = () => {}, inkPaint = () => {}, inkOn = false;
+function inkStart(img) {
+  const FPS = 12, TAU = Math.PI * 2, domain = $('.domain'), face = $('#face'), MAX = 6, LAP = 1.12, LEAD = 0.41;
+  const gl = inkCv.getContext('webgl', { antialias: false, powerPreference: 'low-power' });
+  if (!gl) return false;
+  const VS = 'attribute vec2 a;varying vec2 p;void main(){p=vec2(a.x,-a.y)*.72;gl_Position=vec4(a,0.,1.);}';
+  const FS = `precision highp float;
+varying vec2 p;uniform sampler2D T;
+uniform vec4 uR;   /* brush position in turns, painted length, bass, thrown out by an ace */
+uniform vec3 uL;   /* lean x and y, which of the 3 wobble drawings */
+uniform vec3 uInk,uRed,uDark;
+uniform vec4 uK[${MAX}],uKb[${MAX}],uS[${MAX}],uSb[${MAX}];
+const float TAU=6.2831853;
+float band(float row,float u,float v){return abs(v)>1.?0.:texture2D(T,vec2(u,(row+.5+v*.485)*.125),-.8).r;}
+float blot(float cell,vec2 q){return max(abs(q.x),abs(q.y))>1.?0.:texture2D(T,vec2((cell+.5+q.x*.496)*.25,.75+q.y*.248)).r;}
+float press(float n,float P){P=min(P,.98);return smoothstep(1.-P,1.07-P,n);} /* never past full: that would ink the empty space too */
+vec2 turn(vec2 q,float a){float c=cos(a),s=sin(a);return vec2(c*q.x+s*q.y,c*q.y-s*q.x);}
+float ring(float a,float r,float k){
+  float age=fract(uR.x-a)+k,s=uR.x-age;
+  if(age>uR.y+.03)return 0.;
+  float lean=max(0.,dot(normalize(p),uL.xy));
+  float r0=.334+.0075*sin(TAU*s*2.+1.)+.0045*sin(TAU*s*3.125)+.0016*sin(TAU*s*5.+uL.z*2.1)+.03*(age-.5)+uR.w*.2;
+  float w=.059*(1.+.2*sin(TAU*s*1.375+2.)+.32*uR.z+.45*lean)*mix(1.,.74,smoothstep(.5,1.1,age));
+  float v=(r-r0)/w,n=band(0.,s*1.125,v),hair=band(1.,.37,v); /* 1.125 bands a lap, so every lap looks different */
+  float P=.88-.40*smoothstep(.03,.34,age)-.42*smoothstep(.36,1.1,age)+.26*uR.z+.18*lean-uR.w*1.05;
+  float m=press(n,P)*smoothstep(0.,.007,age-.004-.055*(1.-hair)*(.3+v*v));
+  m*=1.-smoothstep(uR.y-.05*hair,uR.y-.05*hair+.02,age);
+  /* drops the brush throws outward as it passes */
+  m*=mix(.86,1.,smoothstep(.1,.7,n));
+  if(k<.5&&r>r0+w*.7)m=max(m,press(blot(1.,turn(p,2.)/.56),.95-smoothstep(.10,.55,age)-uR.w)*step(age,uR.y));
+  return m;
+}
+void main(){
+  float a=fract(atan(p.y,p.x)/TAU+1.),r=length(p);
+  float k=0.,red=0.,flood=0.,shade=0.,edge=0.;
+  if(r>.2)k=max(ring(a,r,0.),ring(a,r,1.));
+  for(int i=0;i<${MAX};i++){
+    if(uK[i].w>0.){ /* a cut: angle, side step, how far the brush got, pressure | band, width, length, bend */
+      vec2 q=turn(p,uK[i].x);q.y-=uK[i].y+uKb[i].w*(q.x*q.x-.1);
+      float t=q.x/uKb[i].z*.5+.5;
+      if(t>0.&&t<1.){
+        float w=uKb[i].y*(.10+.90*pow(smoothstep(0.,.5,t),.8))*(1.+.10*sin(t*13.+uK[i].x*9.)),v=q.y/w;
+        float n=band(uKb[i].x,q.x*.46+uKb[i].x*.3,v),hair=band(3.-uKb[i].x,.61,v);
+        float m=press(n,uK[i].w-.44*smoothstep(.22,.60,t)-.34*smoothstep(.6,1.,t))*(1.-smoothstep(-.012,.012,t-uK[i].z*(.62+.42*hair)));
+        red=max(red,m);shade=max(shade,m*(1.-smoothstep(.40,.46,hair))*smoothstep(.05,.3,t));
+      }
     }
-    requestAnimationFrame(turn);
+    if(uSb[i].y>0.){ /* a splash: x, y, size, turned | which one, ink, dryness, black or red */
+      vec2 o=p-uS[i].xy,q=turn(o,uS[i].w)/uS[i].z,l=turn(vec2(.012,.02),uS[i].w)/uS[i].z,g=turn(o,-.4636)/uS[i].z;
+      float n=blot(uSb[i].x,q),hair=band(uSb[i].x,g.x*.36+.2,abs(fract(g.y*.9+uSb[i].x*.21+.1)*2.-1.)*1.7-.85);
+      float dry=smoothstep(uSb[i].z*1.1-.08,uSb[i].z*1.1,hair*.8+.2*n),m=press(n,uSb[i].y)*dry,lit=press(blot(uSb[i].x,q+l),uSb[i].y);
+      if(uSb[i].w>.5){flood=max(flood,m);}
+      else{red=max(red,m);shade=max(shade,m*(1.-lit));}
+    }
+  }
+  /* black ink at the bottom, the ring over it, red cuts on top */
+  vec3 c=uDark*flood;float o=flood;
+  c=mix(c,uInk,k);o=mix(o,1.,k);
+  c=mix(c,mix(uRed,uRed*vec3(.66,.42,.55),shade),red);o=mix(o,1.,red);
+  gl_FragColor=vec4(c,o);
+}`;
+  const mk = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; };
+  let U = null;
+  function build() {
+    const pr = gl.createProgram();
+    gl.attachShader(pr, mk(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, mk(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr);
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return false;
+    gl.useProgram(pr);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    gl.bindAttribLocation(pr, 0, 'a'); gl.enableVertexAttribArray(gl.getAttribLocation(pr, 'a')); gl.vertexAttribPointer(gl.getAttribLocation(pr, 'a'), 2, gl.FLOAT, false, 0, 0);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, gl.LUMINANCE, gl.UNSIGNED_BYTE, img);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    U = {}; for (const n of ['uR', 'uL', 'uInk', 'uRed', 'uDark', 'uK', 'uKb', 'uS', 'uSb']) U[n] = gl.getUniformLocation(pr, n);
+    const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+    gl.uniform3fv(U.uInk, rgb(CONFIG.inkRing)); gl.uniform3fv(U.uRed, rgb(CONFIG.inkCut)); gl.uniform3fv(U.uDark, rgb(CONFIG.inkAce));
+    return true;
+  }
+  if (!build()) return false;
+  inkCv.width = inkCv.height = 8; gl.viewport(0, 0, 8, 8); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.flush();
+
+  let d = 0, head = LEAD + LAP, len = LAP, thrown = 0, speed = 0.05, bass = 0, seen = true, timer = 0, paint = null, cuts = [], blots = [];
+  let tx = 0, ty = 0, lx = 0, ly = 0;
+  const K = new Float32Array(MAX * 4), Kb = new Float32Array(MAX * 4), S = new Float32Array(MAX * 4), Sb = new Float32Array(MAX * 4);
+  function size() {
+    const w = Math.round(Math.min(1100, inkCv.offsetWidth * Math.min(2, devicePixelRatio || 1)));
+    if (w && inkCv.width !== w) { inkCv.width = inkCv.height = w; gl.viewport(0, 0, w, w); }
+    return !!w;
+  }
+  function render() {
+    if (!size() || gl.isContextLost()) return;
+    K.fill(0); Sb.fill(0);
+    cuts.forEach((k, i) => { const n = d - k.at; if (n < 0) return;
+      K.set([k.ang, k.off, n < 1 ? 0.75 : 2, 0.98 - Math.max(0, n - k.hold) * 0.125], i * 4); Kb.set([k.row, k.w, k.len, k.bend], i * 4); });
+    blots.forEach((b, i) => { const n = d - b.at; if (n < 0) return;
+      S.set([b.x, b.y, b.s, b.r], i * 4); Sb.set([b.cell, [0.5, 0.78, 0.92][n] || 0.97, b.dry(n), b.dark ? 1 : 0], i * 4); });
+    gl.uniform4f(U.uR, head % 8, len, bass, thrown); gl.uniform3f(U.uL, lx, ly, Math.floor(d / 3) % 3);
+    gl.uniform4fv(U.uK, K); gl.uniform4fv(U.uKb, Kb); gl.uniform4fv(U.uS, S); gl.uniform4fv(U.uSb, Sb);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  /* one new drawing */
+  function step() {
+    d++;
+    const on = !song.paused && !song.muted;
+    bass = on ? Math.max(beat, bass * 0.55) : bass * 0.6;
+    speed += ((on ? 0.085 + bass * 0.14 : 0.045) - speed) * (on ? 0.5 : 0.12);
+    lx += (tx - lx) * 0.45; ly += (ty - ly) * 0.45;
+    if (paint) {
+      const now = performance.now();
+      if (paint.thrown !== undefined) thrown = Math.min(1, thrown + 0.3);
+      if (now >= paint.t0) {
+        const k = clamp((now - paint.t0) / paint.ms);
+        thrown = 0; len = k * LAP; head = paint.h0 + len;
+        if (k >= 1) { paint = null; len = LAP; }
+      }
+    } else head += speed / FPS;
+    cuts = cuts.filter(k => d - k.at < k.hold + 8); blots = blots.filter(b => b.dry(d - b.at) < 1);
+    face.style.setProperty('--beat', bass.toFixed(3));
+    render();
+  }
+  if (reduce) { render(); if ('ResizeObserver' in window) new ResizeObserver(render).observe(inkCv); return true; }
+  const loop = () => {
+    timer = 0; if (!seen || document.hidden) return;
+    /* nothing to paint behind the start screen or under the sea */
+    if (!root.classList.contains('hero-in') || seaState === 'on') { timer = setTimeout(loop, 250); return; }
+    step(); timer = setTimeout(loop, 1000 / FPS);
   };
-  requestAnimationFrame(turn);
+  const now = () => { clearTimeout(timer); timer = 0; loop(); };
+  inkCv.addEventListener('webglcontextlost', e => { e.preventDefault(); clearTimeout(timer); timer = 0; });
+  inkCv.addEventListener('webglcontextrestored', () => { if (build()) { inkCv.width = 0; now(); } });
+  if ('IntersectionObserver' in window) new IntersectionObserver(es => { seen = es[es.length - 1].isIntersecting; if (seen && !timer) loop(); }, { rootMargin: '80px' }).observe(domain);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !timer) loop(); });
+  if (matchMedia('(hover: hover) and (pointer: fine)').matches) addEventListener('pointermove', e => {
+    if (!seen) return;
+    const b = domain.getBoundingClientRect(), x = e.clientX - b.left - b.width / 2, y = e.clientY - b.top - b.height / 2, q = Math.hypot(x, y) / b.width;
+    const pull = q > 0.03 ? clamp((1.1 - q) / 0.6) / (q * b.width) : 0; tx = x * pull; ty = y * pull;
+  }, { passive: true });
+
+  const SLANT = -0.4636, FAN = [0, 1.32, -0.5, 0.62], any = (a, b) => a + Math.random() * (b - a);
+  /* paint the whole ring from nothing, in ms */
+  inkPaint = (ms, wait = 0, throwOff = false) => { paint = { t0: performance.now() + wait, ms, h0: LEAD }; if (throwOff) paint.thrown = 1; else { len = 0; head = LEAD; thrown = 0; cuts = []; blots = []; } now(); };
+  function cut(i, at, wide, hold = 3) {
+    const ang = SLANT + FAN[i % 4] + any(-0.06, 0.06), flip = i % 2 ? Math.PI : 0;
+    cuts.push({ at, hold, ang: ang + flip, off: i ? any(0.03, 0.09) * (i % 2 ? 1 : -1) : any(-0.015, 0.015), row: (i + 2) % 4, w: wide, len: any(0.6, 0.68) * (i ? any(0.72, 0.9) : 1), bend: any(0.1, 0.3) * (i % 2 ? 1 : -1) });
+    if (cuts.length > MAX) cuts.shift();
+    return ang + flip;
+  }
+  inkSlash = (n, ace, cooldown) => {
+    if (ace) {
+      cuts = []; blots = [];
+      for (let i = 0; i < 3; i++) cut(i, d + 1 + i, 0.058 - i * 0.01, 8 - i);
+      const t0 = performance.now(), dry = () => clamp((performance.now() - t0 - 1500) / (cooldown - 1900));
+      blots.push({ at: d + 3, x: 0.01, y: 0, s: 0.98, r: any(0, TAU), cell: 0, dark: 1, dry }, { at: d + 4, x: any(-0.12, -0.05), y: any(0.05, 0.1), s: 0.86, r: any(0, TAU), cell: 2, dark: 1, dry });
+      inkPaint(cooldown - 700, 700, true);
+      return;
+    }
+    for (let i = 0; i < n; i++) {
+      const a = cut(i, d + 1 + i, 0.052 - i * 0.006), far = any(0.30, 0.36);
+      blots.push({ at: d + 2 + i, x: Math.cos(a) * far, y: Math.sin(a) * far, s: any(0.2, 0.27) - i * 0.02, r: any(0, TAU), cell: (i + 1) % 4, dry: k => clamp((k - 4) / 8) });
+    }
+    while (blots.length > MAX) blots.shift();
+    now();
+  };
+  loop();
+  return true;
+}
+/* the ink art, shared by the opening and the ring. It loads after the opening picture, so it never slows the first screen down */
+let inkArt = null;
+const inkGet = () => inkArt || (inkArt = new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = 'assets/ink.webp'; }));
+if (inkCv) {
+  const get = () => {
+    const plain = () => $('.domain').classList.add('plain');
+    inkGet().then(img => {
+      try { inkOn = inkStart(img); } catch { inkOn = false; }
+      if (!inkOn) { plain(); return; }
+      if (!reduce) { $('.domain').classList.add('inked'); if (root.classList.contains('hero-in')) inkPaint(1100); }
+    }, plain);
+  };
+  if (document.readyState === 'complete') get(); else addEventListener('load', get, { once: true });
 }
 applyVol(true);
 
@@ -1064,7 +1321,7 @@ function equip(tab, focus) {
   picks.forEach(b => { const on = b === tab; b.setAttribute('aria-selected', on ? 'true' : 'false'); b.tabIndex = on ? 0 : -1; });
   gStage.setAttribute('aria-labelledby', tab.id);
   cutIn(shots.find(f => f.dataset.k === tab.dataset.k));
-  stageJp.textContent = tab.dataset.jp;
+  stageJp.textContent = tab.dataset.zh;
   gearOn = tab;
 }
 /* the hidden photos are clipped to nothing, so the browser never lazy-loads them by itself;
@@ -1100,7 +1357,10 @@ picksEl.addEventListener('keydown', e => {
 const bar = $('.prog i'), topbar = $('#topbar');
 const secs = [...document.querySelectorAll('main section')];
 const navLinks = [...document.querySelectorAll('.top nav a, .rail a')];
-let activeId = '', ticking = false;
+let activeId = '', ticking = false, lastP = '';
+/* the parts that follow the scroll: the hero's split name and picture, and each section's entrance */
+const heroParts = [hero, ...hero.querySelectorAll('.copy, .name .a, .name .b, .side, .domain')];
+const moving = secs.map(s => ({ e: '', parts: [...s.querySelectorAll('.ranks li, .grp, .links li')], ghost: s.querySelector('.ghost') }));
 function update() {
   ticking = false;
   const vh = innerHeight, y = scrollY;
@@ -1108,19 +1368,21 @@ function update() {
   let act = activeId;
   rects.forEach((r, i) => { if (r.top <= vh * 0.5 && r.bottom > vh * 0.5) act = secs[i].id; });
   const max = root.scrollHeight - vh;
-  bar.style.transform = `scaleX(${max > 0 ? clamp(y / max).toFixed(4) : 0})`;
+  bar.style.transform = `translateX(${max > 0 ? (clamp(y / max) * 100 - 100).toFixed(2) : -100}%)`;
   topbar.classList.toggle('solid', y > 40);
   if (act !== activeId) {
     activeId = act;
     navLinks.forEach(a => a.setAttribute('aria-current', a.hash === '#' + act ? 'true' : 'false'));
   }
   if (reduce) return;
-  hero.style.setProperty('--p', clamp(y / vh).toFixed(4));
+  const p = clamp(y / vh).toFixed(4);
+  if (p !== lastP) { lastP = p; heroParts.forEach(el => el.style.setProperty('--p', p)); }
   rects.forEach((r, i) => {
     const s = secs[i];
     if (!s.classList.contains('scene') || r.bottom < -80 || r.top > vh + 80) return;
-    s.style.setProperty('--e', clamp((vh - r.top) / vh).toFixed(4));
-    s.style.setProperty('--c', clamp((vh - r.top) / (vh + r.height)).toFixed(4));
+    const e = clamp((vh - r.top) / vh).toFixed(4), c = clamp((vh - r.top) / (vh + r.height)).toFixed(4), k = moving[i];
+    if (e !== k.e) { k.e = e; k.parts.forEach(el => el.style.setProperty('--e', e)); }
+    if (k.ghost) k.ghost.style.setProperty('--c', c);
   });
 }
 function onScroll() { if (!ticking) { ticking = true; requestAnimationFrame(update); } }
@@ -1180,9 +1442,10 @@ const KF_ICON = {
 function feed(icon, victim, extra) {
   const row = document.createElement('div');
   row.className = 'kfe' + (icon === 'ace' ? ' ace' : '');
-  row.innerHTML = icon === 'ace' ? '<span class="me">You</span><span class="big">ACE</span>'
+  row.innerHTML = icon === 'found' ? '<span class="vic">Something</span>' + KF_ICON.xh + '<span class="me">You</span>'
+    : icon === 'ace' ? '<span class="me">You</span><span class="big">ACE</span>'
     : '<span class="me">You</span>' + KF_ICON[icon] + '<span class="vic"></span>' + (extra ? '<span class="x"></span>' : '');
-  if (icon !== 'ace') {
+  if (icon !== 'ace' && icon !== 'found') {
     row.querySelector('.vic').textContent = victim;
     if (extra) row.querySelector('.x').textContent = extra;
   }
@@ -1271,7 +1534,7 @@ function env(g, t, peak, a, d) {
   g.gain.exponentialRampToValueAtTime(peak, t + a);
   g.gain.exponentialRampToValueAtTime(0.0001, t + a + d);
 }
-/* recorded sounds (CC0, from the SFX Kit): the slash, and the burn that follows it.
+/* a recorded sound (CC0, from the SFX Kit): the slash.
    The synth slash below is only a fallback if the file cannot load. */
 const sfxBytes = {}, sfxBufs = {};
 function sfxDecode(k) {
@@ -1282,7 +1545,7 @@ function sfxLoad(k, url) {
   sfxBytes[k] = fetch(url).then(r => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
   if (ac) sfxDecode(k);
 }
-if (!reduce) { sfxLoad('slash', CONFIG.slashSound); sfxLoad('burn', CONFIG.burnSound); }
+if (!reduce) sfxLoad('slash', CONFIG.slashSound);
 /* the kill sounds are small; they load once the page itself has finished loading */
 const loadKills = () => CONFIG.killSounds.forEach((u, i) => sfxLoad('kill' + (i + 1), u));
 if (document.readyState === 'complete') loadKills(); else addEventListener('load', loadKills, { once: true });
@@ -1409,11 +1672,11 @@ faceBtn.addEventListener('click', () => {
   if (ace) {
     streak = 0;
     feed('ace');
-    ringKick(760);
+    inkSlash(5, true, CONFIG.aceCooldown);
     recharge(now);
   } else {
     feed('blade', 'Mint', streak > 1 ? '\u00d7' + streak : '');
-    ringKick(170);
+    inkSlash(Math.min(streak, 4), false);
   }
   if (reduce) return;
   faceBtn.style.setProperty('--av', `url("${(faceBtn.querySelector('img').currentSrc || '').replace(/"/g, '%22')}")`);
@@ -1434,13 +1697,13 @@ if (!reduce && matchMedia('(hover: hover) and (pointer: fine)').matches) {
   }, { passive: true });
 }
 
-/* jumping to a section: a blade sweeps across the screen, the section's kanji title flashes,
-   a cut opens along the same slant and the two halves slide apart onto the section.
+/* jumping to a section: a giant stroke of ink paints over the screen, the section's Chinese title shows on it,
+   and the brush carries on and off the far side, leaving the section behind.
    The menu, the side rail, the MINT wordmark, "Back to top" and the keys 1 to 5 all use it. */
-const wipe = $('.wipe'), wHalves = [...wipe.querySelectorAll('.wp')], wEdge = wipe.querySelector('.we');
+const wipe = $('.wipe'), wBrush = wipe.querySelector('.wb'), wTitle = wipe.querySelector('.wt');
 let wiping = false;
 function secTitle(sec) {
-  if (sec.id === 'top') return ['ミント', 'MINT'];
+  if (sec.id === 'top') return ['薄荷', 'MINT'];
   const h = sec.querySelector('h2'), jp = h ? h.querySelector('.hk') : null, j = jp ? jp.textContent : '';
   return [j, h ? h.textContent.replace(j, '').trim() : ''];
 }
@@ -1461,49 +1724,37 @@ function slashTo(sec, focus) {
   if (reduce) { scrollNow(secTop(sec), false); landOn(sec, focus); return; }
   wiping = true;
   const [jp, en] = secTitle(sec);
-  wHalves.forEach(h => { h.querySelector('.wk').textContent = jp; h.querySelector('.wn').textContent = en; h.style.transform = ''; });
-  wHalves[1].style.clipPath = 'polygon(0 0,0 0,0 0)';
-  wEdge.style.opacity = '1';
-  wipe.classList.add('on');
+  wTitle.querySelector('.wk').textContent = jp; wTitle.querySelector('.wn').textContent = en;
+  wTitle.style.opacity = '0';
   audioInit();
   if (sfxOn()) sfxSwish(master, ac.currentTime + 0.005, 0.32 * Math.min(1, vol * 1.6));
-  const W = innerWidth, H = innerHeight, S = Math.round(H * 0.4), band = Math.max(8, Math.round(W * 0.012));
-  const cx = W / 2, top = [cx + S / 2, 0], bot = [cx - S / 2, H];
-  const T1 = 240, T2 = 220, T3 = 400, t0 = performance.now();
+  const W = innerWidth, H = innerHeight, far = 1.24 * W + 0.8 * H, off = 1.24 * W + 1.5 * H;
+  const put = x => { wBrush.style.transform = `translateX(${x.toFixed(1)}px) rotate(-7deg)`; };
+  put(-far); wipe.classList.add('on');
+  const T1 = 250, T2 = 210, T3 = 420, t0 = performance.now();
   const y0 = scrollY, goal = secTop(sec), pre = Math.max(0, goal + (goal >= y0 ? -1 : 1) * H * 0.35);
   let phase = 0;
-  const len = Math.hypot(S, H), nx = -H / len, ny = -S / len;
   const step = now => {
     const t = now - t0;
-    if (t < T1) {
-      const e = -S - band + (W + S + band) * easeIO(t / T1);
-      wHalves[0].style.clipPath = pts([[0, 0], [e + S, 0], [e, H], [0, H]]);
-      wEdge.style.clipPath = pts([[e + S, 0], [e + S + band, 0], [e + band, H], [e, H]]);
-    } else if (t < T1 + T2) {
+    if (t < T1 - 50) put(-far * (1 - easeOut(t / (T1 - 50))));
+    else if (t < T1 + T2) {
       if (phase < 1) {
-        phase = 1;
-        wHalves[0].style.clipPath = 'none';
+        phase = 1; put(0);
         if (Math.abs(pre - y0) > 2 || Math.abs(goal - y0) > 2) scrollNow(goal === y0 ? goal : pre, false);
       }
-      const k = clamp((t - T1 - T2 * 0.45) / (T2 * 0.55)), w = 1.6;
-      const tip = [bot[0] + (top[0] - bot[0]) * easeOut(k), bot[1] + (top[1] - bot[1]) * easeOut(k)];
-      wEdge.style.clipPath = k > 0 ? pts([[bot[0] - w, bot[1]], [tip[0] - w, tip[1]], [tip[0] + w, tip[1]], [bot[0] + w, bot[1]]]) : 'polygon(0 0,0 0,0 0)';
+      const k = clamp((t - T1 + 50) / 110);
+      wTitle.style.opacity = k.toFixed(2); wTitle.style.transform = `scale(${(1.14 - 0.14 * easeOut(k)).toFixed(3)})`;
     } else if (t < T1 + T2 + T3) {
       if (phase < 2) {
-        phase = 2;
-        wHalves[0].style.clipPath = pts([[0, 0], top, bot, [0, H]]);
-        wHalves[1].style.clipPath = pts([top, [W, 0], [W, H], bot]);
-        if (sfxOn()) playSample('slash', master, ac.currentTime + 0.005, 0.26 * Math.min(1, vol * 1.6), CONFIG.slashHit - 0.03);
+        phase = 2; wTitle.style.opacity = '1';
+        if (sfxOn()) sfxSwish(master, ac.currentTime + 0.005, 0.2 * Math.min(1, vol * 1.6));
         scrollNow(goal, true);
       }
-      const k = (t - T1 - T2) / T3, gap = 10 * easeOut(clamp(k * 4)), run = 1.08 * k ** 2.2;
-      wHalves[0].style.transform = `translate(${(nx * gap - S * run).toFixed(1)}px,${(ny * gap + H * run).toFixed(1)}px)`;
-      wHalves[1].style.transform = `translate(${(-nx * gap + S * run).toFixed(1)}px,${(-ny * gap - H * run).toFixed(1)}px)`;
-      wEdge.style.opacity = String(1 - clamp(k * 3));
+      const x = off * ((t - T1 - T2) / T3) ** 1.9;
+      put(x); wTitle.style.transform = `translateX(${x.toFixed(1)}px)`;
     } else {
       wipe.classList.remove('on');
-      wHalves.forEach(h => { h.style.transform = ''; h.style.clipPath = ''; });
-      wEdge.style.clipPath = '';
+      wTitle.style.transform = ''; wTitle.style.opacity = '0';
       wiping = false;
       landOn(sec, focus);
       return;
@@ -1532,141 +1783,181 @@ addEventListener('keydown', e => {
   slashTo(sec, true);
 });
 
-/* ---------- intro: the clip plays, one purple sword slash lands with her swing,
-   then the two halves burn away in purple fire and the page is left ---------- */
+/* ---------- intro: the clip plays, one red brush slash lands with her swing, the picture freezes as an ink
+   drawing, then black strokes paint it away and dry off hair by hair until the page is left ---------- */
 const cam = intro.querySelector('.cam'), stage = intro.querySelector('.stage'), frameEl = stage.querySelector('.frame'), fxc = intro.querySelector('.fxc');
-let run = null, clip = null;
+let run = null, clip = null, loadClip = () => {};
 if (CONFIG.introVideo && !reduce) {
   clip = document.createElement('video');
   clip.className = 'main';
   clip.muted = true; clip.playsInline = true; clip.preload = 'auto';
   clip.setAttribute('muted', ''); clip.setAttribute('playsinline', ''); clip.setAttribute('aria-hidden', 'true');
   clip.addEventListener('loadeddata', () => frameEl.classList.add('vid'));
-  clip.addEventListener('error', () => { frameEl.classList.remove('vid'); if (clip) clip.remove(); clip = null; });
-  clip.src = CONFIG.introVideoWebm && !clip.canPlayType('video/mp4; codecs="avc1.640028"') ? CONFIG.introVideoWebm : CONFIG.introVideo;
+  /* the WebM file is 40% lighter; Safari and iPhones get the MP4, and so does anyone whose WebM fails */
+  const apple = /AppleWebKit/.test(navigator.userAgent) && !/Chrome\//.test(navigator.userAgent);
+  const webm = CONFIG.introVideoWebm && (clip.canPlayType('video/webm; codecs="vp9"') === 'probably' && !apple || !clip.canPlayType('video/mp4; codecs="avc1.640028"'));
+  let spare = webm ? CONFIG.introVideo : '';
+  clip.addEventListener('error', () => {
+    if (spare) { clip.src = spare; spare = ''; return; }
+    frameEl.classList.remove('vid'); if (clip) clip.remove(); clip = null;
+  });
+  /* the opening picture comes first; the clip downloads right after it, or as soon as Start is pressed */
+  let want = webm ? CONFIG.introVideoWebm : CONFIG.introVideo;
+  loadClip = () => { if (want && clip) { clip.src = want; want = ''; } };
+  const first = frameEl.querySelector('img'), next = () => { loadClip(); inkGet().then(washInit, () => {}); };
+  if (first.complete) setTimeout(next); else ['load', 'error'].forEach(ev => first.addEventListener(ev, next, { once: true }));
   frameEl.append(clip);
 }
-function heroIn() { root.classList.add('hero-in'); }
+function heroIn() { root.classList.add('hero-in'); inkPaint(1100, 280); }
 
-/* ---------- the burn: after the cut, both halves catch purple fire, starting at the slash and
-   spreading outward, slow at first and then faster, until only the page is left ---------- */
-const burnCv = intro.querySelector('.burn');
-const BURN_FS = `
-#ifdef GL_FRAGMENT_PRECISION_HIGH
-precision highp float;
-#else
-precision mediump float;
-#endif
-uniform vec2 R; uniform float D; uniform vec4 F; uniform vec2 P; uniform vec2 N; uniform float M;
-uniform float G; uniform float T; uniform float S; uniform float HV; uniform sampler2D X;
-float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float n2(vec2 p) {
-  vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
-  return mix(mix(h(i), h(i + vec2(1., 0.)), f.x), mix(h(i + vec2(0., 1.)), h(i + vec2(1., 1.)), f.x), f.y);
-}
-float fbm(vec2 p) { float v = 0., a = .5; for (int k = 0; k < 5; k++) { v += a * n2(p); p = p * 2.03 + vec2(17.3, 9.1); a *= .5; } return v; }
-vec3 scene(vec2 q) {
-  vec3 c = vec3(.0235, .0157, .0392);
-  vec2 uv = (q - F.xy) / F.zw;
-  if (uv.x > 0. && uv.x < 1. && uv.y > 0. && uv.y < 1.) {
-    float m = clamp(uv.x / .06, 0., 1.) * clamp((1. - uv.x) / .06, 0., 1.) * clamp(uv.y / .08, 0., 1.) * clamp((1. - uv.y) / .08, 0., 1.);
-    c = mix(c, texture2D(X, uv).rgb, m * HV);
+/* ---------- the wash: from the slash until the page is left, everything is drawn here with the painted brush bands.
+   uT is seconds since the slash began, uC when the picture is cut ---------- */
+const washCv = intro.querySelector('.wash');
+const WASH = { freeze: 0.085, cut: 0.36, gap: 0.075, sweep: 0.27, wet: 0.13, dry: 0.46, lanes: 7 };
+WASH.end = WASH.cut + WASH.gap * (WASH.lanes - 1) + WASH.sweep + WASH.wet + WASH.dry;
+const WASH_FS = `precision highp float;
+uniform vec2 R,P,V,N,X0;uniform float D,W,H,uT,uC,uI,HV;uniform vec4 F;uniform vec3 cRed,cDark,cPaper;uniform sampler2D X,K;
+float band(float row,float u,float v){return abs(v)>1.?0.:texture2D(K,vec2(u,(row+.5+v*.485)*.125)).r;}
+float blot(float cell,vec2 q){return max(abs(q.x),abs(q.y))>1.?0.:texture2D(K,vec2((cell+.5+q.x*.496)*.25,.75+q.y*.248)).r;}
+float press(float n,float p){p=min(p,.98);return smoothstep(1.-p,1.07-p,n);}
+vec2 turn(vec2 q,float a){float c=cos(a),s=sin(a);return vec2(c*q.x+s*q.y,c*q.y-s*q.x);}
+/* the clip as it looks on the stage; once frozen it becomes a drawing in three inks, with dry brush where they meet */
+vec3 scene(vec2 q){
+  vec3 c=cDark,v=c;vec2 uv=(q-F.xy)/F.zw;float m=0.;
+  if(uv.x>0.&&uv.x<1.&&uv.y>0.&&uv.y<1.){
+    m=clamp(uv.x/.06,0.,1.)*clamp((1.-uv.x)/.06,0.,1.)*clamp(uv.y/.08,0.,1.)*clamp((1.-uv.y)/.08,0.,1.)*HV;
+    v=texture2D(X,uv).rgb;c=mix(c,v,m);
   }
-  c = mix(c, vec3(.169, .059, .341), .14);
-  float r = length((q - R * .5) / (R * .5)) / 1.41421;
-  return mix(c, vec3(.0235, .0157, .0392), clamp((r - .45) / .55, 0., 1.) * .72);
+  if(uI>.5){
+    vec2 o=q-P;float x=dot(o,V),y=dot(o,N)/F.w*2.6;
+    float hair=band(mod(floor(y),4.),x/F.z*.55+floor(y)*.37,fract(y)*1.9-.95);
+    float l=dot(v,vec3(.42,.46,.12))*smoothstep(0.,.75,m+(hair-.5)*.5*step(m,.98));
+    l+=(hair-.5)*.11;
+    vec3 k=mix(cDark,vec3(.23,.09,.49),smoothstep(.125,.15,l));
+    k=mix(k,vec3(.66,.52,.98),smoothstep(.385,.41,l));
+    return mix(k,cPaper,smoothstep(.535,.56,l));
+  }
+  c=mix(c,vec3(.169,.059,.341),.14);
+  float r=length((q-R*.5)/(R*.5))/1.41421;
+  return mix(c,cDark,clamp((r-.45)/.55,0.,1.)*.72);
 }
-float flame(float up, float L, float tn) {
-  float k = up >= 0. ? clamp(1. - up / L, 0., 1.) : 0.;
-  return smoothstep(0., .6, k * (.55 + tn));
-}
-void main() {
-  vec2 q = vec2(gl_FragCoord.x, R.y * D - gl_FragCoord.y) / D;
-  float s = dot(q - P, N), side = s < 0. ? -1. : 1.;
-  float d = abs(s) / M;
-  float big = fbm(q / 170.), fine = fbm(q / 36. + vec2(0., T * 1.7));
-  float nz = ((big - .5) * .22 + (fine - .5) * .07) * min(1., d / .08 + .15);
-  float f = d + nz;
-  float e = (f - G) / .05;
-  /* flames rise from both burning edges: from the lower half's edge up into the gap,
-     and from the upper half's edge up over what is left of the picture */
-  float ny = max(abs(N.y), .2), fr = (G - nz) * M;
-  float tn = fbm(vec2(q.x / 24., q.y / 34. + T * 3.2));
-  float L = 30. + 44. * n2(vec2(q.x / 70. + T * .8, 3.1));
-  float fl = max(flame((fr - s) / ny, L, tn), flame((-fr - s) / ny, L, tn));
-  vec3 fc = mix(vec3(.38, .12, .85), vec3(1., .93, 1.), fl * fl);
-  vec3 col; float a = 1.;
-  if (e < 0.) {
-    float glow = side < 0. ? smoothstep(-1.2, 0., e) * .3 : 0.;
-    a = max(fl * .95, glow);
-    col = fl * .95 >= glow ? fc : vec3(.66, .4, 1.);
-  } else {
-    vec3 sc = scene(q - N * side * S);
-    if (e < 1.) {
-      vec3 hot = mix(vec3(1., .96, 1.), vec3(.74, .54, 1.), smoothstep(0., .35, e));
-      hot = mix(hot, vec3(.42, .16, .86), smoothstep(.35, .8, e)) * (.82 + .36 * fine);
-      col = mix(hot, sc * .25, smoothstep(.8, 1., e));
-    } else {
-      float ch = 1. - smoothstep(1., 2.6, e);
-      col = mix(sc, vec3(.05, .02, .08) + vec3(.28, .1, .5) * smoothstep(.56, .9, fine) * ch, ch * .8);
+void main(){
+  vec2 q=vec2(gl_FragCoord.x,R.y*D-gl_FragCoord.y)/D,o=q-P;
+  float x=dot(o,V),y=dot(o,N),t=(x-X0.x)/(X0.y-X0.x),aft=uT-uC;
+  /* the black strokes: one along the cut, then one above, one below, back and forth like a hand */
+  float gone=0.,ink=0.;
+  if(aft>0.){
+    float g=y/W+.5,near=fract(g)<.5?-1.:1.;
+    for(int j=0;j<2;j++){ /* this stroke, and the neighbour it overlaps */
+      float li=floor(g)+float(j)*near,ord=li==0.?0.:abs(li)*2.-(li<0.?1.:0.);
+      if(ord>${(7).toFixed(1)})continue;
+      float back=mod(ord,2.),tt=back>.5?1.-t:t;
+      float late=aft-ord*GAP-SWEEP*tt*(.86+.10*tt);
+      if(late<0.)continue;
+      float v=(g-li-.5)*1.5+.10*sin(t*5.+li*2.1)+.04*sin(t*13.+li);
+      if(abs(v)>1.)continue;
+      if(late>SWEEP*.41+WET*1.4+DRY){gone=1.;continue;}
+      float row=mod(li+8.,4.),u=tt*(X0.y-X0.x)/(W*21.)+li*.37;
+      float n=band(row,u,v),hair=band(mod(row+1.,4.),.37+li*.21,v);
+      float w=late-SWEEP*.30*(1.-hair)*(.35+tt); /* seconds since this hair passed here */
+      if(w<0.)continue;
+      gone=max(gone,press(n,.98));
+      ink=max(ink,press(n,.98-1.02*smoothstep(0.,1.,(w-WET*(.6+.8*hair))/DRY)));
     }
-    col = mix(col, fc, fl * .9);
+    gone=max(gone,smoothstep(END-.42,END-.30,uT));
   }
-  gl_FragColor = vec4(col * a, a);
+  /* the halves slip along the cut */
+  float side=y<0.?-1.:1.,slip=aft>0.?1.-pow(1.-min(1.,aft/.3),3.):0.;
+  vec3 c=cDark;
+  if(gone<1.)c=scene(q-(V*side*.052+N*side*.012)*H*slip);
+  c=mix(c,cDark,step(.01,slip)*smoothstep(0.,1.5,.012*H*slip-abs(y)+1.));
+  float a=1.-gone;
+  c=mix(cDark,c,a);a=max(a,ink);
+  /* the slash: one stroke of red, thin where it lands, swelling, dry where it leaves */
+  float head=uT/.125,red=0.,shade=0.,late=max(0.,aft-.10);
+  if(uT>0.){
+    float yy=y+H*.020*(4.*(t-.5)*(t-.5)-.6);
+    float w=H*.084*(.05+.95*pow(smoothstep(-.02,.58,t),1.2))*(1.-.30*smoothstep(.70,1.05,t))*(1.+.07*sin(t*17.)),v=yy/w;
+    if(abs(v)<1.&&t<head+.01){
+    float n=band(2.,t*.62+.06,v),hair=band(1.,.37,v);
+    float dry=.98-.62*smoothstep(.48,1.02,t)-1.05*smoothstep(0.,1.,late/.55+.25*(t-.5)*step(.001,late));
+    red=press(n,dry)*(1.-smoothstep(-.012,.012,t-head*(.62+.42*hair)));
+    shade=red*(1.-smoothstep(.38,.46,band(3.,t*.62+.31,v)))*smoothstep(.12,.4,t);
+    }
+    /* what it throws off */
+    for(int i=0;i<5;i++){
+      float f=float(i),at=.24+f*.165,b=(uT-.02-at*.125)/.10;
+      if(b<=0.)continue;
+      float sz=H*(.085+.030*f);
+      vec2 e=o-V*(X0.x+(X0.y-X0.x)*at)-N*H*(mod(f,2.)*2.-1.)*(.045+.008*f);
+      if(max(abs(e.x),abs(e.y))>sz*1.42)continue;
+      vec2 z=turn(e,f*1.9+.6)/sz;
+      float hr=band(mod(f,4.),dot(e,V)/H*.5+f*.2,fract(dot(e,N)/H*7.)*1.7-.85);
+      float m=press(blot(mod(f*3.+1.,4.),z),min(.84,.45+.4*b))*smoothstep(-.10,0.,hr*1.1-late/.30*1.15);
+      red=max(red,m);
+    }
+  }
+  vec3 rc=mix(cRed,cRed*vec3(.62,.36,.5),shade);
+  c=mix(c,rc,red);a=max(a,red);
+  gl_FragColor=vec4(c*a,a);
 }`;
-let bgl = null;
-function burnInit() {
-  if (bgl !== null) return bgl;
-  bgl = false;
+let wgl = null;
+function washInit(art) {
+  if (wgl !== null) return;
+  wgl = false;
   let gl = null;
-  try { gl = burnCv.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false }); } catch {}
-  if (!gl) return bgl;
-  const sh = (type, src) => { const x = gl.createShader(type); gl.shaderSource(x, src); gl.compileShader(x); return gl.getShaderParameter(x, gl.COMPILE_STATUS) ? x : null; };
-  const vs = sh(gl.VERTEX_SHADER, 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'), fs = sh(gl.FRAGMENT_SHADER, BURN_FS);
-  if (!vs || !fs) return bgl;
+  try { gl = washCv.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false }); } catch {}
+  if (!gl) return;
+  const sh = (type, src) => { const x = gl.createShader(type); gl.shaderSource(x, src); gl.compileShader(x); return x; };
+  const fs = WASH_FS.replace(/\b(GAP|SWEEP|WET|DRY|END)\b/g, k => WASH[k.toLowerCase()].toFixed(4));
   const pr = gl.createProgram();
-  gl.attachShader(pr, vs); gl.attachShader(pr, fs); gl.linkProgram(pr);
-  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return bgl;
+  gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}')); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs));
+  gl.bindAttribLocation(pr, 0, 'p'); gl.linkProgram(pr);
+  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return;
   gl.useProgram(pr);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  const ap = gl.getAttribLocation(pr, 'p');
-  gl.enableVertexAttribArray(ap); gl.vertexAttribPointer(ap, 2, gl.FLOAT, false, 0, 0);
-  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  const par = (min, wrap) => { gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, min); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); };
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, gl.LUMINANCE, gl.UNSIGNED_BYTE, art); par(gl.LINEAR, gl.REPEAT);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); par(gl.LINEAR, gl.CLAMP_TO_EDGE);
   const u = {};
-  ['R', 'D', 'F', 'P', 'N', 'M', 'G', 'T', 'S', 'HV'].forEach(k => (u[k] = gl.getUniformLocation(pr, k)));
-  bgl = { gl, u, tex: false };
-  return bgl;
+  ['R', 'P', 'V', 'N', 'X0', 'D', 'W', 'H', 'uT', 'uC', 'uI', 'HV', 'F', 'cRed', 'cDark', 'cPaper', 'X', 'K'].forEach(k => (u[k] = gl.getUniformLocation(pr, k)));
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+  gl.uniform1i(u.X, 0); gl.uniform1i(u.K, 1);
+  gl.uniform3fv(u.cRed, rgb(CONFIG.inkCut)); gl.uniform3fv(u.cDark, rgb(CONFIG.inkAce)); gl.uniform3fv(u.cPaper, rgb(CONFIG.inkRing));
+  wgl = { gl, u, tex: false };
+  /* one tiny drawing now, so the first real one does not stutter */
+  washCv.width = washCv.height = 8; washTex(wgl); gl.uniform1f(u.uT, 1); gl.uniform1f(u.uC, 0.3); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.flush();
 }
-/* the clip's current frame becomes the texture the halves are drawn from */
-function burnTex(b) {
+/* the clip's current frame becomes the picture that is cut */
+function washTex(b) {
   let src = null;
   if (clip && frameEl.classList.contains('vid') && clip.readyState >= 2) src = clip;
   else { const im = frameEl.querySelector('img.main'); if (im && im.complete && im.naturalWidth) src = im; }
   if (!src) return false;
   try { b.gl.texImage2D(b.gl.TEXTURE_2D, 0, b.gl.RGBA, b.gl.RGBA, b.gl.UNSIGNED_BYTE, src); return true; } catch { return false; }
 }
-function burnStart(W, H, fr, P, n, M) {
-  const b = burnInit();
-  if (!b) return null;
-  const { gl, u } = b;
-  const dpr = Math.min(1.5, devicePixelRatio || 1);
-  burnCv.width = Math.round(W * dpr); burnCv.height = Math.round(H * dpr);
-  gl.viewport(0, 0, burnCv.width, burnCv.height);
-  gl.uniform2f(u.R, W, H); gl.uniform1f(u.D, burnCv.width / W);
+function washStart(W, H, fr, P, d, n, x0, x1, M) {
+  const b = wgl;
+  if (!b || b.gl.isContextLost()) return null;
+  const { gl, u } = b, dpr = Math.min(1.5, devicePixelRatio || 1);
+  washCv.width = Math.round(W * dpr); washCv.height = Math.round(H * dpr);
+  gl.viewport(0, 0, washCv.width, washCv.height);
+  gl.uniform2f(u.R, W, H); gl.uniform1f(u.D, washCv.width / W);
   gl.uniform4f(u.F, fr.left, fr.top, fr.width, fr.height);
-  gl.uniform2f(u.P, P[0], P[1]); gl.uniform2f(u.N, n[0], n[1]); gl.uniform1f(u.M, M);
-  b.tex = burnTex(b);
-  burnCv.style.display = 'block';
+  gl.uniform2f(u.P, P[0], P[1]); gl.uniform2f(u.V, d[0], d[1]); gl.uniform2f(u.N, n[0], n[1]); gl.uniform2f(u.X0, x0, x1);
+  gl.uniform1f(u.W, M / (WASH.lanes / 2)); gl.uniform1f(u.H, Math.min(H, W * 1.1)); gl.uniform1f(u.uC, WASH.cut);
+  b.tex = washTex(b); b.still = false;
+  washCv.style.display = 'block';
   return b;
 }
-function burnDraw(b, G, t, S) {
-  const { gl, u } = b;
-  if (clip && !clip.paused && !clip.ended && frameEl.classList.contains('vid')) b.tex = burnTex(b) || b.tex;
-  gl.uniform1f(u.HV, b.tex ? 1 : 0);
-  gl.uniform1f(u.G, G); gl.uniform1f(u.T, t); gl.uniform1f(u.S, S);
+function washDraw(b, t) {
+  const { gl, u } = b, freeze = t >= WASH.freeze;
+  /* the clip cuts to another shot right after her swing: keep the picture from before that */
+  if (!b.still) { if (!b.tex || !clip || clip.currentTime < CONFIG.slashAt + 0.15) b.tex = washTex(b) || b.tex; b.still = freeze; if (freeze && clip) { try { clip.pause(); } catch {} } }
+  gl.uniform1f(u.HV, b.tex ? 1 : 0); gl.uniform1f(u.uI, freeze ? 1 : 0); gl.uniform1f(u.uT, t);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 function lockSite(on) {
@@ -1719,19 +2010,20 @@ function endIntro(skipped) {
     intro.classList.remove('slow');
     stage.classList.remove('cut');
     stage.style.cssText = '';
-    burnCv.style.display = '';
+    washCv.style.display = '';
     cam.style.transform = '';
   }, skipped ? 450 : 950);
 }
 function playIntro(autoplay) {
   if (run) return;
+  seaReset();
   const ctx = fxc.getContext && fxc.getContext('2d');
   if (!ctx) { intro.hidden = true; lockSite(false); heroIn(); return; }
   root.classList.remove('hero-in');
   intro.hidden = false;
   intro.classList.remove('done', 'open', 'gating', 'slow');
   stage.classList.remove('cut');
-  burnCv.style.display = '';
+  washCv.style.display = '';
   lockSite(true);
   if (lenis) lenis.scrollTo(0, { immediate: true, force: true });
   scrollTo(0, 0);
@@ -1751,12 +2043,9 @@ function playIntro(autoplay) {
   const P = [fr.left + fr.width / 2, fr.top + fr.height * CONFIG.slashY];
   const [E0, E1] = onScreen(P, d, W, H);
   const SLASH = CONFIG.slashAt * 1000, SWEEP = 140;
-  const clipLen = clip && isFinite(clip.duration) && clip.duration > 0 ? clip.duration * 1000 : 1560;
-  /* CUT: just after the blade has crossed, the screen is in two halves and they start to burn;
-     BURN: how long the fire takes to eat both halves; AFTER: how long the slash glow keeps fading */
-  const CUT = Math.min(SLASH + SWEEP + 110, clipLen + 60), AFTER = 700, BURN = CONFIG.burnMs, LEAD = CONFIG.slashHit * 1000;
-  const M = Math.max(...[[0, 0], [W, 0], [0, H], [W, H]].map(c => Math.abs((c[0] - P[0]) * n[0] + (c[1] - P[1]) * n[1])));
-  const burnAt = u => -0.02 + 1.26 * (0.12 * u + 0.88 * u ** 2.4);
+    const LEAD = CONFIG.slashHit * 1000, CUT = SLASH + WASH.cut * 1000;
+  const corners = [[0, 0], [W, 0], [0, H], [W, H]].map(c => [c[0] - P[0], c[1] - P[1]]);
+  const M = Math.max(...corners.map(c => Math.abs(c[0] * n[0] + c[1] * n[1]))), along = corners.map(c => c[0] * d[0] + c[1] * d[1]);
 
   const me = { raf: 0, w: W, autoplay, bus: null, ducked: false };
   run = me;
@@ -1767,6 +2056,7 @@ function playIntro(autoplay) {
   const tClick = performance.now();
   let clipStart = null;
   if (clip) {
+    loadClip();
     try { clip.currentTime = 0; } catch {}
     clip.addEventListener('playing', () => { if (run === me && clipStart === null) clipStart = performance.now() - clip.currentTime * 1000; }, { once: true });
     const pr = clip.play();
@@ -1785,77 +2075,31 @@ function playIntro(autoplay) {
     ctx.closePath();
     ctx.fill();
   }
-  function drawBlade(ts, fade, cutT) {
-    const k = easeOut(clamp(ts / SWEEP));
-    const g = (ts < SWEEP ? 1 : Math.max(0.4, 1 - (ts - SWEEP) / 520)) * fade;
-    const head = [E0[0] + (E1[0] - E0[0]) * k, E0[1] + (E1[1] - E0[1]) * k];
-    ctx.globalCompositeOperation = 'lighter';
-    lens(E0, head, 64 * g, `rgba(104,36,230,${(0.26 * g).toFixed(3)})`);
-    lens(E0, head, 24 * g, `rgba(150,90,255,${(0.5 * g).toFixed(3)})`);
-    lens(E0, head, 7.5 * Math.max(g, 0.55 * fade), `rgba(212,178,255,${(0.92 * g).toFixed(3)})`);
-    lens(E0, head, 2.4, `rgba(255,250,255,${Math.min(1, g + 0.25 * fade).toFixed(3)})`);
-    ctx.globalCompositeOperation = 'source-over';
-    const f = (ts - SWEEP + 40) / 380;
-    let fl = f > 0 && f < 1 ? 0.34 * (1 - f) ** 2 : 0;
-    if (cutT >= 0) fl = Math.max(fl, 0.5 * (1 - clamp(cutT / 340)) ** 2);
-    if (fl > 0.003) { ctx.fillStyle = `rgba(140,70,255,${fl.toFixed(3)})`; ctx.fillRect(0, 0, W, H); }
-  }
-  const sparks = [];
-  function spawnSparks(k0, k1) {
-    const cnt = Math.round((k1 - k0) * 80);
-    for (let i = 0; i < cnt; i++) {
-      const s = k0 + Math.random() * (k1 - k0), side = Math.random() < 0.5 ? -1 : 1, sp = rand(140, 640), fw = rand(80, 460);
-      sparks.push({ x: E0[0] + (E1[0] - E0[0]) * s, y: E0[1] + (E1[1] - E0[1]) * s, vx: n[0] * side * sp + d[0] * fw, vy: n[1] * side * sp + d[1] * fw - rand(0, 140), life: 0, max: rand(320, 760), w: rand(1, 2.4), white: Math.random() < 0.35 });
+  /* drops of ink fly off the brush */
+  const drops = [];
+  function throwInk(k0, k1) {
+    for (let i = Math.round((k1 - k0) * 46); i > 0; i--) {
+      const s = k0 + Math.random() * (k1 - k0), side = Math.random() < 0.6 ? -1 : 1, sp = rand(120, 760), fw = rand(260, 1100);
+      drops.push({ x: E0[0] + (E1[0] - E0[0]) * s, y: E0[1] + (E1[1] - E0[1]) * s, vx: n[0] * side * sp + d[0] * fw, vy: n[1] * side * sp + d[1] * fw, life: 0, max: rand(380, 900), r: rand(1.2, 5.5) * (W < 600 ? 0.7 : 1), dark: Math.random() < 0.2 });
     }
   }
-  function drawSparks(dt) {
-    if (!sparks.length) return;
+  function drawDrops(dt) {
     const f = dt / 1000;
-    ctx.globalCompositeOperation = 'lighter';
-    for (let i = sparks.length - 1; i >= 0; i--) {
-      const p = sparks[i];
+    for (let i = drops.length - 1; i >= 0; i--) {
+      const p = drops[i];
       p.life += dt;
-      if (p.life >= p.max) { sparks.splice(i, 1); continue; }
-      p.vx *= 1 - 2.2 * f; p.vy = p.vy * (1 - 2.2 * f) + 280 * f;
+      if (p.life >= p.max) { drops.splice(i, 1); continue; }
+      p.vx *= 1 - 3 * f; p.vy = p.vy * (1 - 3 * f) + 900 * f;
       p.x += p.vx * f; p.y += p.vy * f;
-      const a = (1 - p.life / p.max).toFixed(3);
-      ctx.strokeStyle = p.white ? `rgba(255,242,255,${a})` : `rgba(176,120,255,${a})`;
-      ctx.lineWidth = p.w;
-      ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * 0.03, p.y - p.vy * 0.03); ctx.stroke();
+      const k = 1 - (p.life / p.max) ** 3, sp = Math.hypot(p.vx, p.vy);
+      ctx.fillStyle = p.dark ? '#a1123a' : CONFIG.inkCut;
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, p.r * k * (1 + sp / 420), p.r * k * (1 - Math.min(0.45, sp / 2400)), Math.atan2(p.vy, p.vx), 0, 6.283); ctx.fill();
     }
-    ctx.globalCompositeOperation = 'source-over';
-  }
-  /* embers rise off the burning edge */
-  const embers = [];
-  function spawnEmbers(count, front) {
-    for (let i = 0; i < count; i++) {
-      const k = Math.random(), side = Math.random() < 0.5 ? -1 : 1, off = front + rand(-16, 16);
-      const x = E0[0] + (E1[0] - E0[0]) * k + n[0] * side * off, y = E0[1] + (E1[1] - E0[1]) * k + n[1] * side * off;
-      if (x < -10 || x > W + 10 || y < -10 || y > H + 10) continue;
-      embers.push({ x, y, vx: rand(-30, 30) + n[0] * side * rand(10, 50), vy: -rand(50, 170), life: 0, max: rand(600, 1400), r: rand(0.8, 2.3), ph: rand(0, 6.28), white: Math.random() < 0.3 });
-    }
-  }
-  function drawEmbers(dt) {
-    if (!embers.length) return;
-    const f = dt / 1000;
-    ctx.globalCompositeOperation = 'lighter';
-    for (let i = embers.length - 1; i >= 0; i--) {
-      const p = embers[i];
-      p.life += dt;
-      if (p.life >= p.max) { embers.splice(i, 1); continue; }
-      p.ph += f * 6;
-      p.vy -= 40 * f;
-      p.x += (p.vx + Math.sin(p.ph) * 24) * f; p.y += p.vy * f;
-      const k = 1 - p.life / p.max, al = (k * (0.6 + 0.4 * Math.sin(p.ph * 1.7))).toFixed(3);
-      ctx.fillStyle = p.white ? `rgba(255,240,255,${al})` : `rgba(180,120,255,${al})`;
-      ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (0.5 + 0.5 * k), 0, 6.283); ctx.fill();
-    }
-    ctx.globalCompositeOperation = 'source-over';
   }
 
-  let lastNow = 0, swept = 0, slashed = false, cutAt = 0, endAt = 0, heroed = false, bg = null;
+  let lastNow = 0, swept = 0, slashed = false, cutAt = 0, endAt = 0, heroed = false, bg = null, swish = 0;
   function frame(now) {
-    /* once the page is showing, the last embers keep drifting for a moment */
+    /* once the page is showing, the last drops keep falling for a moment */
     if (run !== me && !(endAt && !run && now - endAt < 800)) return;
     const dt = lastNow ? Math.min(50, now - lastNow) : 16;
     lastNow = now;
@@ -1870,41 +2114,28 @@ function playIntro(autoplay) {
       else if (tc >= SLASH) { slashed = true; sfxSlash(me.bus, ac.currentTime + 0.005, 0, true); }
     }
     if (tc >= SLASH) {
-      const ts = tc - SLASH;
-      const k = easeOut(clamp(ts / SWEEP));
-      if (k > swept) { spawnSparks(swept, k); swept = k; }
+      const ts = tc - SLASH, k = clamp(ts / SWEEP);
+      if (k > swept) { throwInk(swept, k); swept = k; }
+      if (!bg && !cutAt && (bg = washStart(W, H, fr, P, d, n, Math.min(...along), Math.max(...along), M))) stage.style.display = 'none';
+      /* no WebGL, or the ink art has not arrived: a plain red stroke, and the clip dissolves into the page */
+      if (!bg) lens(E0, [E0[0] + (E1[0] - E0[0]) * easeOut(k), E0[1] + (E1[1] - E0[1]) * easeOut(k)], H * 0.02, CONFIG.inkCut);
       if (tc >= CUT && !cutAt) {
         cutAt = now;
-        cam.style.transform = '';
-        if (me.bus) playSample('burn', me.bus, ac.currentTime + 0.005, CONFIG.burnGain);
-        bg = burnStart(W, H, fr, P, n, M);
-        if (bg) {
-          burnDraw(bg, burnAt(0), 0, 0);
-          stage.style.display = 'none';
-          intro.classList.add('open');
-        } else {
-          /* no WebGL: the clip simply dissolves into the page */
-          stage.classList.add('cut');
-          endAt = now;
-          endIntro(false);
-        }
+        intro.classList.add('open');
+        if (!bg) { stage.classList.add('cut'); endAt = now; endIntro(false); }
       }
-      if (!cutAt) {
-        const q = (ts - SWEEP) / 150;
-        cam.style.transform = q > 0 && q < 1 ? `translate3d(${(rand(-4, 4) * (1 - q)).toFixed(1)}px,${(rand(-4, 4) * (1 - q)).toFixed(1)}px,0)` : '';
+      const q = (ts - SWEEP + 40) / 170;
+      if (!cutAt) cam.style.transform = q > 0 && q < 1 ? `translate3d(${(rand(-6, 6) * (1 - q)).toFixed(1)}px,${(rand(-6, 6) * (1 - q)).toFixed(1)}px,0)` : '';
+      if (bg && !endAt) {
+        const t = ts / 1000;
+        washDraw(bg, t);
+        /* a brush sound for the first few strokes, each softer than the last */
+        if (me.bus && swish < 4 && t >= WASH.cut + swish * WASH.gap * 1.6) { sfxSwish(me.bus, ac.currentTime + 0.005, 0.34 * 0.78 ** swish); swish++; }
+        if (!heroed && t >= WASH.cut + 0.42) { heroed = true; heroIn(); }
+        if (t >= WASH.end) { endAt = now; washCv.style.display = ''; endIntro(false); }
       }
-      drawBlade(ts, cutAt ? 1 - clamp((now - cutAt) / AFTER) : 1, cutAt ? now - cutAt : -1);
     }
-    if (cutAt && bg && !endAt) {
-      const u = clamp((now - cutAt) / BURN), G = burnAt(u);
-      burnDraw(bg, G, (now - cutAt) / 1000, 22 * easeOut(clamp(u * 1.4)));
-      const speed = (burnAt(Math.min(1, u + 0.02)) - G) / 0.02;
-      spawnEmbers(Math.round((0.3 + speed * 0.9) * (dt / 16) * 3), Math.max(0, G) * M);
-      if (!heroed && u >= 0.42) { heroed = true; heroIn(); }
-      if (u >= 1) { endAt = now; burnCv.style.display = ''; endIntro(false); }
-    }
-    drawSparks(dt);
-    drawEmbers(dt);
+    drawDrops(dt);
     me.raf = requestAnimationFrame(frame);
   }
   me.raf = requestAnimationFrame(frame);
@@ -2079,9 +2310,198 @@ function presInit() {
   }).catch(() => {});
 }
 
+/* ---------- visitor count, from GoatCounter (no cookies). count.js records this visit;
+   TOTAL.json is the site's visitor total. Hidden when the code is empty or the count can't load. */
+function visitsInit() {
+  const code = (CONFIG.goatcounter || '').trim();
+  if (!/^[a-z0-9-]+$/i.test(code)) return;
+  const base = 'https://' + code + '.goatcounter.com';
+  const sc = document.createElement('script');
+  sc.async = true; sc.src = 'https://gc.zgo.at/count.js'; sc.dataset.goatcounter = base + '/count';
+  document.head.appendChild(sc);
+  const box = $('#vis'), out = $('#vis-n');
+  let total = 0, raf = 0;
+  const fmt = n => n.toLocaleString('en-US');
+  const run = () => {
+    cancelAnimationFrame(raf);
+    if (reduce) { out.textContent = fmt(total); return; }
+    out.textContent = '0';
+    const t0 = performance.now() + 700, dur = Math.min(1600, 600 + total * 4);
+    const step = now => {
+      const k = clamp((now - t0) / dur);
+      out.textContent = fmt(Math.round(total * easeOut(k)));
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+  };
+  fetch(base + '/counter/TOTAL.json', { cache: 'no-store' })
+    .then(r => r.ok ? r.json() : null)
+    .then(j => {
+      const n = j ? parseInt(String(j.count).replace(/\D/g, ''), 10) : NaN;
+      if (!(n >= 0)) return;
+      total = n; box.hidden = false;
+      out.setAttribute('aria-label', fmt(n) + ' visitors');
+      if (root.classList.contains('hero-in')) run();
+      // count up again whenever the hero comes back in (Replay intro)
+      new MutationObserver(() => { if (root.classList.contains('hero-in')) { if (!box.dataset.on) { box.dataset.on = 1; run(); } } else delete box.dataset.on; })
+        .observe(root, { attributes: true, attributeFilter: ['class'] });
+      if (root.classList.contains('hero-in')) box.dataset.on = 1;
+    })
+    .catch(() => {});
+}
+
+/* ---------- "Dive in": water rises over the page and the whole site is under the sea. Scrolling down
+   goes deeper: fish, then a whale, then jellyfish in the dark, and something at the bottom behind
+   "Find me". The song goes muffled under water. assets/sea.js is only fetched on the first dive. */
+const diveBtn = $('#dive'), surfBtn = $('#surf'), surfM = $('#surf-m'), seaCv = $('#seacv'), seaFx = $('#seafx');
+let sea = null, seaState = 'off', seaLoading = null, seaRaf = 0, seaLP = null, seaLPT = 0, seaDepth = -1;
+const secFind = $('#find-me'), secGear = $('#gear'), secSet = $('#game-settings');
+function seaWorld() {
+  const vh = innerHeight, max = root.scrollHeight - vh, p = max > 0 ? clamp(scrollY / max) : 0, asp = innerWidth / vh;
+  const at = (el, k, par, base) => { const r = el.getBoundingClientRect(); return base - ((r.top + r.height * k) - vh * .5) / vh * par; };
+  const m = Math.round(3 + 10932 * p ** 2.2);
+  if (m !== seaDepth) { seaDepth = m; surfM.textContent = m.toLocaleString('en-US') + ' m'; }
+  return { p, s: scrollY / vh, eye: [asp * (asp > 1 ? .60 : .5), at(secFind, .54, .8, .47)], whale: at(secGear, .30, .5, .50), jelly: at(secSet, .72, .62, .50) };
+}
+function seaLoad() {
+  return seaLoading || (seaLoading = new Promise(done => {
+    const sc = document.createElement('script');
+    sc.src = 'assets/sea.js';
+    sc.onload = () => {
+      let e = null;
+      try { e = window.SeaEngine(seaCv, seaFx, { still: reduce, whale: 'assets/sea-whale.webp', jelly: 'assets/sea-jelly.webp', world: seaWorld, beat: () => beat, onWake: seaWake,
+        onLost: () => { seaReset(); sea = null; diveBtn.hidden = true; } }); } catch (_) {}
+      root.__sea = e;
+      done(e);
+    };
+    sc.onerror = () => { seaLoading = null; done(null); };
+    document.head.appendChild(sc);
+  }));
+}
+function seaTween(ms, fn, end) {
+  cancelAnimationFrame(seaRaf);
+  const t0 = performance.now();
+  const step = now => {
+    const k = clamp((now - t0) / ms);
+    fn(k);
+    if (k < 1) seaRaf = requestAnimationFrame(step); else if (end) end();
+  };
+  seaRaf = requestAnimationFrame(step);
+}
+/* the song through water: a low-pass filter closes over it, and opens again at the surface */
+function seaMuffle(on) {
+  if (!songGain || !ac) return;
+  clearTimeout(seaLPT);
+  try {
+    if (!seaLP) { seaLP = ac.createBiquadFilter(); seaLP.type = 'lowpass'; seaLP.Q.value = .8; seaLP.frequency.value = 18000; seaLP.connect(ac.destination); }
+    const f = seaLP.frequency, t = ac.currentTime;
+    f.cancelScheduledValues(t); f.setValueAtTime(Math.max(200, f.value), t);
+    if (on) {
+      songGain.disconnect(); songGain.connect(seaLP);
+      f.exponentialRampToValueAtTime(420, t + .7); f.exponentialRampToValueAtTime(1500, t + 3.2);
+    } else {
+      f.exponentialRampToValueAtTime(18000, t + .9);
+      seaLPT = setTimeout(() => { songGain.disconnect(); songGain.connect(ac.destination); }, 1100);
+    }
+  } catch (_) {}
+}
+function sfxWater(inn) {
+  if (!sfxOn()) return;
+  const t = ac.currentTime + .01, lv = Math.min(1, vol * 1.6), n = noise(t, 2.2), f = ac.createBiquadFilter(), g = ac.createGain();
+  f.type = 'lowpass'; f.Q.value = 1.1;
+  f.frequency.setValueAtTime(inn ? 900 : 260, t);
+  f.frequency.exponentialRampToValueAtTime(inn ? 4200 : 5200, t + (inn ? .55 : .5)); f.frequency.exponentialRampToValueAtTime(inn ? 180 : 700, t + 1.9);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.42 * lv, t + .5); g.gain.exponentialRampToValueAtTime(.0001, t + 2.1);
+  n.connect(f); f.connect(g); g.connect(master);
+  for (let i = 0; i < (inn ? 16 : 5); i++) sfxBubble(t + .7 + Math.random() * 1.5, .05 * lv);
+}
+function sfxBubble(t, v) {
+  const o = ac.createOscillator(), g = ac.createGain(), f = rand(260, 900);
+  o.type = 'sine'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 2.1, t + .09);
+  env(g, t, v, .008, .1);
+  o.connect(g); g.connect(master); o.start(t); o.stop(t + .13);
+}
+/* the thing at the bottom wakes up: a low groan, and the kill feed knows about it */
+function seaWake() {
+  feed('found'); buzz([30, 60, 90]);
+  if (!sfxOn()) return;
+  const t = ac.currentTime + .02, lv = Math.min(1, vol * 1.6);
+  [[41, .34], [61.5, .16], [82.8, .10]].forEach(([fr, v]) => {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(fr * 1.35, t); o.frequency.exponentialRampToValueAtTime(fr, t + 1.7);
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v * lv, t + .7); g.gain.exponentialRampToValueAtTime(.0001, t + 3.6);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + 3.7);
+  });
+}
+async function seaDive() {
+  if (seaState !== 'off') return;
+  seaState = 'load';
+  audioInit();
+  diveBtn.classList.add('busy');
+  if (!sea) sea = await seaLoad();
+  diveBtn.classList.remove('busy');
+  if (seaState !== 'load') return;
+  if (!sea) { seaState = 'off'; diveBtn.textContent = 'Your browser can\u2019t draw the sea'; diveBtn.disabled = true; return; }
+  if (reduce) { seaState = 'on'; root.classList.add('sea'); seaCv.className = 'on'; sea.level(1.4); sea.show(1); sea.start(); surfBtn.focus({ preventScroll: true, focusVisible: false }); return; }
+  seaState = 'moving';
+  sea.level(-.12); sea.show(0);
+  seaCv.className = 'on front';
+  sea.start(); sfxWater(true); seaMuffle(true); buzz([20, 30, 60]);
+  seaTween(1900, k => sea.level(-.10 + 1.36 * (k * k * (3 - 2 * k))), () => {
+    sea.level(1.4);
+    root.classList.remove('hero-in');
+    root.classList.add('sea');
+    seaCv.className = 'on';
+    surfBtn.focus({ preventScroll: true, focusVisible: false });
+    void site.offsetWidth;
+    heroIn();
+    site.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 900, easing: 'ease-out' });
+    seaState = 'on';
+    seaTween(1400, k => sea.show(k));
+  });
+}
+function seaSurface() {
+  if (seaState !== 'on') return;
+  if (reduce) { seaReset(); diveBtn.focus({ preventScroll: true, focusVisible: false }); return; }
+  seaState = 'moving';
+  audioInit(); sfxWater(false); seaMuffle(false);
+  seaTween(280, k => { site.style.opacity = 1 - k; sea.show(1 - k); }, () => {
+    seaCv.className = 'on front';
+    root.classList.remove('sea');
+    site.style.opacity = '';
+    diveBtn.focus({ preventScroll: true, focusVisible: false });
+    seaTween(1500, k => sea.level(1.26 - 1.40 * (k * k * (3 - 2 * k))), () => { sea.stop(); seaCv.className = ''; seaState = 'off'; });
+  });
+}
+/* back to dry land at once (the intro is about to play again) */
+function seaReset() {
+  if (seaState === 'off') return;
+  cancelAnimationFrame(seaRaf);
+  if (sea) sea.stop();
+  if (seaState !== 'load') seaMuffle(false);
+  root.classList.remove('sea'); seaCv.className = ''; site.style.opacity = '';
+  seaState = 'off';
+}
+/* while under water "Dive in" is hidden and the depth button in the corner takes over, focus included */
+diveBtn.addEventListener('click', seaDive);
+surfBtn.addEventListener('click', seaSurface);
+diveBtn.addEventListener('pointerenter', () => { if (!sea) seaLoad().then(e => { sea = sea || e; }); }, { once: true });
+addEventListener('keydown', e => { if (e.key === 'Escape' && seaState === 'on') seaSurface(); });
+addEventListener('pointermove', e => { if (sea && seaState !== 'off') sea.point(e.clientX, e.clientY); }, { passive: true });
+addEventListener('pointerdown', e => {
+  if (!sea || seaState !== 'on' || reduce) return;
+  sea.point(e.clientX, e.clientY);
+  sea.poke(e.clientX, e.clientY);
+  if (sfxOn()) for (let i = 0; i < 3; i++) sfxBubble(ac.currentTime + .02 + i * .06, .035 * Math.min(1, vol * 1.6));
+}, { passive: true });
+addEventListener('resize', () => { if (sea && seaState !== 'off') sea.resize(); });
+if (reduce) addEventListener('scroll', () => { if (sea && seaState === 'on') requestAnimationFrame(sea.redraw); }, { passive: true });
+
 /* start */
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 presInit();
+visitsInit();
 if (reduce || location.hash.length > 1) {
   intro.hidden = true;
   heroIn();
