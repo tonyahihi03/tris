@@ -115,6 +115,9 @@ section{position:relative;display:flex;align-items:center;padding-block:clamp(96
 .stats div{display:flex;gap:.45em;font-size:15px}
 .stats dt{color:var(--dusk)}
 .stats dd{margin:0;font-weight:600}
+.stats{display:flex;flex-wrap:wrap;gap:4px 18px}
+.stats [hidden]{display:none}
+.stats .vis dd{font-variant-numeric:tabular-nums;color:var(--violet)}
 
 /* song player */
 .player{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"np vol" "seek seek";align-items:center;gap:0 8px;width:min(100%,560px);margin-top:clamp(30px,3.4vw,48px);padding:8px 8px 4px;border:1px solid var(--line);border-radius:30px;background:rgba(6,4,10,.62)}
@@ -448,6 +451,19 @@ section{position:relative;display:flex;align-items:center;padding-block:clamp(96
 .plink{position:absolute;inset:0;border-radius:22px}
 .plink[hidden]{display:none}
 .pres:has(.plink:not([hidden]):hover){border-color:var(--violet)}
+/* LIVE: a red ring and badge on the picture, and a badge in the bar once the picture has scrolled away */
+.pdot[data-s=live]{background:var(--violet)}
+.air{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 14px 0 12px;border-radius:999px;background:#d3123a;color:#fff;font-weight:700;font-size:15px;line-height:1;letter-spacing:.05em;transition:background-color .2s}
+.air[hidden]{display:none}
+.air::before{content:"";width:8px;height:8px;border-radius:50%;background:#fff;animation:liveDot 1.4s ease-in-out infinite}
+.air::after{content:"";position:absolute;inset:-7px}
+.air[href]:hover{background:#b50c2f}
+.domain .air{position:absolute;left:50%;top:75%;z-index:3;translate:-50% -50%;box-shadow:0 0 0 4px var(--void);animation:airIn .55s cubic-bezier(.2,1.4,.4,1) both}
+.domain.live .face{box-shadow:0 0 0 4px var(--void),0 0 0 7px #e8174a}
+.top .air{position:relative;height:28px;margin-right:auto;font-size:14px;opacity:0;visibility:hidden;transition:opacity .25s,visibility .25s,background-color .2s}
+.top.past .air{opacity:1;visibility:visible}
+@media (max-width:640px){.top .air{display:none}}
+@keyframes airIn{from{opacity:0;scale:.4}}
 /* kill feed: what you just did, the way a shooter reports it */
 .kf{position:fixed;top:78px;right:max(5vw,16px);z-index:41;display:flex;flex-direction:column;align-items:flex-end;gap:6px;pointer-events:none}
 .kfe{display:flex;align-items:center;gap:10px;height:34px;padding:0 14px;border-left:2px solid var(--violet);border-radius:3px;background:rgba(6,4,10,.8);font-size:14px;font-weight:600;white-space:nowrap;animation:kfIn .22s cubic-bezier(.2,.8,.2,1) both}
@@ -508,6 +524,7 @@ html .face.cd{cursor:inherit}
 <div class="prog" aria-hidden="true"><i></i></div>
 <header class="top" id="topbar">
   <a class="wm" href="#top">MINT</a>
+  <a class="air" target="_blank" rel="noopener" hidden>LIVE</a>
   <nav aria-label="Sections">
     <a href="#ranks"><span class="slot" aria-hidden="true">2</span>Ranks</a>
     <a href="#gear"><span class="slot" aria-hidden="true">3</span>Setup</a>
@@ -539,7 +556,7 @@ html .face.cd{cursor:inherit}
       <p class="bio h" style="--i:1">2 3 con muc<span>na' na' na na</span></p>
       <div class="meta h" style="--i:2">
         <ul class="tags" aria-label="Badges"><li>Owner</li><li>Developer</li><li>&lt;3</li></ul>
-        <dl class="stats"><div><dt>AI</dt><dd>1</dd></div></dl>
+        <dl class="stats"><div><dt>AI</dt><dd>1</dd></div><div class="vis" id="vis" hidden><dt>Visitors</dt><dd id="vis-n">0</dd></div></dl>
       </div>
       <div class="player h" style="--i:3" role="group" aria-label="Music player">
       <div class="np">
@@ -571,6 +588,7 @@ html .face.cd{cursor:inherit}
         <g class="spin"><text><textPath href="#ringp" textLength="1108" lengthAdjust="spacing">in the sea<tspan class="rd"> ◆ </tspan>Kensuke Ushio<tspan class="rd"> ◆ </tspan>in the sea<tspan class="rd"> ◆ </tspan>Kensuke Ushio<tspan class="rd"> ◆ </tspan>in the sea<tspan class="rd"> ◆ </tspan>Kensuke Ushio<tspan class="rd"> ◆ </tspan></textPath></text></g>
       </svg>
       <button class="face" id="face" type="button" title="Slash" aria-label="Mint's avatar. Click to slash it"><img src="assets/avatar.webp" alt="" width="512" height="512" fetchpriority="high"><i class="sl" aria-hidden="true"></i><i class="cdr" aria-hidden="true"></i></button>
+      <a class="air" target="_blank" rel="noopener" hidden>LIVE</a>
     </div>
     <a class="who" id="who" href="#" target="_blank" rel="noopener" title="Open my Discord profile" hidden><b id="who-n"></b><span id="who-u"></span></a>
     <ul class="qk" aria-label="Quick links">
@@ -743,7 +761,15 @@ const CONFIG = {
   avatarVideo: '', bgVideo: '',
   // Live Discord status: your Discord user ID (a long number). The account also has to be in the
   // Lanyard Discord server (discord.gg/lanyard) for this to work. Leave it empty to hide the card.
-  discordId: '650593260045074448'
+  discordId: '650593260045074448',
+  // LIVE badge. It turns on by itself while Discord shows you streaming (Twitch or YouTube, linked in
+  // Discord > Settings > Connections). Streaming somewhere else? Start your Discord custom status with
+  // LIVE in capitals, for example "LIVE ranked with viewers", and clear it when you finish.
+  // streamUrl: your channel link. The badge opens it when Discord doesn't give a link itself.
+  streamUrl: '',
+  // Visitor count: your GoatCounter code (the part before .goatcounter.com). In GoatCounter's settings,
+  // tick "Allow adding visitor counts on your website". Leave it empty to hide the count.
+  goatcounter: ''
 };
 
 const $ = s => document.querySelector(s);
@@ -1110,6 +1136,7 @@ function update() {
   const max = root.scrollHeight - vh;
   bar.style.transform = `scaleX(${max > 0 ? clamp(y / max).toFixed(4) : 0})`;
   topbar.classList.toggle('solid', y > 40);
+  topbar.classList.toggle('past', y > vh * .7);
   if (act !== activeId) {
     activeId = act;
     navLinks.forEach(a => a.setAttribute('aria-current', a.hash === '#' + act ? 'true' : 'false'));
@@ -1945,6 +1972,8 @@ function actImage(a) {
   if (!v || typeof v !== 'string') return app ? 'https://dcdn.dstn.to/app-icons/' + app + '?size=128' : '';
   if (v.startsWith('mp:external/')) return 'https://media.discordapp.net/external/' + v.slice(12);
   if (v.startsWith('mp:')) return 'https://media.discordapp.net/' + v.slice(3);
+  if (v.startsWith('twitch:')) return 'https://static-cdn.jtvnw.net/previews-ttv/live_user_' + encodeURIComponent(v.slice(7)) + '-320x180.jpg';
+  if (v.startsWith('youtube:')) return 'https://i.ytimg.com/vi/' + encodeURIComponent(v.slice(8)) + '/hqdefault_live.jpg';
   if (v.startsWith('spotify:')) return 'https://i.scdn.co/image/' + encodeURIComponent(v.slice(8));
   return /^\d+$/.test(a.application_id || '') ? 'https://cdn.discordapp.com/app-assets/' + a.application_id + '/' + encodeURIComponent(v) + '.png?size=160' : '';
 }
@@ -1973,6 +2002,42 @@ function presIdentity(u) {
   im.onload = () => { if (faceWant === url) faceImg.src = url; };
   im.src = url;
 }
+/* are you streaming? Discord says so itself for Twitch and YouTube; for anything else a custom status
+   that starts with LIVE counts. Links only open the streaming sites listed here. */
+const STREAM_SITES = [['Twitch', /(^|\.)twitch\.tv$/], ['YouTube', /(^|\.)(youtube\.com|youtu\.be)$/], ['TikTok', /(^|\.)tiktok\.com$/],
+  ['Facebook', /(^|\.)(facebook\.com|fb\.watch|fb\.gg)$/], ['Kick', /(^|\.)kick\.com$/]];
+function streamLink(text) {
+  const m = String(text || '').match(/(?:https?:\/\/)?(?:[\w-]+\.)+[a-z]{2,}\/\S+/i);
+  if (!m) return null;
+  let u; try { u = new URL('https://' + m[0].replace(/^https?:\/\//i, '')); } catch (_) { return null; }
+  const site = STREAM_SITES.find(([, re]) => re.test(u.hostname));
+  return site ? { url: u.href, site: site[0], raw: m[0] } : null;
+}
+function streamFind(acts, custom) {
+  const own = streamLink(CONFIG.streamUrl);
+  const a = acts.find(x => x.type === 1);
+  if (a) {
+    const l = streamLink(a.url) || own;
+    return { act: a, url: l ? l.url : '', site: l ? l.site : a.name || '', title: a.details || '', game: a.state || '' };
+  }
+  const say = String((custom && custom.state) || '').trim();
+  if (!/^(🔴\s*)?LIVE\b/u.test(say)) return null;
+  const l = streamLink(say);
+  const title = say.replace(l ? l.raw : '', '').replace(/^(🔴\s*)?LIVE\b(\s+on\b)?[\s:|!-]*/u, '').trim();
+  return { act: null, url: (l || own || {}).url || '', site: (l || own || {}).site || '', title, game: '' };
+}
+const airs = document.querySelectorAll('.air');
+function airRender(s) {
+  $('.domain').classList.toggle('live', !!s);
+  airs.forEach(a => {
+    a.hidden = !s;
+    if (s && s.url) {
+      a.href = s.url;
+      a.setAttribute('aria-label', 'Live now' + (s.site ? ' on ' + s.site : '') + '. Watch the stream');
+      a.title = 'Watch' + (s.site ? ' on ' + s.site : ' the stream');
+    } else { a.removeAttribute('href'); a.removeAttribute('aria-label'); a.removeAttribute('title'); }
+  });
+}
 function presText(el, t) { el.textContent = t || ''; el.hidden = !t; }
 function presTick() {
   const v = presView; if (!v || !v.start) return;
@@ -1992,11 +2057,18 @@ function presRender(d) {
   const acts = Array.isArray(d.activities) ? d.activities : [];
   const sp = d.listening_to_spotify && d.spotify ? d.spotify : null;
   const custom = acts.find(a => a.type === 4);
-  const main = acts.find(a => a.type !== 4 && !(sp && a.name === 'Spotify'));
+  const stream = streamFind(acts, custom);
+  const play = acts.find(a => a.type === 0);
+  const main = (stream && stream.act) || acts.find(a => a.type !== 4 && !(sp && a.name === 'Spotify'));
   const artist = sp ? String(sp.artist || '').replace(/;/g, ',') : '';
   const ts = o => (o && o.timestamps) || {};
   let v;
-  if (main) {
+  if (stream) {
+    const game = stream.game || (play ? play.name : ''), src = stream.act || play;
+    v = { img: src ? actImage(src) : avatarUrl(d.discord_user), avatar: !src, letter: game || stream.site || 'L',
+      kind: 'Live now' + (stream.site ? ' on ' + stream.site : ''), name: stream.title || game || 'Streaming', det: stream.title ? game : '',
+      start: stream.act ? ts(stream.act).start : 0 };
+  } else if (main) {
     v = { img: actImage(main), letter: main.name, kind: P_KIND[main.type] || 'Playing', name: main.name,
       det: [main.details, main.state].filter(Boolean).join(' · '), start: ts(main).start, end: main.type === 2 ? ts(main).end : 0,
       ext: sp ? '♪ ' + sp.song + ' — ' + artist : '' };
@@ -2008,7 +2080,8 @@ function presRender(d) {
     v = { img: avatarUrl(d.discord_user), avatar: true, kind: say ? P_STATUS[status] + ' on Discord' : 'Discord', name: say || P_STATUS[status] };
   }
   presView = v;
-  pDot.dataset.s = status;
+  pDot.dataset.s = stream ? 'live' : status;
+  airRender(stream);
   pEl.st.textContent = 'Discord: ' + P_STATUS[status] + '. ';
   pEl.kind.textContent = v.kind;
   pEl.name.textContent = v.name || '';
@@ -2023,10 +2096,13 @@ function presRender(d) {
   if (src && pImg.getAttribute('src') !== src) { pImg.hidden = true; pImg.src = src; }
   pImg.hidden = !src || !pImg.complete || !pImg.naturalWidth;
   pLetter.hidden = !!src;
-  syncGame(main && main.type === 0 ? main.name : '');
-  const tid = !main && sp && /^[A-Za-z0-9]{10,40}$/.test(sp.track_id || '') ? sp.track_id : '';
-  pLink.hidden = !tid;
-  if (tid) {
+  syncGame([play && play.name, stream && stream.game].filter(Boolean).join(' '));
+  const tid = !stream && !main && sp && /^[A-Za-z0-9]{10,40}$/.test(sp.track_id || '') ? sp.track_id : '';
+  pLink.hidden = !tid && !(stream && stream.url);
+  if (stream && stream.url) {
+    pLink.href = stream.url;
+    pLink.setAttribute('aria-label', 'Watch the stream' + (stream.site ? ' on ' + stream.site : '') + (stream.title ? ': ' + stream.title : ''));
+  } else if (tid) {
     pLink.href = 'https://open.spotify.com/track/' + tid;
     pLink.setAttribute('aria-label', 'Listen along on Spotify: ' + sp.song + (artist ? ' by ' + artist : ''));
   } else pLink.removeAttribute('href');
@@ -2079,9 +2155,50 @@ function presInit() {
   }).catch(() => {});
 }
 
+/* ---------- visitor count, from GoatCounter (no cookies). count.js records this visit;
+   TOTAL.json is the site's visitor total. Hidden when the code is empty or the count can't load. */
+function visitsInit() {
+  const code = (CONFIG.goatcounter || '').trim();
+  if (!/^[a-z0-9-]+$/i.test(code)) return;
+  const base = 'https://' + code + '.goatcounter.com';
+  const sc = document.createElement('script');
+  sc.async = true; sc.src = 'https://gc.zgo.at/count.js'; sc.dataset.goatcounter = base + '/count';
+  document.head.appendChild(sc);
+  const box = $('#vis'), out = $('#vis-n');
+  let total = 0, raf = 0;
+  const fmt = n => n.toLocaleString('en-US');
+  const run = () => {
+    cancelAnimationFrame(raf);
+    if (reduce) { out.textContent = fmt(total); return; }
+    out.textContent = '0';
+    const t0 = performance.now() + 700, dur = Math.min(1600, 600 + total * 4);
+    const step = now => {
+      const k = clamp((now - t0) / dur);
+      out.textContent = fmt(Math.round(total * easeOut(k)));
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+  };
+  fetch(base + '/counter/TOTAL.json', { cache: 'no-store' })
+    .then(r => r.ok ? r.json() : null)
+    .then(j => {
+      const n = j ? parseInt(String(j.count).replace(/\D/g, ''), 10) : NaN;
+      if (!(n >= 0)) return;
+      total = n; box.hidden = false;
+      out.setAttribute('aria-label', fmt(n) + ' visitors');
+      if (root.classList.contains('hero-in')) run();
+      // count up again whenever the hero comes back in (Replay intro)
+      new MutationObserver(() => { if (root.classList.contains('hero-in')) { if (!box.dataset.on) { box.dataset.on = 1; run(); } } else delete box.dataset.on; })
+        .observe(root, { attributes: true, attributeFilter: ['class'] });
+      if (root.classList.contains('hero-in')) box.dataset.on = 1;
+    })
+    .catch(() => {});
+}
+
 /* start */
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 presInit();
+visitsInit();
 if (reduce || location.hash.length > 1) {
   intro.hidden = true;
   heroIn();
