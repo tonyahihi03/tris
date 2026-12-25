@@ -1,0 +1,36 @@
+LocalRDPKit
+===========
+LocalRDPKit is a modified version of RDPWrapKit 0.6.7
+(https://github.com/cpdx4/RDPWrapKit, commit f37e96b),
+Copyright 2024-2026 RDPWrapKit Project / cpdx4,
+licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The files LocalRDPKit.iss, src/LocalRDPKitHelper.cs, build.bat and
+assets/restore_term_service.reg were changed. CHANGES.md lists the changes.
+LocalRDPKit is not made, supported or endorsed by the RDPWrapKit authors.
+
+The RDPWrapKit project credits the BSGH and BSS Grinders communities as its
+inspiration.
+
+Bundled, unmodified third-party components
+------------------------------------------
+TermWrap 0.7, x64 (TermWrap.dll) - https://github.com/llccd/TermWrap
+  MIT License, Copyright (c) 2022 llccd and the other contributors
+  Full text: third_party/TermWrap-LICENSE.txt
+Zydis, x64 (Zydis.dll, as shipped in the TermWrap 0.7 release)
+  MIT License, Copyright (c) 2014-2024 Florian Bernd, Joel Höner
+  Full text: third_party/Zydis-LICENSE.txt
+
+Both DLLs are byte-for-byte the files from TermWrap-0.7.zip in the official
+TermWrap release v0.7. build.bat checks their SHA-256 before every build.
+
+Notice from RDPWrapKit
+----------------------
+Portions of RDPWrapKit incorporate code originally distributed under the MIT
+License, Copyright (c) 2026 cpdx4: "Permission is hereby granted, free of charge,
+to any person obtaining a copy of this software and associated documentation files
+(the "Software"), to deal in the Software without restriction, including without
+limitation the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so." This project is provided "AS IS", without warranties or
+conditions of any kind, either express or implied.

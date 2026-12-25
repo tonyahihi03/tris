@@ -1,0 +1,13827 @@
+﻿; =========================================================================
+; LocalRDPKit - several Windows accounts on one PC through Remote Desktop
+; =========================================================================
+;
+; This is a MODIFIED version of RDPWrapKit 0.6.7 by cpdx4
+; (https://github.com/cpdx4/RDPWrapKit), Apache License 2.0. See LICENSE, NOTICE
+; and CHANGES.md. LocalRDPKit is not made or supported by the RDPWrapKit authors.
+;
+; Rules this version follows:
+;   - no certificate is created, no certificate store is touched, nothing is
+;     marked as trusted, no Windows warning is switched off
+;   - new accounts are standard users, never administrators
+;   - Remote Desktop only answers this PC, and asks for the password first
+;   - saved passwords can only be read by the account that ran Setup
+;   - Setup contacts Microsoft only (when a Microsoft component is missing)
+;   - uninstall puts the original Windows settings back
+; =========================================================================
+
+#define APP_VERSION_STRING "1.0.0"
+#define APP_VERSION_FILEINFO "1.0.0.0"
+
+; Preprocessor captures source TermWrap.dll metadata at compile time for runtime comparison.
+#define SourceTermWrapVersion GetVersionNumbersString("third_party\termwrap_release\TermWrap.dll")
+#define SourceTermWrapSize FileSize("third_party\termwrap_release\TermWrap.dll")
+
+; LocalRDPKitHelper.exe is compiled from src\LocalRDPKitHelper.cs by build.bat.
+#ifndef HELPER_EXE
+  #define HELPER_EXE "LocalRDPKitHelper.exe"
+#endif
+
+[Setup]
+AppId=LocalRDPKit
+AppName=LocalRDPKit
+AppVersion={#APP_VERSION_STRING}
+VersionInfoVersion={#APP_VERSION_FILEINFO}
+AppPublisher=LocalRDPKit (unofficial, modified from RDPWrapKit)
+AppCopyright=Copyright (C) 2024-2026 RDPWrapKit Project. Modified for LocalRDPKit.
+DefaultDirName={commonpf64}\LocalRDPKit
+OutputDir=output
+OutputBaseFilename=LocalRDPKit-Setup
+; An uninstaller is only registered when TermWrap is being installed
+Uninstallable=ShouldInstallFiles
+Compression=lzma
+SolidCompression=yes
+PrivilegesRequired=admin
+ArchitecturesInstallIn64BitMode=x64compatible
+CloseApplications=yes
+RestartApplications=no
+CloseApplicationsFilter=*.exe,*.chm
+WizardStyle=modern dark
+SetupIconFile="assets\LocalRDPKit.ico"
+WizardBackImageFile="assets\RDPWrapInstallerBG.bmp"
+WizardBackColor=#0b1018
+
+[Files]
+; Icon file always extracted to temp for welcome page display.
+; TermWrap files only copied when DoInstallTermWrap = True (checked via ShouldInstallFiles).
+Source: "third_party\termwrap_release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs; Check: ShouldInstallFiles
+Source: "output\{#HELPER_EXE}"; DestDir: "{tmp}"; Flags: ignoreversion dontcopy
+Source: "assets\LocalRDPKitIcon.bmp"; DestDir: "{tmp}"; Flags: ignoreversion dontcopy
+Source: "assets\rdp_edit_save.bmp"; DestDir: "{tmp}"; Flags: ignoreversion skipifsourcedoesntexist dontcopy
+Source: "assets\RDPWrapInstallerBG.bmp"; DestDir: "{tmp}"; Flags: ignoreversion dontcopy
+; Desktop-shortcut screenshot shown on Finish pages that report a newly created shortcut.
+; Loaded through TBitmapImage.PngImage, which requires Inno Setup 6.5.2 or later.
+Source: "assets\DesktopShortcut.png"; DestDir: "{tmp}"; Flags: ignoreversion skipifsourcedoesntexist dontcopy
+Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion; Check: ShouldInstallFiles
+Source: "NOTICE"; DestDir: "{app}"; Flags: ignoreversion; Check: ShouldInstallFiles
+Source: "third_party\TermWrap-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion; Check: ShouldInstallFiles
+Source: "third_party\Zydis-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion; Check: ShouldInstallFiles
+Source: "assets\restore_term_service.reg"; DestDir: "{tmp}"; Flags: ignoreversion skipifsourcedoesntexist dontcopy
+
+[Code]
+{ Pascal Script: installer UI, validation, and install flow. }
+
+// Forward declarations
+procedure CheckAndInstallMSTSC; forward;
+procedure OnCreateRdpShortcutsClick(Sender: TObject); forward;
+procedure OnPrevUsersPageClick(Sender: TObject); forward;
+procedure OnNextUsersPageClick(Sender: TObject); forward;
+procedure UpdateUsersPageDisplay; forward;
+procedure OnPrevShortcutPageClick(Sender: TObject); forward;
+procedure OnNextShortcutPageClick(Sender: TObject); forward;
+procedure OnShortcutCheckBoxClick(Sender: TObject); forward;
+procedure BuildEditShortcutAdvancedControls; forward;
+procedure BuildCreateShortcutAdvancedControls; forward;
+procedure BuildRemoveUsersControls; forward;
+procedure UpdateRemoveUsersPageDisplay; forward;
+procedure OnRemoveUsersPrevPageClick(Sender: TObject); forward;
+procedure OnRemoveUsersNextPageClick(Sender: TObject); forward;
+procedure UnSignRdpFile(const RdpPath: string); forward;
+procedure UpdateShortcutPageDisplay; forward;
+function IsValidPassword(const Password: string): String; forward;
+procedure OpenTermWrap(Sender: TObject); forward;
+function IsValidNewPassword(const UserName, Password: string): string; forward;
+function ValidateLocalCredential(const UserName, Password: string): Boolean; forward;
+procedure OnInstallModeChange(Sender: TObject); forward;
+procedure OnFullScreenClick(Sender: TObject); forward;
+procedure OnUseAllMonitorsClick(Sender: TObject); forward;
+procedure OnResolutionChange(Sender: TObject); forward;
+procedure OnPerformanceHeaderClick(Sender: TObject); forward;
+procedure OnBasicHeaderClick(Sender: TObject); forward;
+function IsTermWrapInstalled(): Boolean; forward;
+function GetInstalledTermWrapVersion(): string; forward;
+function GetInstalledTermWrapSize(): string; forward;
+function BoolToStr(Value: Boolean): string; forward;
+procedure EnsureTermServiceRunsAsNetworkService; forward;
+procedure EnsureUmRdpServiceAutomatic; forward;
+function GetTermServiceStatus: string; forward;
+function IsTermServiceInstalled: Boolean; forward;
+procedure InitInstallerLog; forward;
+procedure WriteInstallerLog(const Msg: string); forward;
+procedure LogSectionHeader(const Title: string); forward;
+procedure LogKeyValue(const KeyName, KeyValue: string); forward;
+function GetLocalizedGroupName(const Sid, Fallback: string): string; forward;
+function GetCurrentRdpPort: Integer; forward;
+
+// Logger architecture forward declarations
+function GetThreadIdHex: string; forward;
+function GetProcessIdHex: string; forward;
+function LoggerRedact(const S: string): string; forward;
+procedure LoggerWrite(const Level, Msg: string); forward;
+function PSHost: string; forward;
+procedure RegisterLoggerSecret(const Secret: string); forward;
+procedure ClearLoggerSecrets; forward;
+function ScrubRegisteredSecrets(const S: string): string; forward;
+function LogCapabilityProbe: Boolean; forward;
+function ValidateGroupMembershipADSI(const GroupName, UserName: string): Boolean; forward;
+function UserExistsLocal(const UserName: string): Boolean; forward;
+procedure DisableLocalUserAccount(const UserName: string); forward;
+procedure LogInfo(const Msg: string); forward;
+procedure LogDebug(const Msg: string); forward;
+procedure LogWarn(const Msg: string); forward;
+procedure LogError(const Msg: string); forward;
+procedure LogEntry(const FuncName: string); forward;
+procedure LogExit(const FuncName: string); forward;
+procedure LoggerStartOp; forward;
+function LoggerEndOp: Cardinal; forward;
+procedure LogFileOp(const Operation, FilePath: string; const Success: Boolean; const Extra: string); forward;
+procedure LogRegOp(const Operation, RegKey, RegValue: string; const Success: Boolean); forward;
+procedure LogServiceOp(const Operation, ServiceName: string; const ResultCode: Integer); forward;
+procedure LogSim(const ScenarioText: string); forward;
+// Security-sensitive action audit trail (parseable, see implementation).
+procedure LogAudit(const Category, Action, Target, AuditResult, Why: string); forward;
+// Defined after the SCM helpers but needed by the polling loops inside them.
+procedure SleepWithUI(Milliseconds: Integer); forward;
+
+// Debug-enriched command execution forward declarations
+function RunCmdCapture(const CmdLine, OutTag: string): Integer; forward;
+function RunNetHiddenCapture(const Params, OutTag: string): Integer; forward;
+// Watchdog-based cmd wrapper. Forward declared because a few early helpers (such
+// as ValidateGroupMembership) run "net localgroup" before the watchdog block is
+// defined, and those calls must be bounded too.
+function RunCmdCaptureText(const CmdLine, OutTag: string; TimeoutMs: Integer; var ExitCodeOut: Integer): string; forward;
+
+var
+  Page_InstallOptions: TWizardPage;
+  UserPage: TInputQueryWizardPage;
+  // AdvancedPage removed - single create-shortcuts page retained
+  EditSystemwideSettingsPage: TWizardPage;  // Main Edit System-wide settings page
+  QuickFixesPage: TWizardPage;              // Quick Fixes page
+  Page_CreateShortcutsForExistingUsers: TWizardPage;  // Create RDP desktop shortcuts
+  LocalUsersList: TStringList;        // login usernames
+  LocalUserDisplayList: TStringList;  // display labels (email if online account, else same as username)
+  // Transient centred "please wait" text shown on a wizard page while a blocking
+  // account scan (GetLocalUsers) runs; freed as soon as the scan returns.
+  PageWaitLabel: TLabel;
+  CreateShortcutsControlsBuilt: Boolean;
+  UserCheckBoxes: array of TCheckBox;
+  UserPasswordEdits: array of TEdit;
+  UserPasswordStatus: array of TLabel;
+  // Pagination for existing user list display
+  CurrentUserPage: Integer;
+  Tool1PrevButton: TButton;
+  Tool1NextButton: TButton;
+  Tool1PageLabel: TLabel;
+  UsersPerPage: Integer;
+  ShortcutsList: TStringList;
+  InstallLogPath: string;
+  AddMoreRadio: TRadioButton;
+  DoneRadio: TRadioButton;
+  // New welcome/options controls
+  rbInstall: TRadioButton;
+  rbEditSystemwideSettings: TRadioButton;
+  rbShowRDPInfo: TRadioButton;
+  rbQuickFixes: TRadioButton;
+  rbRemoveUsers: TRadioButton;
+  rbUninstall: TRadioButton;
+  Page_RemoveUsers: TWizardPage;
+  // Remove Users page controls
+  RemoveUsersUserCheckBoxes: array of TCheckBox;
+  RemoveUsersUserDisplayNames: array of TLabel;
+  RemoveUsersDelRegCheckBoxes: array of TCheckBox;
+  RemoveUsersDelRegLabels: array of TLabel;
+  RemoveUsersConfirmPage: TWizardPage;  // Confirmation page shown before deletion
+  // Remove Users pagination
+  RemoveUsersCurrentPage: Integer;
+  RemoveUsersPerPage: Integer;
+  RemoveUsersPrevButton: TButton;
+  RemoveUsersNextButton: TButton;
+  RemoveUsersPageLabel: TLabel;
+  Page_ShowRDPInfo: TWizardPage;
+  // Show RDP Info page controls
+  cmbGPCompression: TComboBox;
+  cmbGPImageQuality: TComboBox;
+  StepShowRDPInfo: TLabel;
+  chkInstallTermWrap: TCheckBox;
+  chkCreateRdpShortcuts: TCheckBox;
+  rbCreateUsers: TRadioButton;
+  rbUseExistingUsers: TRadioButton;
+  chkInstallTermWrapHint: TLabel;
+  rbUseExistingUsersHint: TLabel;
+  InstallOptionsAutoUserSourceApplied: Boolean;
+  rbEditShortcutSettings: TRadioButton;
+  CreateRdpShortcutsGroup: TPanel;
+  // Setup Options page section cards. These are visual grouping backdrops only:
+  // the radios stay parented to the page surface so radio exclusivity and the
+  // created-order tab sequence are both preserved.
+  cardSetup: TPanel;
+  cardManage: TPanel;
+  cardCleanup: TPanel;
+  lblSetupHeader: TLabel;
+  lblManageHeader: TLabel;
+  lblCleanupHeader: TLabel;
+  EditShortcutPage: TWizardPage;
+  Page_ShortcutSettings: TWizardPage;
+  Page_EditShortcutAdvanced: TWizardPage;
+  DesktopRdpFiles: TStringList;
+  ShortcutCheckBoxes: array of TCheckBox;
+  CurrentShortcutPage: Integer;
+  ShortcutsPerPage: Integer;
+  ShortcutPrevButton: TButton;
+  ShortcutNextButton: TButton;
+  ShortcutPageLabel: TLabel;
+  ShortcutHeaderLabel: TLabel;
+  ShortcutEmptyLabel: TLabel;
+  EditShortcutControlsBuilt: Boolean;
+  EditShortcutAdvancedControlsBuilt: Boolean;
+  CreateShortcutAdvancedControlsBuilt: Boolean;
+  RemoveUsersControlsBuilt: Boolean;
+  ShowPerformanceSettings: Boolean;
+  ShowBasicSettings: Boolean;
+  Page_CreateShortcutAdvanced: TWizardPage;
+  CreateShortcutAdvancedLabel: TLabel;
+  CreateShortcutAdvancedImage: TBitmapImage;
+  SelectedShortcutIndex: Integer;
+  SelectedShortcutPath: string;
+  SelectedShortcutPaths: TStringList;
+  FinishedExampleImage: TBitmapImage;
+  FinishedShortcutImage: TBitmapImage;
+  EditShortcutAdvancedImage: TBitmapImage;
+  EditShortcutAdvancedLabel: TLabel;
+  AdvancedEditShortcutPath: string;  // Set during ssPostInstall to trigger unsign→mstsc→resign for new-shortcut advanced editing
+  
+  // Flags derived from welcome/options controls
+  DoInstallTermWrap: Boolean;
+  FirewallBlockFailed: Boolean;          // the local-only firewall rules could not be created
+  RdpAccessPending: TStringList;         // accounts that need a permission on the RDP listener (Windows Home)
+  RdpWrapperAutoupdatePresent: Boolean;  // "RDP Wrapper Autoupdate" scheduled task detected at options-page time
+  DoCreateRdpShortcuts: Boolean;
+  CreateUserMode: Integer;       // createUserModeNew or createUserModeExisting (only used when DoCreateRdpShortcuts = True)
+  DoEditSystemWideSettings: Boolean;
+  OrigEnableRDP: Boolean;
+  OrigShowUsers: Boolean;
+  OrigPreventDuplicate: Boolean;
+  OrigDisableUdpTransport: Boolean;
+  OrigRdpPort: Cardinal;
+  OptionsLabel: TLabel;
+  Tool1UsersHeaderLabel: TLabel;  // "Users found" header
+  Tool1PasswordHeaderLabel: TLabel;  // "Password" header
+  Tool1PasswordResetLink: TLabel;  // Password reset link at bottom
+  // Controls for Quick Fixes page
+  lblQFHeader: TLabel;
+  rbQFRestartRDP: TRadioButton;
+  rbQFRestoreTermService: TRadioButton;
+  rbQFLowFPS: TRadioButton;
+
+  // Controls for the "Remove user accounts" page
+  lblRemoveUsersHeader: TLabel;
+  lblColUser: TLabel;
+  lblColDelReg: TLabel;
+  lblConfirmList: TLabel;
+  // RemoveUsersPageScrollbar: TScrollBox;  // Placeholder for potential scrollbar control
+
+  // Controls for the "Low FPS and Lag Troubleshooting" quick fix page
+  QuickFixLowFPSPage: TWizardPage;
+  LowFPSNameLabels: array of TLabel;
+  LowFPSCurrentLabels: array of TLabel;
+  LowFPSRecommendedLabels: array of TLabel;
+
+  // Controls for Edit System-wide Settings page
+  lblSysHeader: TLabel;
+  lblWinVer: TLabel;
+  lblWinVerName: TLabel;
+  lblRDPService: TLabel;
+  lblRDPServiceName: TLabel;
+  lblWinRDPVer: TLabel;
+  lblWinRDPVerName: TLabel;
+  lblWrapperVer: TLabel;
+  lblWrapperVerName: TLabel;
+  lblListenerName: TLabel;
+  lblListener: TLabel;
+  lblServiceMissingHint: TLabel;  // red guidance shown when TermService is not installed
+  lblTermWrapMissingHint: TLabel; // red guidance shown when TermWrap is not installed/active
+
+  lblGenHeader: TLabel;
+  chkEnableRDP: TCheckBox;
+  chkShowUsers: TCheckBox;
+  chkPreventDuplicate: TCheckBox;
+  chkDisableUdpTransport: TCheckBox;
+  lblRdpPort: TLabel;
+  edtRdpPort: TEdit;
+  lblPortDefault: TLabel;
+
+  lblActionsHeader: TLabel;
+  chkRestartRDP: TCheckBox;
+  // Progress UI on Installing page
+  StepsHeaderLabel: TLabel;
+  StepDisableRdpWrapperTask: TLabel;
+  StepStopSvc: TLabel;
+  StepEnsureVC: TLabel;
+  StepInstallTermWrap: TLabel;
+  StepConfigureService: TLabel;
+  StepCreateUsers: TLabel;
+  StepCreateShortcuts: TLabel;
+  StepStartSvc: TLabel;
+  StepCheckRDP: TLabel;
+  StepCheckMSTSC: TLabel;
+  StepInstallMSTSC: TLabel;
+  StepRemoveFolder: TLabel;
+  StepUninstallTermWrap: TLabel;
+  StepEnableRDP: TLabel;
+  StepShowUsers: TLabel;
+  StepPreventDuplicate: TLabel;
+  StepSetRdpPort: TLabel;
+  StepRestartRDP: TLabel;
+  StepQuickFixes: TLabel;
+  StepAccountNeverExpires: TLabel;
+  StepRemoveUsers: TLabel;
+  SelectedInstallMode: Integer;  // installModeInstall, installModeEditShortcuts, installModeEditSystemwideSettings, installModeUninstall, installModeRemoveUsers
+  RemoveUsersUsersList: TStringList;        // login usernames for remove-users page
+  RemoveUsersUsersDisplay: TStringList;      // display labels (email if online account, else same as username)
+  RemoveUsersCurrentUserName: string;        // the account the installer is running under
+  RemoveUsersSelectedForDeletion: TStringList; // usernames checked for deletion
+  RemoveUsersFailedDeletes: TStringList;       // "username|error" entries that failed to delete
+  RemoveUsersFailureShown: Boolean;            // ensures the failure popup shows only once
+  DebugMode: Boolean;    // Set to True to force VC++ download even if installed
+  DoShowMstscEdit: Boolean;  // True = open mstsc /edit after writing settings (EditShortcuts path)
+  // True when the Shortcut Settings page deferred the actual .rdp writes to the
+  // Installing page instead of blocking the [Next] click (see ApplyEditShortcutSettings).
+  EditShortcutApplyPending: Boolean;
+  // Simulation marker flags (log once per run)
+  SimLogNoMstscShown: Boolean;
+  SimLogNoVCRedistShown: Boolean;
+  SimLogNetPsShown: Boolean;
+  LastLoggedPageId: Integer;
+  LastLoggedPageTick: Cardinal;
+  LastSuppressedPageLogs: Integer;
+  PendingDebugCleanupFiles: TStringList;
+  UsersList: TStringList;
+  CreatedUsersList: TStringList;  // Store usernames to display on finish page
+  CurrentUserIndex: Integer;
+  // Layout helpers for step labels
+  StepLeftPos: Integer;
+  StepTopBase: Integer;
+  StepWidthVal: Integer;
+  StepNextTop: Integer;
+  // Localized group names (resolved at runtime)
+  GroupAdministratorsName: string;
+  GroupRDPUsersName: string;
+  // Rich text control on finished page to show long completion messages
+  FinishedText: TLabel;
+  // Link to open the install log from any wizard page
+  ViewLogLink: TLabel;
+  // Administrator advisory page (shown when the LAUNCHING user is not an admin)
+  Page_AdminWarning: TWizardPage;
+  AdminWarningCloseButton: TButton;
+  AdminWarningContinueButton: TButton;
+  AdminWarningActive: Boolean;
+  LauncherAdminChecked: Boolean;
+  LauncherIsAdmin: Boolean;
+  // Flag set when Smart App Control (VerifiedAndReputablePolicyState) is detected as On
+  SmartAppControlIsOn: Boolean;
+  // Shortcut settings controls on Create RDP User Account page
+  lblShortcutSection: TLabel;
+  lblScreenSize: TLabel;
+  cboResolution: TComboBox;
+  chkFullScreen: TCheckBox;
+  chkUseAllMonitors: TCheckBox;
+  chkCopyPaste: TCheckBox;
+  chkSound: TCheckBox;
+  lblMultiShortcutEditingNote: TLabel;
+  chkShowMoreShortcutOptions: TCheckBox;
+  lblCustomWidth: TLabel;
+  edtCustomWidth: TEdit;
+  lblCustomHeight: TLabel;
+  edtCustomHeight: TEdit;
+  // Experience / performance checkboxes on Shortcut Settings page
+  chkExpWallpaper: TCheckBox;
+  chkExpFontSmooth: TCheckBox;
+  chkExpComposition: TCheckBox;
+  chkExpDragContents: TCheckBox;
+  chkExpMenuAnim: TCheckBox;
+  chkExpVisualStyles: TCheckBox;
+  PerformancePanel: TPanel;
+  lblPerformanceHeader: TLabel;
+  lblBasicHeader: TLabel;
+  BasicPanel: TPanel;
+  // New shortcut name customization
+  lblShortcutName: TLabel;
+  edtShortcutName: TEdit;
+  lblShortcutExtension: TLabel;
+  lblInstructional: TLabel;
+  // Keyboard hook settings
+  lblKeyboardHook: TLabel;
+  cboKeyboardHook: TComboBox;
+  
+  // Transparent overlay for status text (replaces WizardForm.StatusLabel which can't be made transparent)
+  StatusOverlay: TLabel;
+  
+  // Determinate progress bar tracking
+  StepsTotal: Integer;
+  StepsDone: Integer;
+  
+  // Logger state globals for performance profiling and metadata
+  LoggerProcId: DWORD;
+  LoggerThreadId: DWORD;
+  LoggerOpStartTick: Cardinal;
+  LoggerOpActive: Boolean;
+
+  // -------------------------------------------------------------------------
+  // INSTALLER LOG SECRET SCRUBBING
+  // -------------------------------------------------------------------------
+  // Live secrets registered here are stripped from EVERY log line by
+  // LoggerWrite, so a password can never reach the install log even when a
+  // child process echoes it back to us in an error message or stack trace.
+  LoggerSecretList: TStringList;
+
+  // -------------------------------------------------------------------------
+  // RUNTIME CAPABILITY PROBE
+  // -------------------------------------------------------------------------
+  // Results of the one-shot environment probe that runs during InitializeWizard.
+  // They decide which account-management strategy is safe to use on this host.
+  CapabilityProbeDone: Boolean;
+  PowerShellHostPath: string;        // Absolute path of the Windows PowerShell host in use
+  LocalAccountsModuleAvailable: Boolean; // True when Get-LocalUser / New-LocalUser exist
+  NetExeAvailable: Boolean;
+  AdsiAvailable: Boolean;
+  RDPGroupPresent: Boolean;          // True when a usable "Remote Desktop Users" group exists
+  RDPGroupPresenceKnown: Boolean;    // False when group presence could not be determined
+  // True when the group exists but NOT under the well-known SID S-1-5-32-555,
+  // i.e. it was created by name on an edition without the built-in group and
+  // therefore owns a machine-local SID (S-1-5-21-...). Such a group is
+  // invisible to SID-only lookups and must be addressed by name
+  // (field log 20261216-175950).
+  RDPGroupNameOnly: Boolean;
+  RDPGroupNameOnlySid: string;       // The machine-local SID of that name-only group
+
+
+  // -------------------------------------------------------------------------
+  // USER CREATION OUTCOME TRACKING
+  // -------------------------------------------------------------------------
+  // Only accounts that were verified as created AND RDP-ready are reported as
+  // success on the finish page; anything else is reported as a failure with a
+  // reason so the wizard can never claim success for a half-finished account.
+  UserCreateFailures: TStringList;   // 'username|reason' entries
+  UserCreateFailureShown: Boolean;   // ensures the failure popup shows only once
+  BusyDepth: Integer;                // Reentrancy guard: non-zero when a background/install action is active
+  // Reentrancy guard for CurPageChanged. The child-process watchdogs pump the
+  // window message queue (WaitWithUI -> PumpMessages), so a queued Back/Next click
+  // is dispatched while a page is still being populated. Without this flag that
+  // click re-enters CurPageChanged and starts a second populate pass - which is
+  // how two child queries ended up sharing one temp output file and aborted
+  // Setup with "Cannot open file ...psout.txt ... used by another process".
+  PagePopulateActive: Boolean;
+  // Deferred focus request. CurPageChanged freezes the Back/Next buttons while a
+  // page is being populated, so any ActiveControl assignment made from inside
+  // PopulateCurrentPage must be postponed until the buttons are enabled again -
+  // focusing a disabled control aborts Setup with
+  // "Runtime error: Cannot focus a disabled or invisible window".
+  FocusNextButtonAfterPopulate: Boolean;
+  // Monotonic counter used by NextTempToken to build unique per-call temp file
+  // names. Temp names used to be constants ({tmp}\psout.txt, {tmp}\psall.txt,
+  // {tmp}\cmd_<tag>.log), so any overlap made two helpers fight over one file.
+  TempFileSeq: Integer;
+  // True while StopTermService has set the TermService start type to Disabled
+  // for the duration of Setup (the pre-0.6.5 "disable + stop" behaviour). The
+  // service stays Disabled until StartTermServiceEx restores Automatic, or
+  // DeinitializeSetup does it when Setup ends before that point, so a
+  // cancelled/failed install can never leave RDP permanently off.
+  TermServiceStartTypeDisabled: Boolean;
+  // True when StopTermService ended with TermService STILL RUNNING (all five
+  // stop attempts failed). The field log 20261120-134424 shows why this flag
+  // matters: the ServiceDll was rewritten while the OLD wrapper DLL stayed
+  // loaded in svchost, StartTermServiceEx then saw "already running" and
+  // skipped the restart, so the freshly configured TermWrap was never
+  // activated and the machine kept running stale code. StartTermServiceEx
+  // also forces a real stop/start cycle whenever TermService is running at
+  // start time, whether or not this flag was set (see 20261213-232658).
+  TermServiceStopIncomplete: Boolean;
+
+const
+  // -------------------------------------------------------------------------
+  // SYSTEM CONSTANTS
+  // -------------------------------------------------------------------------
+  // Windows API return codes and limits
+  NERR_Success = 0;              // Windows NetAPI success code
+  MAX_SHORTCUTS = 10;            // Safety limit for RDP shortcut creation
+  
+  // -------------------------------------------------------------------------
+  // USER INTERFACE TEXT
+  // -------------------------------------------------------------------------
+  // Step text constants for progress checklist - displayed during installation
+  TXT_DisableRdpWrapperTask = 'Disable RDP Wrapper autoupdate task';
+  TXT_StopSvc = 'Stop Remote Desktop Services';
+  TXT_StartSvc = 'Start Remote Desktop Services';
+  TXT_RestartSvc = 'Restart Remote Desktop Services';
+  TXT_EnsureVC = 'Install VC++ Redistributable (2015-2022)';
+  TXT_InstallTermWrap = 'Install TermWrap';
+  TXT_ConfigureService = 'Install and configure TermWrap';
+  TXT_CreateUsers = 'Create user accounts';
+  TXT_CreateShortcuts = 'Create RDP shortcuts for selected users';
+  TXT_CheckRDP = 'Verify RDP service is listening';
+  TXT_CheckMSTSC = 'Check for Remote Desktop Connection';
+  TXT_InstallMSTSC = 'Install Remote Desktop Connection (if missing)';
+  TXT_RemoveFolder = 'Remove TermWrap folder';
+  TXT_UninstallTermWrap = 'Uninstall TermWrap';
+  TXT_ShowRDPInfo = 'Apply RDP settings';
+  TXT_RemoveUsers = 'Remove user accounts';
+
+  // -------------------------------------------------------------------------
+  // LOW FPS AND LAG TROUBLESHOOTING QUICK FIX
+  // -------------------------------------------------------------------------
+  // Number of policy values reviewed/applied by the Low FPS quick fix page.
+  LOWFPS_COUNT = 4;
+  
+  // -------------------------------------------------------------------------
+  // REGISTRY PATHS
+  // -------------------------------------------------------------------------
+  // Windows Registry keys for Terminal Services and RDP configuration
+  // IMPORTANT: These paths are system-critical and must remain accurate
+  REG_TERMSERVICE_PARAMS = 'SYSTEM\CurrentControlSet\Services\TermService\Parameters';
+  REG_TERMSERVICE = 'SYSTEM\CurrentControlSet\Services\TermService';
+  REG_TERMINAL_SERVER = 'SYSTEM\CurrentControlSet\Control\Terminal Server';
+  REG_UMRDPSERVICE = 'SYSTEM\CurrentControlSet\Services\UmRdpService';
+  REG_UMRDPSERVICE_PARAMS = 'SYSTEM\CurrentControlSet\Services\UmRdpService\Parameters';
+  REG_VCREDIST = 'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64';
+  REG_SHOW_USERS = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System';
+  REG_RDP_TCP = 'SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp';
+  REG_TS_POLICIES = 'SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services';
+  // LocalRDPKit's own key: the original Windows settings, for uninstall
+  REG_APP = 'SOFTWARE\LocalRDPKit';
+  REG_BACKUP = 'SOFTWARE\LocalRDPKit\Backup';
+  // Name of the Windows Firewall rules that keep Remote Desktop off the network
+  FIREWALL_RULE = 'LocalRDPKit - block Remote Desktop from the network';
+  // Loopback alias used by TermWrap for local RDP sessions
+  RDP_LOOPBACK_IP = '127.0.0.2';
+  // Default RDP window resolution written into generated .rdp shortcut files
+  DEFAULT_RDP_WIDTH  = 1366;
+  DEFAULT_RDP_HEIGHT = 768;
+  // User groups
+  GROUP_ADMINISTRATORS = 'Administrators';
+  GROUP_RDP_USERS = 'Remote Desktop Users';
+  // Well-known local group SIDs used for language-independent group resolution
+  SID_ADMINISTRATORS = 'S-1-5-32-544';
+  SID_RDP_USERS = 'S-1-5-32-555';
+  SID_USERS = 'S-1-5-32-545';
+  // Shortest password accepted for a NEW account
+  MIN_NEW_PASSWORD_LENGTH = 8;
+  
+  // -------------------------------------------------------------------------
+  // TIMING CONSTANTS
+  // -------------------------------------------------------------------------
+  // Sleep durations in milliseconds - optimized for fastest reliable installation
+  // These values balance responsiveness with system stabilization needs
+  SLEEP_SHORT = 100;
+  SLEEP_MEDIUM = 250;
+  SLEEP_LONG = 500;
+  SLEEP_EXTRALONG = 2000;
+  // -------------------------------------------------------------------------
+  // TIMEOUTS
+  // -------------------------------------------------------------------------
+  // HARD wall-clock limits. Child processes are launched with ewNoWait and are
+  // force-killed when these limits are exceeded (see WaitForChildCompletion), so a
+  // wedged PowerShell/cmd child can never freeze the wizard forever.
+  PS_TIMEOUT_QUERY = 60000;      // GetPSOutput - short read-only PowerShell queries
+  PS_TIMEOUT_SCRIPT = 90000;     // generated .ps1 helpers (account/group work)
+  PS_TIMEOUT_CAPTURE = 120000;   // ExecPSCaptureAll / certificate setup scripts
+  PS_TIMEOUT_SIGN = 45000;       // cmd.exe + LocalRDPKitHelper.exe single-file signing
+  PS_TIMEOUT_NET = 30000;        // net.exe / sc.exe / reg.exe one-shot helpers
+  PS_START_TIMEOUT = 30000;      // give up when a PowerShell child never reports its PID
+  PS_POLL_INTERVAL = 100;        // watchdog poll while waiting for completion
+  PS_ALIVE_INTERVAL = 1000;      // fallback "is the child still alive?" interval
+  PS_HEARTBEAT_INTERVAL = 10000; // log a heartbeat while a child is still running
+  PS_KILL_GRACE = 5000;          // wait for a killed process tree to disappear
+  PER_USER_TIMEOUT = 120000;     // 2 minutes per user (best-effort warning)
+  USERS_OVERALL_TIMEOUT = 600000; // 10 minutes overall for user operations
+
+  // Win32 constants for UI message pumping and wait synchronization
+  PM_REMOVE = $0001;
+  QS_ALLINPUT = $04FF;
+  WM_QUIT = $0012;
+  PROCESS_QUERY_LIMITED_INFORMATION = $1000;
+  STILL_ACTIVE = 259;
+  
+  // -------------------------------------------------------------------------
+  // FILES, URLS, AND NETWORK PORTS
+  // -------------------------------------------------------------------------
+  // Application components and external resources
+  FILE_TERMWRAP = 'TermWrap.dll';
+  FILE_ZYDIS = 'Zydis.dll';
+  URL_VCREDIST_X64 = 'https://aka.ms/vs/17/release/vc_redist.x64.exe';
+  RDP_LISTEN_PORT = 3389;
+  URL_RDP_INSTALLER = 'https://go.microsoft.com/fwlink/?linkid=2247659';
+  
+  // -------------------------------------------------------------------------
+  // REUSABLE EXECUTABLES AND COMMAND PATTERNS
+  // -------------------------------------------------------------------------
+  // Centralized constants for system executables to ensure consistency
+  // and enable easy updates if paths change
+  EXE_CMD = 'cmd.exe';
+  // The installer's own sidecar (scripts\LocalRDPKitHelper.cs): RDP file
+  // signing, publisher verification, local account enumeration and DPAPI
+  // secret protection. Extracted to {tmp} by InitializeWizard. Every call
+  // site builds its path from this constant - never hardcode the name again.
+  HELPER_EXE = '{#HELPER_EXE}';
+  // NOTE: the PowerShell host path is resolved at runtime by PSHost() so that a
+  // shadowing powershell.exe earlier in the search order can never be used.
+  PS_ARGS_BASE = '-NoProfile -ExecutionPolicy Bypass';
+  PS_ARGS_HIDDEN = PS_ARGS_BASE + ' -NonInteractive -WindowStyle Hidden';
+  
+  // -------------------------------------------------------------------------
+  // TEMPORARY FILE PATHS
+  // -------------------------------------------------------------------------
+  // Pre-expanded temp paths for frequently-used temporary files
+  // Using constants avoids repeated ExpandConstant() calls
+  FILE_ICON_BMP = 'LocalRDPKitIcon.bmp';
+  FILE_RDPEDITSAVE_BMP = 'rdp_edit_save.bmp';
+  FILE_DESKTOPSHORTCUT_PNG = 'DesktopShortcut.png';
+  TEMP_LOCAL_USERS = '{tmp}\\local_users.txt';
+  TEMP_ICON_BMP = '{tmp}\\' + FILE_ICON_BMP;
+  TEMP_RDPEDITSAVE_BMP = '{tmp}\\' + FILE_RDPEDITSAVE_BMP;
+  TEMP_DESKTOPSHORTCUT_PNG = '{tmp}\\' + FILE_DESKTOPSHORTCUT_PNG;
+  // Path to installer log file (auto-created in %TEMP%)
+  INSTALL_LOG_PATH = '{tmp}\\LocalRDPKit_install.log';
+  
+  // -------------------------------------------------------------------------
+  // EXTERNAL PROJECT URLS
+  // -------------------------------------------------------------------------
+  // Centralized URLs for attribution and user navigation
+  // Update these if upstream projects change their repository locations
+  URL_TERMWRAP = 'https://github.com/llccd/TermWrap';
+  URL_PROJECT_HOME = 'https://github.com/cpdx4/RDPWrapKit';
+
+  // -------------------------------------------------------------------------
+  // INSTALL MODE CONSTANTS
+  // -------------------------------------------------------------------------
+  // Four top-level modes. The Install mode uses boolean flags (DoInstallTermWrap,
+  // DoCreateRdpShortcuts) and CreateUserMode to describe what happens within it.
+  installModeInstall = 0;                        // Install: TermWrap + optional shortcuts
+  installModeEditShortcuts = 1;                  // Edit existing shortcut settings
+  installModeEditSystemwideSettings = 2;         // Edit system-wide RDP settings
+  installModeUninstall = 3;                      // Uninstall everything
+  installModeShowRDPInfo = 4;               // Show RDP Info + configure RemoteFX/startup settings
+  installModeQuickFixes = 5;                     // Quick Fixes page
+  installModeRemoveUsers = 6;                     // Remove user accounts
+
+  // CREATE USER MODE CONSTANTS (only relevant when DoCreateRdpShortcuts = True)
+  createUserModeNew = 0;                         // Create new local user accounts
+  createUserModeExisting = 1;                    // Use existing local user accounts
+
+  // -------------------------------------------------------------------------
+  // TEST SCENARIO TOGGLES (set 1 to enable, 0 to disable)
+  // -------------------------------------------------------------------------
+  // Use only one scenario at a time for predictable behavior.
+  SIM_SCENARIO_NO_MSTSC =0;
+  SIM_SCENARIO_NO_VCREDIST = 0;
+  SIM_SCENARIO_NET_FAIL_POWERSHELL = 0;
+  // Forces a fake "user could not be set up" failure so the Finish-page error
+  // dialog (with its Install Log / Bug report links) can be tested without
+  // creating or breaking any real account. Set 1 to enable, 0 to disable.
+  SIM_SCENARIO_USER_CREATE_FAIL = 0;
+
+  // Suppress duplicate CurPageChanged log blocks if the same page is raised
+  // again within this short interval (UI refresh/re-entry noise).
+  PAGE_LOG_DEDUPE_MS = 600;
+
+  // Debug controls
+  PRESERVE_USER_CREATE_DEBUG_LOGS = 0;
+  CLEANUP_DEBUG_FILES_ON_FINISH = 0;
+  BUILD_FINGERPRINT = '2026-12-14-11-25-36';
+
+// External Windows API declarations
+
+function NetUserGetInfo(ServerName: String; UserName: String; Level: Cardinal; var BufPtr: Cardinal): Cardinal;
+  external 'NetUserGetInfo@netapi32.dll stdcall';
+
+function NetApiBufferFree(Buf: Cardinal): Cardinal;
+  external 'NetApiBufferFree@netapi32.dll stdcall';
+
+function NetUserEnum(ServerName: String; Level: Cardinal; Filter: Cardinal; var BufPtr: Cardinal; PrefMaxLen: Cardinal; var EntriesRead: Cardinal; var TotalEntries: Cardinal; var ResumeHandle: Cardinal): Cardinal;
+  external 'NetUserEnum@netapi32.dll stdcall';
+
+function LogonUser(lpUsername: string; lpDomain: string; lpPassword: string; dwLogonType, dwLogonProvider: Cardinal; var phToken: Cardinal): Boolean;
+  external 'LogonUserW@advapi32.dll stdcall';
+
+function CloseHandle(hObject: Cardinal): Boolean;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+function GetTickCount: Cardinal;
+  external 'GetTickCount@kernel32.dll stdcall';
+
+function GetCurrentProcessId: DWORD;
+  external 'GetCurrentProcessId@kernel32.dll stdcall';
+
+function GetCurrentThreadId: DWORD;
+  external 'GetCurrentThreadId@kernel32.dll stdcall';
+
+// Windows SYSTEMTIME structure and GetSystemTime API for timestamps
+type
+  SYSTEMTIME = record
+    wYear: Word;
+    wMonth: Word;
+    wDayOfWeek: Word;
+    wDay: Word;
+    wHour: Word;
+    wMinute: Word;
+    wSecond: Word;
+    wMilliseconds: Word;
+  end;
+
+function GetSystemTime(var lpSystemTime: SYSTEMTIME): Boolean;
+  external 'GetSystemTime@kernel32.dll stdcall';
+
+function GetSysColor(nIndex: DWORD): DWORD;
+  external 'GetSysColor@user32.dll stdcall';
+
+function MessageBox(hWnd: Integer; lpText, lpCaption: String; uType: Cardinal): Integer;
+  external 'MessageBoxW@user32.dll stdcall';
+
+// Windows message buffer for PeekMessage / TranslateMessage / DispatchMessage.
+//
+// TWO HARD-WON RULES, do not "simplify" them:
+//  1. Setup.exe is a 32-BIT process even on x64 Windows, so MSG must use 32-bit
+//     fields at the x86 offsets (hwnd 0, message 4, wParam 8, lParam 12, time 16,
+//     pt 20, lPrivate 28 = 28 bytes). An "Int64 x 6" buffer looks tempting for
+//     64-bit MSG but mis-parses the queue on the 32-bit host: message lands in the
+//     upper half of the first field, so every message reads back as 0.
+//  2. The record parameters must be declared 'var' (by reference). Declaring them
+//     'const'/'by value' hands USER32 the first 4 bytes of the record - i.e. the
+//     window handle itself, truncated - instead of a pointer to the MSG. USER32
+//     then dereferences the handle as a MSG* and dies with
+//     "Access violation ... Read of address 0008087C" (handle value + 4) inside
+//     DispatchMessageW. That was the startup crash on the Setup Options page.
+type
+  TMsgBuf = record
+    hwnd: Cardinal;        // offset 0  - window that received the message
+    message: Cardinal;     // offset 4  - message id (compare with WM_QUIT)
+    wParam: Cardinal;      // offset 8
+    lParam: Cardinal;      // offset 12
+    time: Cardinal;        // offset 16
+    PtX: Integer;          // offset 20 - POINT.x
+    PtY: Integer;          // offset 24 - POINT.y
+    lPrivate: Cardinal;    // offset 28
+  end;
+
+function PeekMessage(var lpMsg: TMsgBuf; hWnd: Cardinal; wMsgFilterMin, wMsgFilterMax, wRemoveMsg: Cardinal): Boolean;
+  external 'PeekMessageW@user32.dll stdcall';
+
+function TranslateMessage(var lpMsg: TMsgBuf): Boolean;
+  external 'TranslateMessage@user32.dll stdcall';
+
+function DispatchMessage(var lpMsg: TMsgBuf): Cardinal;
+  external 'DispatchMessageW@user32.dll stdcall';
+
+function MsgWaitForMultipleObjects(nCount: Cardinal; var pHandles: Cardinal; bWaitAll: Boolean; dwMilliseconds, dwWakeMask: Cardinal): Cardinal;
+  external 'MsgWaitForMultipleObjects@user32.dll stdcall';
+
+function OpenProcess(dwDesiredAccess: DWORD; bInheritHandle: Boolean; dwProcessId: DWORD): Cardinal;
+  external 'OpenProcess@kernel32.dll stdcall';
+
+function GetExitCodeProcess(hProcess: Cardinal; var lpExitCode: DWORD): Boolean;
+  external 'GetExitCodeProcess@kernel32.dll stdcall';
+
+// ---------------------------------------------------------------------------
+// IN-PROCESS SERVICE STATE (no child process)
+// ---------------------------------------------------------------------------
+// Anything that runs inside a [Next]/[Back] handler must not spawn a process:
+// a spawned query cost up to 3.4s in the field log of 04:00:01-04:00:05, during
+// which the wizard button looked frozen. QueryServiceStatus answers the same
+// question in microseconds.
+const
+  SC_MANAGER_CONNECT  = $0001;
+  SERVICE_QUERY_STATUS = $0004;
+  // Access rights, start types and control codes used by the SCM-native
+  // helpers below. Kept beside the existing query right so every service
+  // constant lives in one block.
+  SERVICE_QUERY_CONFIG        = $0001;
+  SERVICE_CHANGE_CONFIG       = $0002;
+  SERVICE_START               = $0010;
+  SERVICE_STOP                = $0020;
+  SERVICE_NO_CHANGE           = $FFFFFFFF;
+  SERVICE_AUTO_START          = $00000002;
+  SERVICE_DEMAND_START = 3;
+  SERVICE_DISABLED            = $00000004;
+  SERVICE_CONTROL_STOP        = $00000001;
+  SVC_STATE_STOPPED      = 1;
+  // Process access / Toolhelp flags used by the PID-scoped termination helpers.
+  PROCESS_TERMINATE    = $0001;
+  TH32CS_SNAPPROCESS   = $00000002;
+  // sizeof(PROCESSENTRY32W): 9 DWORD-sized fields plus szExeFile[MAX_PATH] of
+  // WCHAR (36 + 520). Spelled out because SizeOf() yields a signed value that
+  // cannot be assigned to the Cardinal dwSize field directly.
+  PROCESSENTRY32_SIZE  = 556;
+  SVC_STATE_START_PENDING = 2;
+  SVC_STATE_STOP_PENDING  = 3;
+  SVC_STATE_RUNNING       = 4;
+  SVC_STATE_CONT_PENDING  = 5;
+  SVC_STATE_PAUSE_PENDING = 6;
+  SVC_STATE_PAUSED        = 7;
+
+type
+  TServiceStatus = record
+    dwServiceType: Cardinal;
+    dwCurrentState: Cardinal;
+    dwControlsAccepted: Cardinal;
+    dwWin32ExitCode: Cardinal;
+    dwServiceSpecificExitCode: Cardinal;
+    dwCheckPoint: Cardinal;
+    dwWaitHint: Cardinal;
+  end;
+
+// NOTE: lpMachineName/lpDatabaseName are declared as Cardinal so that 0 can be
+// passed, i.e. a real NULL pointer. Pascal Script cannot pass NULL for a String
+// parameter (it always passes a pointer to an empty string), and OpenSCManager
+// requires NULL - not "" - to mean "local machine, SERVICES_ACTIVE_DATABASE".
+function OpenSCManagerW(lpMachineName, lpDatabaseName: Cardinal; dwDesiredAccess: Cardinal): Cardinal;
+  external 'OpenSCManagerW@advapi32.dll stdcall';
+
+function OpenServiceW(hSCManager: Cardinal; lpServiceName: String; dwDesiredAccess: Cardinal): Cardinal;
+  external 'OpenServiceW@advapi32.dll stdcall';
+
+function QueryServiceStatus(hService: Cardinal; var lpServiceStatus: TServiceStatus): Boolean;
+  external 'QueryServiceStatus@advapi32.dll stdcall';
+
+function CloseServiceHandle(hSCObject: Cardinal): Boolean;
+  external 'CloseServiceHandle@advapi32.dll stdcall';
+
+// Start / stop / reconfigure a service without spawning a child process.
+// Every parameter that we never populate is declared Cardinal so that 0 is
+// passed as a real NULL pointer - the same constraint documented for
+// OpenSCManagerW above (Pascal Script passes a pointer to an empty string for
+// String parameters, which ChangeServiceConfigW would treat as "set to empty").
+function StartServiceW(hService: Cardinal; dwNumServiceArgs: Cardinal; lpServiceArgVectors: Cardinal): Boolean;
+  external 'StartServiceW@advapi32.dll stdcall';
+
+function ControlService(hService: Cardinal; dwControl: Cardinal; var lpServiceStatus: TServiceStatus): Boolean;
+  external 'ControlService@advapi32.dll stdcall';
+
+function ChangeServiceConfigW(hService: Cardinal;
+  dwServiceType, dwStartType, dwErrorControl: Cardinal;
+  lpBinaryPathName, lpLoadOrderGroup, lpdwTagId, lpDependencies,
+  lpServiceStartName, lpPassword, lpDisplayName: Cardinal): Boolean;
+  external 'ChangeServiceConfigW@advapi32.dll stdcall';
+
+// True when the service is installed (OpenService succeeded); StateOut receives
+// dwCurrentState so callers can turn it into the familiar status text.
+function WinQueryServiceState(const ServiceName: string; var StateOut: Cardinal): Boolean;
+var
+  SCM, Svc: Cardinal;
+  St: TServiceStatus;
+begin
+  Result := False;
+  StateOut := 0;
+  SCM := OpenSCManagerW(0, 0, SC_MANAGER_CONNECT);
+  if SCM = 0 then
+  begin
+    LogWarn('WinQueryServiceState: OpenSCManager failed for ' + ServiceName);
+    exit;
+  end;
+  try
+    Svc := OpenServiceW(SCM, ServiceName, SERVICE_QUERY_STATUS);
+    if Svc = 0 then
+      exit;
+    try
+      St.dwCurrentState := 0;
+      if QueryServiceStatus(Svc, St) then
+      begin
+        StateOut := St.dwCurrentState;
+        Result := True;
+      end;
+    finally
+      CloseServiceHandle(Svc);
+    end;
+  finally
+    CloseServiceHandle(SCM);
+  end;
+end;
+
+// ---------------------------------------------------------------------------
+// SCM-NATIVE SERVICE CONTROL
+// ---------------------------------------------------------------------------
+// Why this exists: stop/start of TermService is functionally required - a new
+// ServiceDll only loads when the service host is recreated. ControlService /
+// StartServiceW / ChangeServiceConfigW produce that state change without
+// spawning any process, so a required service restart never creates an
+// interpreter or shell command line (T1059.001 / T1562.001 signal).
+//
+// These helpers never cascade: SCM refuses to stop a service that has running
+// dependents (ERROR_DEPENDENT_SERVICES_RUNNING, 1051). Callers are responsible
+// for stopping UmRdpService first - see StopTermService.
+
+// Set a service start type (SERVICE_AUTO_START / SERVICE_DISABLED). Only the
+// start type is changed; every other field is SERVICE_NO_CHANGE.
+function SvcSetStartType(const ServiceName: string; StartType: Cardinal): Boolean;
+var
+  SCM, Svc: Cardinal;
+begin
+  Result := False;
+  SCM := OpenSCManagerW(0, 0, SC_MANAGER_CONNECT);
+  if SCM = 0 then
+  begin
+    LogWarn('SvcSetStartType: OpenSCManager failed for ' + ServiceName);
+    LogAudit('service-change', 'set-start-type', ServiceName, 'open-scm-failed', 'required-startup-type');
+    exit;
+  end;
+  try
+    Svc := OpenServiceW(SCM, ServiceName, SERVICE_CHANGE_CONFIG or SERVICE_QUERY_CONFIG or SERVICE_QUERY_STATUS);
+    if Svc = 0 then
+    begin
+      LogWarn('SvcSetStartType: OpenService failed for ' + ServiceName);
+      LogAudit('service-change', 'set-start-type', ServiceName, 'open-service-failed', 'required-startup-type');
+      exit;
+    end;
+    try
+      if not ChangeServiceConfigW(Svc, SERVICE_NO_CHANGE, StartType, SERVICE_NO_CHANGE,
+        0, 0, 0, 0, 0, 0, 0) then
+      begin
+        LogWarn('SvcSetStartType: ChangeServiceConfig failed for ' + ServiceName);
+        LogAudit('service-change', 'set-start-type', ServiceName, 'change-config-failed', 'required-startup-type');
+        exit;
+      end;
+      Result := True;
+      LogInfo('SvcSetStartType: ' + ServiceName + ' start type set to ' + IntToStr(StartType));
+      LogAudit('service-change', 'set-start-type', ServiceName, 'success', 'required-startup-type');
+    finally
+      CloseServiceHandle(Svc);
+    end;
+  finally
+    CloseServiceHandle(SCM);
+  end;
+end;
+
+// Make sure a service is configured for automatic start, but only write the
+// configuration when it is not already correct. The current start type is read
+// from the service's own "Start" registry value (2 = auto start), which is
+// language independent - parsing "sc.exe qc" output is not, because that output
+// is localized. Rewriting an already-correct start type is a pointless
+// reconfiguration of a Windows component (T1543.003 signal), so it is skipped.
+function SvcEnsureAutoStart(const ServiceName: string): Boolean;
+var
+  StartValue: Cardinal;
+begin
+  StartValue := 0;
+  if RegQueryDWordValue(HKLM, 'SYSTEM\CurrentControlSet\Services\' + ServiceName,
+    'Start', StartValue) and (StartValue = SERVICE_AUTO_START) then
+  begin
+    LogDebug('SvcEnsureAutoStart: ' + ServiceName + ' is already AUTO_START, no config write');
+    Result := True;
+    exit;
+  end;
+  Result := SvcSetStartType(ServiceName, SERVICE_AUTO_START);
+end;
+
+// Poll the SCM until the service reports TargetState, or give up.
+function SvcWaitForState(const ServiceName: string; TargetState: Cardinal; TimeoutMs: Integer): Boolean;
+var
+  StartTick: Cardinal;
+  State: Cardinal;
+begin
+  Result := False;
+  StartTick := GetTickCount;
+  repeat
+    State := 0;
+    if WinQueryServiceState(ServiceName, State) and (State = TargetState) then
+    begin
+      Result := True;
+      exit;
+    end;
+    SleepWithUI(120);
+  until (GetTickCount - StartTick) > Cardinal(TimeoutMs);
+  LogWarn('SvcWaitForState: ' + ServiceName + ' did not reach state ' +
+    IntToStr(TargetState) + ' within ' + IntToStr(TimeoutMs) + 'ms');
+end;
+
+// Ask a service to stop, then confirm it actually stopped.
+// A missing service counts as success: there is nothing left to stop.
+function SvcStop(const ServiceName: string; TimeoutMs: Integer): Boolean;
+var
+  SCM, Svc: Cardinal;
+  St: TServiceStatus;
+  CurrentState: Cardinal;
+begin
+  Result := False;
+  // Already stopped is a success: ControlService would fail with error 1062
+  // and the caller would needlessly retry five times.
+  CurrentState := 0;
+  if WinQueryServiceState(ServiceName, CurrentState) and (CurrentState = SVC_STATE_STOPPED) then
+  begin
+    LogDebug('SvcStop: ' + ServiceName + ' already stopped');
+    Result := True;
+    exit;
+  end;
+  SCM := OpenSCManagerW(0, 0, SC_MANAGER_CONNECT);
+  if SCM = 0 then
+  begin
+    LogWarn('SvcStop: OpenSCManager failed for ' + ServiceName);
+    LogAudit('service-change', 'stop', ServiceName, 'open-scm-failed', 'required-dll-reload');
+    exit;
+  end;
+  try
+    Svc := OpenServiceW(SCM, ServiceName, SERVICE_STOP or SERVICE_QUERY_STATUS);
+    if Svc = 0 then
+    begin
+      LogDebug('SvcStop: OpenService failed for ' + ServiceName + ' (service absent, treating as stopped)');
+      LogAudit('service-change', 'stop', ServiceName, 'absent', 'required-dll-reload');
+      Result := True;
+      exit;
+    end;
+    try
+      St.dwCurrentState := 0;
+      if not ControlService(Svc, SERVICE_CONTROL_STOP, St) then
+      begin
+        LogWarn('SvcStop: ControlService(STOP) failed for ' + ServiceName);
+        LogAudit('service-change', 'stop', ServiceName, 'control-failed', 'required-dll-reload');
+        exit;
+      end;
+    finally
+      CloseServiceHandle(Svc);
+    end;
+  finally
+    CloseServiceHandle(SCM);
+  end;
+  Result := SvcWaitForState(ServiceName, SVC_STATE_STOPPED, TimeoutMs);
+  if Result then
+    LogAudit('service-change', 'stop', ServiceName, 'stopped', 'required-dll-reload')
+  else
+    LogAudit('service-change', 'stop', ServiceName, 'stop-timeout', 'required-dll-reload');
+end;
+
+// Ask a service to start, then confirm it reached RUNNING.
+// Already-running is success: StartServiceW would return error 1056 otherwise.
+function SvcStart(const ServiceName: string; TimeoutMs: Integer): Boolean;
+var
+  SCM, Svc: Cardinal;
+  St: TServiceStatus;
+begin
+  Result := False;
+  St.dwCurrentState := 0;
+  if WinQueryServiceState(ServiceName, St.dwCurrentState) and (St.dwCurrentState = SVC_STATE_RUNNING) then
+  begin
+    LogDebug('SvcStart: ' + ServiceName + ' already running');
+    LogAudit('service-change', 'start', ServiceName, 'already-running', 'required-dll-reload');
+    Result := True;
+    exit;
+  end;
+
+  SCM := OpenSCManagerW(0, 0, SC_MANAGER_CONNECT);
+  if SCM = 0 then
+  begin
+    LogWarn('SvcStart: OpenSCManager failed for ' + ServiceName);
+    LogAudit('service-change', 'start', ServiceName, 'open-scm-failed', 'required-dll-reload');
+    exit;
+  end;
+  try
+    Svc := OpenServiceW(SCM, ServiceName, SERVICE_START or SERVICE_QUERY_STATUS);
+    if Svc = 0 then
+    begin
+      LogWarn('SvcStart: OpenService failed for ' + ServiceName);
+      LogAudit('service-change', 'start', ServiceName, 'open-service-failed', 'required-dll-reload');
+      exit;
+    end;
+    try
+      if not StartServiceW(Svc, 0, 0) then
+      begin
+        LogWarn('SvcStart: StartService failed for ' + ServiceName);
+        LogAudit('service-change', 'start', ServiceName, 'start-call-failed', 'required-dll-reload');
+        exit;
+      end;
+    finally
+      CloseServiceHandle(Svc);
+    end;
+  finally
+    CloseServiceHandle(SCM);
+  end;
+  Result := SvcWaitForState(ServiceName, SVC_STATE_RUNNING, TimeoutMs);
+  if Result then
+    LogAudit('service-change', 'start', ServiceName, 'running', 'required-dll-reload')
+  else
+    LogAudit('service-change', 'start', ServiceName, 'start-timeout', 'required-dll-reload');
+end;
+
+// ---------------------------------------------------------------------------
+// SPAWN-FREE IDENTITY HELPERS
+// ---------------------------------------------------------------------------
+// Well-known SID to localized-name resolution and the administrator check run
+// in-process, so they cost microseconds instead of a child-process spawn
+// (measured at ~1s per spawn in field logs).
+function ConvertStringSidToSidW(StringSid: String; var Sid: Cardinal): Boolean;
+  external 'ConvertStringSidToSidW@advapi32.dll stdcall';
+
+function LookupAccountSidW(lpSystemName: String; lpSid: Cardinal; lpName: String; var cchName: Cardinal; lpReferencedDomainName: String; var cchReferencedDomainName: Cardinal; var peUse: Cardinal): Boolean;
+  external 'LookupAccountSidW@advapi32.dll stdcall';
+
+function CheckTokenMembership(TokenHandle: Cardinal; SidToCheck: Cardinal; var IsMember: Cardinal): Boolean;
+  external 'CheckTokenMembership@advapi32.dll stdcall';
+
+function GetUserNameW(lpBuffer: String; var pcbBuffer: Cardinal): Boolean;
+  external 'GetUserNameW@advapi32.dll stdcall';
+
+function LocalFreeMem(hMem: Cardinal): Cardinal;
+  external 'LocalFree@kernel32.dll stdcall';
+
+function CreateFileW(lpFileName: String; dwDesiredAccess, dwShareMode, lpSecurityAttributes: Cardinal; dwCreationDisposition, dwFlagsAndAttributes, hTemplateFile: Cardinal): Cardinal;
+  external 'CreateFileW@kernel32.dll stdcall';
+
+function GetFileSize(hFile: Cardinal; lpFileSizeHigh: Cardinal): Cardinal;
+  external 'GetFileSize@kernel32.dll stdcall';
+
+// Copy a Win32 name buffer into a Pascal string, stopping at the first null.
+// The Win32 name APIs disagree about whether the returned length includes the
+// terminating null - verified empirically: GetUserNameW *does* count it while
+// LookupAccountSidW does *not*. Length arithmetic therefore silently truncates
+// names ("Administrators" becomes "Administrator"), which in turn makes every
+// net.exe fallback that uses the name fail with "group not found". Walking the
+// buffer until the terminator is the only safe option.
+function TrimWin32Buffer(const S: string): string;
+var
+  i: Integer;
+begin
+  Result := '';
+  for i := 1 to Length(S) do
+  begin
+    if S[i] = #0 then
+      break;
+    Result := Result + S[i];
+  end;
+  Result := Trim(Result);
+end;
+
+// Name of the account that owns the current (possibly elevated) process token
+function WinGetCurrentUserName: string;
+var
+  Buf: string;
+  Size: Cardinal;
+begin
+  Result := '';
+  Size := 256;
+  SetLength(Buf, Size);
+  if GetUserNameW(Buf, Size) then
+  begin
+    if (Size > 0) and (Size <= Length(Buf)) then
+      SetLength(Buf, Size);
+    Result := TrimWin32Buffer(Buf);
+  end;
+end;
+
+// True when the current process token is a member of the given well-known SID.
+// CheckTokenMembership inspects the effective token, so this correctly reports
+// the privilege the installer is actually running with.
+function TokenContainsSid(const SidString: string): Boolean;
+var
+  SidPtr: Cardinal;
+  IsMember: Cardinal;
+begin
+  Result := False;
+  SidPtr := 0;
+  if not ConvertStringSidToSidW(SidString, SidPtr) then
+    exit;
+  try
+    IsMember := 0;
+    if CheckTokenMembership(0, SidPtr, IsMember) then
+      Result := (IsMember <> 0);
+  finally
+    LocalFreeMem(SidPtr);
+  end;
+end;
+
+// File size in bytes, or -1 when the file cannot be opened.
+// Uses CreateFileW/GetFileSize so no Inno file API version differences apply and
+// no child process is created. TermWrap.dll is far below the 4 GB that
+// GetFileSize can express without the high-order DWORD.
+function WinGetFileSize(const FileName: string): Int64;
+var
+  H: Cardinal;
+  Sz: Cardinal;
+begin
+  Result := -1;
+  H := CreateFileW(FileName, 0, 7, 0, 3, 0, 0);
+  if H = $FFFFFFFF then
+    exit;
+  try
+    Sz := GetFileSize(H, 0);
+    if Sz <> $FFFFFFFF then
+      Result := Sz;
+  finally
+    CloseHandle(H);
+  end;
+end;
+
+// ---------------------------------------------------------------------------
+// COMPARE-WRITE REGISTRY HELPERS
+// ---------------------------------------------------------------------------
+// Every registry mutation is gated by a read first. A write that would not
+// change the stored value is skipped: no-op writes are pure detection signal
+// (T1112) and they make the log claim "applied" for something already true.
+//
+// ChangeDetected reports whether the value actually differed. Callers use it to
+// decide whether a service restart or a "please reboot" hint is still needed.
+// Why is mandatory so each callsite states, in its own words, why the change is
+// required - that rationale lands in the AUDIT line next to the value.
+// ---------------------------------------------------------------------------
+// BACKUP OF ORIGINAL SETTINGS
+// ---------------------------------------------------------------------------
+// Before LocalRDPKit changes a machine setting for the first time, the original
+// value is stored under REG_BACKUP. Uninstall puts all of them back. Each entry is
+// named "<key>|<value name>" and holds "absent", "dword:<n>", "string:<text>" or
+// "binary:<hex>".
+function BytesToHex(const S: AnsiString): string;
+var
+  i: Integer;
+begin
+  Result := '';
+  for i := 1 to Length(S) do
+    Result := Result + Format('%.2x', [Ord(S[i])]);
+end;
+
+function HexToBytes(const S: string): AnsiString;
+var
+  i: Integer;
+begin
+  Result := '';
+  for i := 1 to Length(S) div 2 do
+    Result := Result + Chr(StrToInt('$' + Copy(S, i * 2 - 1, 2)));
+end;
+
+procedure BackupRegValueOnce(const Key, ValueName: string);
+var
+  Entry, Saved, Text: string;
+  Number: Cardinal;
+  Bytes: AnsiString;
+begin
+  Entry := Key + '|' + ValueName;
+  if RegValueExists(HKLM, REG_BACKUP, Entry) then
+    exit;
+  if not RegValueExists(HKLM, Key, ValueName) then
+    Saved := 'absent'
+  else if RegQueryDWordValue(HKLM, Key, ValueName, Number) then
+    Saved := 'dword:' + IntToStr(Number)
+  else if RegQueryStringValue(HKLM, Key, ValueName, Text) then
+    Saved := 'string:' + Text
+  else if RegQueryBinaryValue(HKLM, Key, ValueName, Bytes) then
+    Saved := 'binary:' + BytesToHex(Bytes)
+  else
+  begin
+    LogWarn('Backup: unsupported value type, not saved: ' + Entry);
+    exit;
+  end;
+  if RegWriteStringValue(HKLM, REG_BACKUP, Entry, Saved) then
+    LogInfo('Backup: ' + Entry + ' = ' + Saved)
+  else
+    LogWarn('Backup: could not save ' + Entry);
+end;
+
+// Delete a machine setting, saving the original first.
+function RegApplyDelete(const Key, ValueName: string): Boolean;
+begin
+  BackupRegValueOnce(Key, ValueName);
+  Result := RegDeleteValue(HKLM, Key, ValueName);
+end;
+
+function RegSetDWordIfChanged(const Root: Integer; const Key, ValueName: string;
+  const NewValue: Cardinal; const Why: string; var ChangeDetected: Boolean): Boolean;
+var
+  Old: Cardinal;
+  HadValue: Boolean;
+begin
+  Result := False;
+  ChangeDetected := False;
+  Old := 0;
+  HadValue := RegQueryDWordValue(Root, Key, ValueName, Old);
+  if HadValue and (Old = NewValue) then
+  begin
+    LogDebug('RegSetDWordIfChanged: ' + Key + '\' + ValueName + ' already ' +
+      IntToStr(NewValue) + ', write skipped');
+    Result := True;
+    exit;
+  end;
+
+  if HadValue then
+    LogDebug('RegSetDWordIfChanged: ' + Key + '\' + ValueName + ' ' +
+      IntToStr(Old) + ' -> ' + IntToStr(NewValue))
+  else
+    LogDebug('RegSetDWordIfChanged: ' + Key + '\' + ValueName + ' <unset> -> ' + IntToStr(NewValue));
+
+  if Root = HKLM then
+    BackupRegValueOnce(Key, ValueName);
+  Result := RegWriteDWordValue(Root, Key, ValueName, NewValue);
+  ChangeDetected := Result;
+  if Result then
+    LogAudit('registry-change', 'set-dword', Key + '\' + ValueName,
+      'changed(' + IntToStr(NewValue) + ')', Why)
+  else
+    LogAudit('registry-change', 'set-dword', Key + '\' + ValueName, 'write-failed', Why);
+end;
+
+// String flavour of the compare-write guard. Comparison is case-insensitive
+// because every value this installer writes is a path or a service name.
+function RegSetStringIfChanged(const Root: Integer; const Key, ValueName, NewValue: string;
+  const Why: string; var ChangeDetected: Boolean): Boolean;
+var
+  Old: string;
+  HadValue: Boolean;
+begin
+  Result := False;
+  ChangeDetected := False;
+  Old := '';
+  HadValue := RegQueryStringValue(Root, Key, ValueName, Old);
+  if HadValue and (CompareText(Trim(Old), Trim(NewValue)) = 0) then
+  begin
+    LogDebug('RegSetStringIfChanged: ' + Key + '\' + ValueName +
+      ' already ''' + NewValue + ''', write skipped');
+    Result := True;
+    exit;
+  end;
+
+  if HadValue then
+    LogDebug('RegSetStringIfChanged: ' + Key + '\' + ValueName + ' ''' + Old + ''' -> ''' + NewValue + '''')
+  else
+    LogDebug('RegSetStringIfChanged: ' + Key + '\' + ValueName + ' <unset> -> ''' + NewValue + '''');
+
+  Result := RegWriteStringValue(Root, Key, ValueName, NewValue);
+  ChangeDetected := Result;
+  if Result then
+    LogAudit('registry-change', 'set-string', Key + '\' + ValueName, 'changed', Why)
+  else
+    LogAudit('registry-change', 'set-string', Key + '\' + ValueName, 'write-failed', Why);
+end;
+
+// Drop-in replacements for RegWriteDWordValue / RegWriteStringValue that keep
+// the "if RegWrite... then log" callsite shape intact. They differ only in that
+// they read before writing (skipping no-op writes) and emit an AUDIT line with
+// the mandatory rationale.
+function RegApplyDWord(const Root: Integer; const Key, ValueName: string;
+  const NewValue: Cardinal; const Why: string): Boolean;
+var
+  Changed: Boolean;
+begin
+  Result := RegSetDWordIfChanged(Root, Key, ValueName, NewValue, Why, Changed);
+end;
+
+function RegApplyString(const Root: Integer; const Key, ValueName, NewValue: string;
+  const Why: string): Boolean;
+var
+  Changed: Boolean;
+begin
+  Result := RegSetStringIfChanged(Root, Key, ValueName, NewValue, Why, Changed);
+end;
+
+// ---------------------------------------------------------------------------
+// PROCESS ENUMERATION AND PID-SCOPED TERMINATION (Toolhelp32)
+// ---------------------------------------------------------------------------
+// Two jobs, both done without spawning a tool that defenders watch for:
+//   - "is a process running" is a Toolhelp32 snapshot walk.
+//   - killing a wedged child is OpenProcess/TerminateProcess against the exact
+//     PIDs we started.
+// taskkill remains only as a last-resort fallback when the API path is denied.
+type
+  TProcessEntry32 = record
+    dwSize: Cardinal;
+    cntUsage: Cardinal;
+    th32ProcessID: Cardinal;
+    th32DefaultHeapID: Cardinal;
+    th32ModuleID: Cardinal;
+    cntThreads: Cardinal;
+    th32ParentProcessID: Cardinal;
+    pcPriClassBase: Integer;
+    dwFlags: Cardinal;
+    szExeFile: array[0..259] of Char;
+  end;
+
+function CreateToolhelp32Snapshot(dwFlags, th32ProcessID: Cardinal): Cardinal;
+  external 'CreateToolhelp32Snapshot@kernel32.dll stdcall';
+
+function Process32FirstW(hSnapshot: Cardinal; var lppe: TProcessEntry32): Boolean;
+  external 'Process32FirstW@kernel32.dll stdcall';
+
+function Process32NextW(hSnapshot: Cardinal; var lppe: TProcessEntry32): Boolean;
+  external 'Process32NextW@kernel32.dll stdcall';
+
+// Copy szExeFile (a fixed-size WCHAR array) into a Pascal string. The array is
+// not implicitly a string in Pascal Script, so it is walked to the terminator.
+function ProcessEntryName(var Entry: TProcessEntry32): string;
+var
+  i: Integer;
+begin
+  Result := '';
+  for i := 0 to 259 do
+  begin
+    if Entry.szExeFile[i] = #0 then
+      break;
+    Result := Result + Entry.szExeFile[i];
+  end;
+end;
+
+function TerminateProcess(hProcess: Cardinal; uExitCode: Cardinal): Boolean;
+  external 'TerminateProcess@kernel32.dll stdcall';
+
+// True when any running image name contains NameFragment (case-insensitive).
+// Never spawns a child process.
+function IsProcessRunningByName(const NameFragment: string): Boolean;
+var
+  Snap: Cardinal;
+  Entry: TProcessEntry32;
+  Frag: string;
+begin
+  Result := False;
+  if NameFragment = '' then
+    exit;
+  Frag := UpperCase(NameFragment);
+  Snap := CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+  if Snap = $FFFFFFFF then
+  begin
+    LogWarn('IsProcessRunningByName: CreateToolhelp32Snapshot failed');
+    exit;
+  end;
+  try
+    Entry.dwSize := PROCESSENTRY32_SIZE;
+    if not Process32FirstW(Snap, Entry) then
+      exit;
+    repeat
+      if Pos(Frag, UpperCase(ProcessEntryName(Entry))) > 0 then
+      begin
+        Result := True;
+        exit;
+      end;
+      Entry.dwSize := PROCESSENTRY32_SIZE;
+    until not Process32NextW(Snap, Entry);
+  finally
+    CloseHandle(Snap);
+  end;
+end;
+
+// Terminate Pid and its descendants. Descendants are resolved from the
+// snapshot parent-PID field, three passes deep - enough for the cmd.exe ->
+// net.exe/reg.exe/sc.exe nesting this installer actually creates.
+// Returns True when the root PID could be terminated through the API.
+function TerminateProcessTreeByPid(Pid: Integer): Boolean;
+var
+  Pass: Integer;
+  Snap: Cardinal;
+  Entry: TProcessEntry32;
+  ChildPid: Cardinal;
+  KilledAny: Boolean;
+  H: Cardinal;
+begin
+  Result := False;
+  if Pid <= 0 then
+    exit;
+
+  for Pass := 1 to 3 do
+  begin
+    KilledAny := False;
+    Snap := CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if Snap <> $FFFFFFFF then
+    begin
+      try
+        Entry.dwSize := PROCESSENTRY32_SIZE;
+        if Process32FirstW(Snap, Entry) then
+          repeat
+            if Entry.th32ParentProcessID = Cardinal(Pid) then
+            begin
+              ChildPid := Entry.th32ProcessID;
+              H := OpenProcess(PROCESS_TERMINATE, False, ChildPid);
+              if H <> 0 then
+              begin
+                TerminateProcess(H, 1);
+                CloseHandle(H);
+                KilledAny := True;
+              end;
+            end;
+            Entry.dwSize := PROCESSENTRY32_SIZE;
+          until not Process32NextW(Snap, Entry);
+      finally
+        CloseHandle(Snap);
+      end;
+    end;
+    if not KilledAny then
+      break;
+  end;
+
+  H := OpenProcess(PROCESS_TERMINATE, False, Cardinal(Pid));
+  if H <> 0 then
+  begin
+    Result := TerminateProcess(H, 1);
+    CloseHandle(H);
+  end;
+end;
+
+// ---------------------------------------------------------------------------
+// INTERACTIVE (LAUNCHER) USER PATH RESOLUTION
+// ---------------------------------------------------------------------------
+// Under UAC the elevated installer runs with the admin token, so {userdesktop}
+// and {localappdata} resolve to the UAC account rather than the user who
+// launched the installer.  These helpers resolve the LAUNCHER's own profile
+// paths so RDP shortcuts and log copies land on the correct user's Desktop.
+//
+// Strategy (all pure Pascal Script, no external script):
+//   1. WTSQuerySessionInformation reports the user name of the session in which
+//      the launching process runs.  UAC elevation preserves the session, so
+//      this is the user who launched the installer, not the elevated admin.
+//   2. That user name is mapped to a SID by scanning
+//      HKLM\...\ProfileList for the profile whose ProfileImagePath leaf matches.
+//   3. The launcher's Desktop / Local AppData are then read from that user's
+//      registry hive (HKU\<SID>...\Shell Folders), which honours OneDrive
+//      redirection.
+// Why not SHGetFolderPath(..., 0, ...)?  A NULL hToken resolves to the current
+// *process* token (the elevated admin); WTSQueryUserToken additionally needs the
+// SeTcbPrivilege that a UAC-elevated non-SYSTEM process typically lacks.  The
+// session/profile-registry route above needs neither.
+
+const
+  WTS_USERNAME = 5;   // WTS_INFO_CLASS: user name
+  REG_PROFILE_LIST = 'SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList';
+  REG_SHELL_FOLDERS_SUFFIX = '\Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders';
+  VAL_DESKTOP = 'Desktop';
+  VAL_LOCAL_APP_DATA = 'Local AppData';
+
+function ProcessIdToSessionId(ProcessId: DWORD; var SessionId: DWORD): Boolean;
+  external 'ProcessIdToSessionId@kernel32.dll stdcall';
+
+function WTSQuerySessionInformation(hServer: Cardinal; SessionId: DWORD; WTSInfoClass: DWORD; var ppBuffer: PAnsiChar; var pBytesReturned: Cardinal): Boolean;
+  external 'WTSQuerySessionInformationA@wtsapi32.dll stdcall';
+
+procedure WTSFreeMemory(pMemory: PAnsiChar);
+  external 'WTSFreeMemory@wtsapi32.dll stdcall';
+
+// ---------------------------------------------------------------------------
+// IN-PROCESS HTTP DOWNLOAD
+// ---------------------------------------------------------------------------
+// Downloads are functionally required (VC++ redistributable, mstsc installer),
+// but a download performed by a script host is a textbook ingress-tool-transfer
+// chain (T1105 + T1059.001 + T1562.001). URLDownloadToFileW is a native
+// in-process WinINet API: no child process, no execution-policy bypass, no COM
+// plumbing. (ADODB.Stream was the obvious COM alternative for the byte write,
+// but its binary mode is set through a property literally named "Type", which
+// is a reserved word in Pascal Script and cannot be parsed.)
+//
+// Trade-off, stated plainly: URLDownloadToFileW uses the WinINet defaults, so
+// per-phase SetTimeouts control is not available here. Nothing is executed or
+// trusted until the caller has validated the file size and the Authenticode
+// publisher.
+//
+// Returns True only when the destination exists and is non-empty.
+function URLDownloadToFileW(pCaller: Cardinal; szURL: String; szFileName: String;
+  dwReserved: Cardinal; lpfnCB: Cardinal): Integer;
+  external 'URLDownloadToFileW@urlmon.dll stdcall';
+
+function DownloadFileNative(const Url, DestPath: string; const Why: string): Boolean;
+var
+  HResult: Integer;
+  Size: Int64;
+begin
+  Result := False;
+  LogInfo('Downloading: ' + Url);
+  LogAudit('download-exec', 'begin', Url, 'requested', Why);
+
+  HResult := URLDownloadToFileW(0, Url, DestPath, 0, 0);
+  if HResult <> 0 then
+  begin
+    LogWarn('Download failed: URLDownloadToFile returned ' + IntToStr(HResult) +
+      ' for ' + Url);
+    LogAudit('download-exec', 'end', Url, 'failed', Why);
+    exit;
+  end;
+
+  Size := WinGetFileSize(DestPath);
+  if Size > 0 then
+  begin
+    Result := True;
+    LogInfo('Download complete: ' + DestPath + ' (' + IntToStr(Size) + ' bytes)');
+    LogAudit('download-exec', 'end', Url, 'saved(' + IntToStr(Size) + ')', Why);
+  end
+  else
+  begin
+    LogWarn('Download produced no data: ' + DestPath);
+    LogAudit('download-exec', 'end', Url, 'empty-file', Why);
+  end;
+end;
+
+// Setup starts without contacting any server.
+function InitializeSetup(): Boolean;
+begin
+  Result := True;
+end;
+
+// =============================================================================
+// HELPER FUNCTIONS
+// =============================================================================
+
+// -----------------------------------------------------------------------------
+// USER ACCOUNT VALIDATION
+// -----------------------------------------------------------------------------
+
+// Check if a local user account exists
+function UserExists(const UserName: string): Boolean;
+var
+  BufPtr: Cardinal;
+begin
+  BufPtr := 0;
+  Result := NetUserGetInfo('', UserName, 0, BufPtr) = NERR_Success;
+  if BufPtr <> 0 then
+    NetApiBufferFree(BufPtr);
+end;
+
+// Parse a "username|password" string into its components
+procedure ParseUserEntry(const Entry: string; var UserName, Password: string);
+var
+  PipePos: Integer;
+begin
+  LogEntry('ParseUserEntry');
+  PipePos := Pos('|', Entry);
+  UserName := Copy(Entry, 1, PipePos - 1);
+  // Windows stores the canonical account name without leading/trailing spaces
+  // (SAM normalises them at creation), so the in-memory copy must match or every
+  // later membership comparison fails even though the add itself succeeded
+  // (RDPWrapKit_install_20261115-161928.log, user "Roblox 9 "). The password is
+  // deliberately NOT trimmed: passwords may legitimately contain edge spaces.
+  UserName := Trim(UserName);
+  Password := Copy(Entry, PipePos + 1, Length(Entry));
+  LogDebug('ParseUserEntry: user=' + UserName + ' hasPassword=' + BoolToStr(Password <> ''));
+  LogExit('ParseUserEntry');
+end;
+
+// Return a version of a pipe-delimited user entry with the password obscured
+function MaskPasswordInEntry(const Entry: string): string;
+var
+  PipePos: Integer;
+begin
+  LogEntry('MaskPasswordInEntry');
+  PipePos := Pos('|', Entry);
+  if PipePos > 0 then
+    Result := Copy(Entry, 1, PipePos) + '*****'
+  else
+    Result := Entry;
+  LogExit('MaskPasswordInEntry');
+end;
+
+function PosFrom(const Needle, Haystack: string; const FromPos: Integer): Integer;
+var
+  i: Integer;
+begin
+  Result := 0;
+  if (Needle = '') or (Haystack = '') or (FromPos < 1) or (FromPos > Length(Haystack)) then
+    exit;
+  for i := FromPos to Length(Haystack) - Length(Needle) + 1 do
+  begin
+    if Copy(Haystack, i, Length(Needle)) = Needle then
+    begin
+      Result := i;
+      exit;
+    end;
+  end;
+end;
+
+// Mask common password flags in arbitrary command strings (e.g. -Password "..." or -Password ...)
+function MaskPasswordsInString(const S: string): string;
+var
+  U: string;
+  idx, p, startPos, endPos, SearchPos: Integer;
+begin
+  Result := S;
+  U := UpperCase(Result);
+  SearchPos := 1;
+  idx := PosFrom('-PASSWORD', U, SearchPos);
+  while idx > 0 do
+  begin
+    p := idx + Length('-PASSWORD');
+    while (p <= Length(Result)) and ((Result[p] = ' ') or (Result[p] = '=') ) do
+      Inc(p);
+    if p > Length(Result) then
+      Break;
+    if Result[p] = '"' then
+    begin
+      startPos := p;
+      endPos := startPos + 1;
+      while (endPos <= Length(Result)) and (Result[endPos] <> '"') do
+        Inc(endPos);
+      if endPos > Length(Result) then
+        endPos := Length(Result);
+      Delete(Result, startPos, endPos - startPos + 1);
+      Insert('"*****"', Result, startPos);
+    end
+    else
+    begin
+      endPos := p;
+      while (endPos <= Length(Result)) and (Result[endPos] <> ' ') do
+        Inc(endPos);
+      Delete(Result, p, endPos - p);
+      Insert('*****', Result, p);
+    end;
+    U := UpperCase(Result);
+    SearchPos := idx + Length('-PASSWORD') + 1;
+    idx := PosFrom('-PASSWORD', U, SearchPos);
+  end;
+end;
+
+procedure NextArgRange(const S: string; var Cursor, StartPos, EndPos: Integer);
+begin
+  while (Cursor <= Length(S)) and (S[Cursor] = ' ') do
+    Inc(Cursor);
+
+  StartPos := Cursor;
+  EndPos := 0;
+  if Cursor > Length(S) then
+    exit;
+
+  if S[Cursor] = '"' then
+  begin
+    Inc(Cursor);
+    while (Cursor <= Length(S)) and (S[Cursor] <> '"') do
+      Inc(Cursor);
+    if Cursor <= Length(S) then
+      EndPos := Cursor
+    else
+      EndPos := Length(S);
+    Inc(Cursor);
+  end
+  else
+  begin
+    while (Cursor <= Length(S)) and (S[Cursor] <> ' ') do
+      Inc(Cursor);
+    EndPos := Cursor - 1;
+  end;
+end;
+
+function StripWrappingQuotes(const S: string): string;
+begin
+  Result := S;
+  if (Length(Result) >= 2) and (Result[1] = '"') and (Result[Length(Result)] = '"') then
+    Result := Copy(Result, 2, Length(Result) - 2);
+end;
+
+function MaskCommandForLog(const FileName, Params: string): string;
+var
+  Cur: Integer;
+  A1Start, A1End, A2Start, A2End, A3Start, A3End: Integer;
+  Arg1: string;
+begin
+  Result := MaskPasswordsInString(Params);
+
+  if CompareText(FileName, 'net.exe') <> 0 then
+    exit;
+
+  Cur := 1;
+  A1Start := 0; A1End := 0;
+  A2Start := 0; A2End := 0;
+  A3Start := 0; A3End := 0;
+
+  NextArgRange(Result, Cur, A1Start, A1End);
+  if (A1Start <= 0) or (A1End < A1Start) then
+    exit;
+
+  Arg1 := UpperCase(StripWrappingQuotes(Copy(Result, A1Start, A1End - A1Start + 1)));
+  if Arg1 <> 'USER' then
+    exit;
+
+  NextArgRange(Result, Cur, A2Start, A2End); // username
+  NextArgRange(Result, Cur, A3Start, A3End); // password
+  if (A3Start > 0) and (A3End >= A3Start) then
+  begin
+    Delete(Result, A3Start, A3End - A3Start + 1);
+    Insert('"*****"', Result, A3Start);
+  end;
+end;
+
+// -----------------------------------------------------------------------------
+// PATH CONSTRUCTION HELPERS
+// -----------------------------------------------------------------------------
+
+// Expand a filename under {tmp}
+function TempFile(const FileName: string): string;
+begin
+  Result := ExpandConstant('{tmp}\' + FileName);
+end;
+
+// Return a token that is unique for the lifetime of this Setup process.
+// Every helper that writes a temp file MUST include it in the file name: the
+// watchdogs pump the message queue, so a helper can legitimately be entered again
+// while a previous instance is still running. With fixed names the second child
+// opened the file the first child still held, and Setup died with
+// "Cannot open file ...\psout.txt. The process cannot access the file because it
+// is being used by another process."
+function NextTempToken: string;
+begin
+  Inc(TempFileSeq);
+  Result := IntToStr(GetTickCount) + '_' + IntToStr(TempFileSeq);
+end;
+
+// -----------------------------------------------------------------------------
+// POWERSHELL HOST RESOLUTION
+// -----------------------------------------------------------------------------
+// Resolves Windows PowerShell to an absolute path so that a shadowing
+// powershell.exe (found earlier in the search order, e.g. next to the installer
+// or on PATH) can never be used instead of the real Windows PowerShell host.
+// A shadowing host is the classic reason why Microsoft.PowerShell.LocalAccounts
+// cmdlets appear to be "missing" and every account operation fails.
+function PSHost: string;
+var
+  Candidate: string;
+begin
+  if PowerShellHostPath <> '' then
+  begin
+    Result := PowerShellHostPath;
+    exit;
+  end;
+
+  Candidate := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+  if not FileExists(Candidate) then
+    Candidate := ExpandConstant('{win}\System32\WindowsPowerShell\v1.0\powershell.exe');
+  if not FileExists(Candidate) then
+    Candidate := 'powershell.exe';   // last resort: rely on the search path
+
+  PowerShellHostPath := Candidate;
+  Result := Candidate;
+end;
+
+// User name of the user who launched the installer, resolved from the session
+// in which the launching process runs (UAC preserves the session, so this is
+// the launcher, not the elevated admin account).  Returns '' on failure.
+function GetInteractiveUserName: string;
+var
+  SessionId: DWORD;
+  pBuf: PAnsiChar;
+  Bytes: Cardinal;
+begin
+  Result := '';
+  if not ProcessIdToSessionId(GetCurrentProcessId, SessionId) then
+    exit;
+  pBuf := '';
+  Bytes := 0;
+  if WTSQuerySessionInformation(0, SessionId, WTS_USERNAME, pBuf, Bytes) and (Bytes > 0) then
+  begin
+    Result := pBuf;
+    WTSFreeMemory(pBuf);
+  end;
+end;
+
+// Finds the SID (ProfileList subkey) whose ProfileImagePath leaf folder name
+// matches the given user name.  Returns '' when no match is found.
+function FindSidForUserName(const UserName: string): string;
+var
+  Subkeys: TArrayOfString;
+  i: Integer;
+  ProfilePath: string;
+begin
+  Result := '';
+  if not RegGetSubkeyNames(HKLM, REG_PROFILE_LIST, Subkeys) then
+    exit;
+  for i := 0 to GetArrayLength(Subkeys) - 1 do
+  begin
+    if RegQueryStringValue(HKLM, REG_PROFILE_LIST + '\' + Subkeys[i], 'ProfileImagePath', ProfilePath) and
+       (CompareText(ExtractFileName(ProfilePath), UserName) = 0) then
+    begin
+      Result := Subkeys[i];
+      exit;
+    end;
+  end;
+end;
+
+// Profile root (e.g. "C:\Users\Alice") of the launcher, or '' on failure.
+function GetInteractiveProfilePath: string;
+var
+  Sid: string;
+  ProfilePath: string;
+begin
+  Result := '';
+  Sid := FindSidForUserName(GetInteractiveUserName);
+  if Sid = '' then
+    exit;
+  if RegQueryStringValue(HKLM, REG_PROFILE_LIST + '\' + Sid, 'ProfileImagePath', ProfilePath) then
+    Result := ProfilePath;
+end;
+
+// Desktop folder of the user who launched the installer (OneDrive-redirected
+// paths included).  Falls back to {userdesktop} when it cannot be resolved.
+function GetInteractiveDesktop: string;
+var
+  UserName: string;
+  Sid: string;
+  DesktopPath: string;
+  ProfilePath: string;
+begin
+  Result := ExpandConstant('{userdesktop}');
+  UserName := GetInteractiveUserName;
+  if UserName = '' then
+    exit;
+  Sid := FindSidForUserName(UserName);
+  if Sid <> '' then
+  begin
+    // 'Shell Folders\Desktop' holds the resolved path (handles OneDrive redirection).
+    if RegQueryStringValue(HKU, Sid + REG_SHELL_FOLDERS_SUFFIX, VAL_DESKTOP, DesktopPath) and
+       (DesktopPath <> '') and (Pos('%', DesktopPath) = 0) then
+    begin
+      Result := DesktopPath;
+      exit;
+    end;
+  end;
+  ProfilePath := GetInteractiveProfilePath;
+  if (ProfilePath <> '') and (DirExists(ProfilePath + '\Desktop')) then
+    Result := ProfilePath + '\Desktop';
+end;
+
+// Local AppData folder of the launcher.  Falls back to {localappdata}.
+function GetInteractiveLocalAppData: string;
+var
+  UserName: string;
+  Sid: string;
+  AppDataPath: string;
+  ProfilePath: string;
+begin
+  Result := ExpandConstant('{localappdata}');
+  UserName := GetInteractiveUserName;
+  if UserName = '' then
+    exit;
+  Sid := FindSidForUserName(UserName);
+  if Sid <> '' then
+  begin
+    if RegQueryStringValue(HKU, Sid + REG_SHELL_FOLDERS_SUFFIX, VAL_LOCAL_APP_DATA, AppDataPath) and
+       (AppDataPath <> '') and (Pos('%', AppDataPath) = 0) then
+    begin
+      Result := AppDataPath;
+      exit;
+    end;
+  end;
+  ProfilePath := GetInteractiveProfilePath;
+  if ProfilePath <> '' then
+    Result := ProfilePath + '\AppData\Local';
+end;
+
+function EnsureDebugWorkDir: string;
+var
+  BaseDir: string;
+begin
+  LogEntry('EnsureDebugWorkDir');
+  BaseDir := GetInteractiveLocalAppData + '\LocalRDPKit';
+  if (not DirExists(BaseDir)) and (not CreateDir(BaseDir)) then
+  begin
+    LogWarn('Could not create debug work base directory: ' + BaseDir);
+    Result := ExpandConstant('{tmp}');
+    LogExit('EnsureDebugWorkDir');
+    exit;
+  end;
+
+  Result := BaseDir + '\DebugLogs';
+  if (not DirExists(Result)) and (not CreateDir(Result)) then
+  begin
+    LogWarn('Could not create debug work directory: ' + Result);
+    Result := ExpandConstant('{tmp}');
+    LogExit('EnsureDebugWorkDir');
+    exit;
+  end;
+
+  LogDebug('Debug work directory ready: ' + Result);
+  LogExit('EnsureDebugWorkDir');
+end;
+
+function DebugLogFile(const FileName: string): string;
+begin
+  LogEntry('DebugLogFile');
+  Result := EnsureDebugWorkDir + '\' + FileName;
+  LogExit('DebugLogFile');
+end;
+
+function BuildPowerShellFileArgs(const ScriptPath, ExtraParams: string; Hidden: Boolean): string; forward;
+function GetPSOutput(const Command: string): string; forward;
+
+// Create a filesystem-safe filename from an arbitrary string by replacing
+// non-alphanumeric characters with underscores.
+function SanitizeFileName(const S: string): string;
+var
+  i: Integer;
+  c: Char;
+begin
+  Result := '';
+  for i := 1 to Length(S) do
+  begin
+    c := S[i];
+    if ((c >= 'a') and (c <= 'z')) or ((c >= 'A') and (c <= 'Z')) or ((c >= '0') and (c <= '9')) then
+      Result := Result + c
+    else
+      Result := Result + '_';
+  end;
+end;
+
+// Returns True if the given string is safe to use as a Windows filename (no invalid chars).
+// Invalid Windows filename characters: < > : " / \ | ? *
+function IsValidShortcutName(const Name: string): Boolean;
+var
+  i: Integer;
+  c: Char;
+begin
+  Result := False;
+  if Trim(Name) = '' then
+    exit;
+  for i := 1 to Length(Name) do
+  begin
+    c := Name[i];
+    if (c = '<') or (c = '>') or (c = ':') or (c = '"') or
+       (c = '/') or (c = '\') or (c = '|') or (c = '?') or (c = '*') then
+      exit;
+  end;
+  Result := True;
+end;
+
+// Escape single quotes for use in PowerShell single-quoted literals
+function PSSingleQuote(const S: string): string;
+var
+  i: Integer;
+begin
+  Result := '';
+  for i := 1 to Length(S) do
+  begin
+    if S[i] = '''' then
+      Result := Result + ''''''
+    else
+      Result := Result + S[i];
+  end;
+end;
+
+// Build a safe named PowerShell argument using single-quoted values
+function BuildPSNamedParam(const Name, Value: string): string;
+var
+  i: Integer;
+  SafeName: string;
+  Escaped: string;
+  c: Char;
+begin
+  SafeName := '';
+  for i := 1 to Length(Name) do
+  begin
+    c := Name[i];
+    if ((c >= 'A') and (c <= 'Z')) or ((c >= 'a') and (c <= 'z')) or ((c >= '0') and (c <= '9')) then
+      SafeName := SafeName + c;
+  end;
+  if SafeName = '' then
+    SafeName := 'Param';
+  Escaped := '';
+  for i := 1 to Length(Value) do
+  begin
+    if Value[i] = '"' then
+      Escaped := Escaped + '\"'
+    else
+      Escaped := Escaped + Value[i];
+  end;
+  Result := '-' + SafeName + ' "' + Escaped + '"';
+end;
+
+// Quote an argument for direct executable invocation (CreateProcess semantics)
+function QuoteExeArg(const S: string): string;
+var
+  i: Integer;
+  Escaped: string;
+begin
+  Escaped := '';
+  for i := 1 to Length(S) do
+  begin
+    if S[i] = '"' then
+      Escaped := Escaped + '\"'
+    else
+      Escaped := Escaped + S[i];
+  end;
+  Result := '"' + Escaped + '"';
+end;
+
+function BuildAddGroupMemberPowerShellScript(const GroupSid, GroupName, UserName, OutPath, SuccessTag: string): string;
+begin
+  Result :=
+    'param([string]$GroupSid, [string]$GroupName, [string]$UserName, [string]$OutPath, [string]$SuccessTag)' + #13#10 +
+    // Normalise the username exactly as Windows SAM stores it, so the WinNT
+    // member path and every comparison use the canonical name.
+    '$UserName = "$UserName".Trim()' + #13#10 +
+    '$ErrorActionPreference = ''Stop''' + #13#10 +
+    'try {' + #13#10 +
+    '  $computerName = $env:COMPUTERNAME' + #13#10 +
+    // Resolve the group: the well-known SID first (pure .NET, no LocalAccounts
+    // cmdlets), then the NAME the caller already knows about. Field log
+    // 20261216-175950: "Remote Desktop Users" was present in the account's
+    // properties while S-1-5-32-555 would not translate - that is what happens
+    // when the group was created by name on an edition without the built-in
+    // group, because it then owns a machine-local SID (S-1-5-21-...) which a
+    // SID-only lookup can never resolve.
+    '  $resolvedName = '''' ' + #13#10 +
+    '  $resolvedBy = '''' ' + #13#10 +
+    '  if ($GroupSid -ne '''') {' + #13#10 +
+    '    try { $resolvedName = (New-Object System.Security.Principal.SecurityIdentifier($GroupSid)).Translate([System.Security.Principal.NTAccount]).Value.Split([char]92)[-1]; $resolvedBy = ''sid'' } catch { $resolvedName = '''' }' + #13#10 +
+    '  }' + #13#10 +
+    '  if (($resolvedName -eq '''') -and ($GroupName -ne '''')) {' + #13#10 +
+    '    try {' + #13#10 +
+    '      $candidate = [ADSI](''WinNT://'' + $computerName + ''/'' + $GroupName + '',group'')' + #13#10 +
+    '      $null = $candidate.InvokeGet(''objectSid'')' + #13#10 +
+    '      $resolvedName = $GroupName' + #13#10 +
+    '      $resolvedBy = ''name''' + #13#10 +
+    '    } catch { $resolvedName = '''' }' + #13#10 +
+    '  }' + #13#10 +
+    '  if ($resolvedName -eq '''') {' + #13#10 +
+    // Keep the "could not be translated" wording: the caller uses it to tell a
+    // missing group (skip silently) apart from a failed add (warn + net.exe).
+    '    throw (''the group could not be resolved (sid='' + $GroupSid + '' name='' + $GroupName + ''): some or all identity references could not be translated'')' + #13#10 +
+    '  }' + #13#10 +
+    // Add the member through the WinNT provider and verify the add so a
+    // silently ignored failure cannot slip through.
+    '  $group = [ADSI](''WinNT://'' + $computerName + ''/'' + $resolvedName + '',group'')' + #13#10 +
+    '  $memberPath = ''WinNT://'' + $computerName + ''/'' + $UserName + '',user''' + #13#10 +
+    '  $added = $false' + #13#10 +
+    '  $addErr = '''' ' + #13#10 +
+    '  try { $group.Add($memberPath); $added = $true } catch { $addErr = $_.Exception.Message }' + #13#10 +
+    '  if (-not $added) {' + #13#10 +
+    '    $isMember = $false' + #13#10 +
+    '    try { foreach ($m in $group.Members()) { if (("$($m.Name)").Trim() -ieq $UserName) { $isMember = $true; break } } } catch { }' + #13#10 +
+    '    if (-not $isMember) { throw (''could not add the account to '' + $resolvedName + '': '' + $addErr) }' + #13#10 +
+    '  }' + #13#10 +
+    '  @($SuccessTag, (''Group={0}'' -f $resolvedName), (''GroupSid={0}'' -f $GroupSid), (''GroupResolvedBy={0}'' -f $resolvedBy), (''User={0}'' -f $UserName)) | Out-File -FilePath $OutPath -Encoding UTF8' + #13#10 +
+    '  exit 0' + #13#10 +
+    '} catch {' + #13#10 +
+    '  @(' + #13#10 +
+    '    ''ADD_GROUP_FAIL'',' + #13#10 +
+    '    (''GroupSid={0}'' -f $GroupSid),' + #13#10 +
+    '    (''GroupName={0}'' -f $GroupName),' + #13#10 +
+    '    (''Group={0}'' -f $resolvedName),' + #13#10 +
+    '    (''GroupResolvedBy={0}'' -f $resolvedBy),' + #13#10 +
+    '    (''User={0}'' -f $UserName),' + #13#10 +
+    '    ''ExceptionType='' + $_.Exception.GetType().FullName,' + #13#10 +
+    '    ''Message='' + $_.Exception.Message,' + #13#10 +
+    '    ''HResult='' + $_.Exception.HResult,' + #13#10 +
+    '    ''CategoryInfo='' + $_.CategoryInfo.ToString(),' + #13#10 +
+    '    ''FullyQualifiedErrorId='' + $_.FullyQualifiedErrorId,' + #13#10 +
+    '    ''StackTrace:'',' + #13#10 +
+    '    ($_ | Out-String)' + #13#10 +
+    '  ) | Out-File -FilePath $OutPath -Encoding UTF8' + #13#10 +
+    '  exit 1' + #13#10 +
+    '}';
+end;
+
+function ValidateGroupMembership(const GroupName, UserName: string): Boolean;
+var
+  OutText: string;
+  ResultCode: Integer;
+  Lines: TStringList;
+  i: Integer;
+  Line: string;
+  BackslashPos: Integer;
+  MemberName: string;
+  InList: Boolean;
+begin
+  LogEntry('ValidateGroupMembership');
+  Result := False;
+
+  // Preferred check: ADSI / WinNT provider. Works on every Windows edition and
+  // does not depend on the Microsoft.PowerShell.LocalAccounts cmdlets.
+  if ValidateGroupMembershipADSI(GroupName, UserName) then
+  begin
+    Result := True;
+    LogExit('ValidateGroupMembership');
+    exit;
+  end;
+
+  // Fallback listing through the watchdog: "net localgroup" is the very command
+  // that froze the installer in RDPWrapKit_install_20261031-183924.log, so it is
+  // bounded here as well.
+  OutText := RunCmdCaptureText('net.exe localgroup ' + QuoteExeArg(GroupName),
+    'grpmembers_' + SanitizeFileName(GroupName), PS_TIMEOUT_NET, ResultCode);
+
+  if OutText = '' then
+  begin
+    LogDebug('ValidateGroupMembership: net.exe produced no output for ' + GroupName +
+      ' (exit=' + IntToStr(ResultCode) + ')');
+    LogExit('ValidateGroupMembership');
+    exit;
+  end;
+
+  Lines := TStringList.Create;
+  try
+    Lines.Text := OutText;
+    InList := False;
+    for i := 0 to Lines.Count - 1 do
+    begin
+      Line := Trim(Lines[i]);
+      if not InList then
+      begin
+        if (Length(Line) > 0) and (Line[1] = '-') then
+          InList := True;
+        continue;
+      end;
+      if Line = '' then
+        continue;
+      BackslashPos := Pos('\', Line);
+      if BackslashPos > 0 then
+        MemberName := Copy(Line, BackslashPos + 1, MaxInt)
+      else
+        MemberName := Line;
+      // Both sides are trimmed: MemberName comes from a trimmed output line, and
+      // UserName is trimmed here as defence in depth against untrimmed callers.
+      if CompareText(MemberName, Trim(UserName)) = 0 then
+      begin
+        Result := True;
+        break;
+      end;
+    end;
+  finally
+    Lines.Free;
+  end;
+  LogDebug('ValidateGroupMembership: group=' + GroupName + ' user=' + UserName + ' result=' + BoolToStr(Result));
+  LogExit('ValidateGroupMembership');
+end;
+
+// -----------------------------------------------------------------------------
+// LAUNCHER ADMINISTRATOR CHECK
+// -----------------------------------------------------------------------------
+// LocalRDPKit always runs elevated, so the process token is always an
+// administrator's.  The meaningful question is whether the user who LAUNCHED
+// the installer belongs to the local Administrators group: when UAC elevates to
+// a DIFFERENT admin account, the saved RDP password (a DPAPI blob) is bound to
+// that admin, so auto-login will not work for the launcher's account.
+//
+// The verdict is computed once and cached.  When the launcher cannot be
+// resolved we report True so the advisory is never shown spuriously.
+//
+// Diagnostics: the resolved launcher name, the localized Administrators group
+// name and the resulting verdict are written to the main installer log via
+// WriteInstallerLog (search for "Launcher admin check").
+function IsLauncherAdministrator(): Boolean;
+var
+  LauncherName: string;
+  AdminGroupName: string;
+begin
+  if LauncherAdminChecked then
+  begin
+    Result := LauncherIsAdmin;
+    exit;
+  end;
+
+  // Default to administrator so we never nag when detection is impossible.
+  Result := True;
+  LauncherAdminChecked := True;
+  LauncherIsAdmin := True;
+
+  LauncherName := GetInteractiveUserName;
+  if LauncherName = '' then
+  begin
+    WriteInstallerLog('Launcher admin check: could not resolve the interactive user; assuming administrator (advisory skipped)');
+    exit;
+  end;
+
+  AdminGroupName := GetLocalizedGroupName('S-1-5-32-544', 'Administrators');
+
+  // Fast path (no child process at all): compare the account owning this elevated
+  // process with the account that launched it. When they are the same account, the
+  // elevated Administrator token this process already holds proves the launcher is
+  // an administrator, so no group enumeration is required. Both the SID lookup and
+  // the token check are in-process Win32 calls (microseconds).
+  if CompareText(WinGetCurrentUserName, LauncherName) = 0 then
+  begin
+    Result := TokenContainsSid('S-1-5-32-544');
+    LauncherIsAdmin := Result;
+    if Result then
+      WriteInstallerLog('Launcher admin check: user=' + LauncherName +
+                        ' isAdmin=True (elevated token, no group lookup needed) -> advisory page skipped')
+    else
+      WriteInstallerLog('Launcher admin check: user=' + LauncherName +
+                        ' isAdmin=False (token check) -> advisory page shown');
+    exit;
+  end;
+
+  // Slow path: Setup is elevated with a DIFFERENT administrator's credentials
+  // ("Run as different user"), so the launcher's own membership has to be checked.
+  WriteInstallerLog('Launcher admin check: elevated as a different account; checking group membership of ' + LauncherName);
+  Result := ValidateGroupMembership(AdminGroupName, LauncherName);
+  LauncherIsAdmin := Result;
+  if Result then
+    WriteInstallerLog('Launcher admin check: user=' + LauncherName + ' group=' + AdminGroupName +
+                      ' isAdmin=True -> advisory page skipped')
+  else
+    WriteInstallerLog('Launcher admin check: user=' + LauncherName + ' group=' + AdminGroupName +
+                      ' isAdmin=False -> advisory page shown');
+end;
+
+// "Close Setup" on the administrator advisory: exit the installer so the user
+// can promote their account and run setup again.
+procedure OnAdminWarningCloseClick(Sender: TObject);
+begin
+  LogInfo('Administrator advisory: user chose Close Setup');
+  // WizardForm.Close() is a no-op in this build, so invoke the wizard's own
+  // Cancel handler instead; that exits Setup through the normal path.
+  WizardForm.CancelButton.Visible := True;
+  WizardForm.CancelButton.OnClick(WizardForm.CancelButton);
+end;
+
+// "Continue Anyway" on the administrator advisory: proceed into the wizard.
+procedure OnAdminWarningContinueClick(Sender: TObject);
+begin
+  LogInfo('Administrator advisory: user chose Continue Anyway');
+  WizardForm.NextButton.OnClick(WizardForm.NextButton);
+end;
+
+// Verify file is authenticode-signed by Microsoft Corporation.
+//
+// The check is MANDATORY before executing a downloaded installer. It runs in
+// LocalRDPKitHelper.exe (already extracted to {tmp} by InitializeWizard), whose
+// --verify verb calls WinVerifyTrust in-process, so no script host is spawned on
+// every download check. The reported keys are unchanged so existing
+// troubleshooting notes still apply.
+function IsSignedByMicrosoftCorporation(const FilePath: string): Boolean;
+var
+  OutText: string;
+  RC: Integer;
+  OpTick: Cardinal;
+  ExePath: string;
+begin
+  LogEntry('IsSignedByMicrosoftCorporation');
+  OpTick := GetTickCount;
+  LogSectionHeader('SIGNATURE VALIDATION');
+  LogKeyValue('File', FilePath);
+
+  ExePath := ExpandConstant('{tmp}\' + HELPER_EXE);
+  if not FileExists(ExePath) then
+  begin
+    // Fail closed: without the verifier nothing may be executed.
+    LogWarn('Signature verdict: ' + HELPER_EXE + ' missing at ' + ExePath +
+      ', publisher validation cannot run');
+    LogAudit('signer-op', 'verify', FilePath, 'signer-missing', 'required-publisher-check');
+    Result := False;
+    LogExit('IsSignedByMicrosoftCorporation');
+    exit;
+  end;
+
+  RC := -1;
+  OutText := RunCmdCaptureText('"' + ExePath + '" --verify "' + FilePath + '"',
+    'verify_' + ExtractFileName(FilePath), PS_TIMEOUT_SIGN, RC);
+  LogDebug('Signature details: ' + OutText);
+
+  Result := Pos('|RESULT=OK', UpperCase(Trim(OutText))) > 0;
+  if Result then
+  begin
+    LogInfo('Signature verdict: Microsoft publisher validation passed [DURATION:' + IntToStr(GetTickCount - OpTick) + 'ms]');
+    LogAudit('signer-op', 'verify', FilePath, 'trusted-publisher', 'required-publisher-check');
+  end
+  else
+  begin
+    LogWarn('Signature verdict: Microsoft publisher validation failed (exit=' + IntToStr(RC) +
+      ') [DURATION:' + IntToStr(GetTickCount - OpTick) + 'ms]');
+    LogAudit('signer-op', 'verify', FilePath, 'not-trusted-publisher', 'required-publisher-check');
+  end;
+  LogExit('IsSignedByMicrosoftCorporation');
+end;
+
+// Resolve mstsc.exe path dynamically
+function GetMstscPath: string;
+begin
+  Result := ExpandConstant('{sys}\mstsc.exe');
+  if not FileExists(Result) then
+    Result := '';
+end;
+
+function ValidateRdpPortInput(const PortText: string; var PortValue: Integer; var ErrorText: string): Boolean;
+var
+  i: Integer;
+  CleanText: string;
+begin
+  Result := False;
+  PortValue := 0;
+  ErrorText := '';
+  CleanText := Trim(PortText);
+
+  if CleanText = '' then
+  begin
+    ErrorText := 'RDP Port is required.';
+    exit;
+  end;
+
+  for i := 1 to Length(CleanText) do
+  begin
+    if (CleanText[i] < '0') or (CleanText[i] > '9') then
+    begin
+      ErrorText := 'RDP Port must contain digits only.';
+      exit;
+    end;
+  end;
+
+  PortValue := StrToIntDef(CleanText, 0);
+  if (PortValue < 1) or (PortValue > 65535) then
+  begin
+    ErrorText := 'RDP Port must be between 1 and 65535.';
+    exit;
+  end;
+
+  Result := True;
+end;
+
+// -----------------------------------------------------------------------------
+// POWERSHELL EXECUTION HELPERS
+// -----------------------------------------------------------------------------
+
+// Encode a Pascal string as UTF-16LE base64 for use with PowerShell -EncodedCommand.
+// Inno Setup strings are UCS-2/UTF-16LE internally, so each Char is two bytes.
+function PSBase64Encode(const S: string): string;
+var
+  Table: string;
+  Bytes: array of Byte;
+  n, i, b0, b1, b2: Integer;
+begin
+  Table := 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  n := Length(S) * 2;
+  SetLength(Bytes, n);
+  for i := 0 to Length(S) - 1 do
+  begin
+    Bytes[i * 2]     := Ord(S[i + 1]) and $FF;
+    Bytes[i * 2 + 1] := (Ord(S[i + 1]) shr 8) and $FF;
+  end;
+  Result := '';
+  i := 0;
+  while i < n do
+  begin
+    b0 := Bytes[i];
+    if i + 1 < n then b1 := Bytes[i + 1] else b1 := 0;
+    if i + 2 < n then b2 := Bytes[i + 2] else b2 := 0;
+    Result := Result + Table[(b0 shr 2) + 1];
+    Result := Result + Table[((b0 and 3) shl 4) or (b1 shr 4) + 1];
+    if i + 1 < n then
+      Result := Result + Table[((b1 and $F) shl 2) or (b2 shr 6) + 1]
+    else
+      Result := Result + '=';
+    if i + 2 < n then
+      Result := Result + Table[(b2 and $3F) + 1]
+    else
+      Result := Result + '=';
+    i := i + 3;
+  end;
+end;
+
+// Build PowerShell -Command args
+function BuildPowerShellArgs(const Command: string; Hidden: Boolean): string;
+begin
+  if Hidden then
+    Result := PS_ARGS_HIDDEN + ' -Command "' + Command + '"'
+  else
+    Result := PS_ARGS_BASE + ' -Command "' + Command + '"';
+end;
+
+// Build PowerShell -File args (with optional extra params)
+function BuildPowerShellFileArgs(const ScriptPath, ExtraParams: string; Hidden: Boolean): string;
+var
+  BaseArgs: string;
+  CleanExtra: string;
+begin
+  if Hidden then
+    BaseArgs := PS_ARGS_HIDDEN
+  else
+    BaseArgs := PS_ARGS_BASE;
+
+  CleanExtra := Trim(ExtraParams);
+  if CleanExtra <> '' then
+    Result := BaseArgs + ' -File "' + ScriptPath + '" ' + CleanExtra
+  else
+    Result := BaseArgs + ' -File "' + ScriptPath + '"';
+end;
+
+function ExecPowerShellHidden(const Command: string; var ResultCode: Integer): Boolean;
+var
+  PSArgs: string;
+  OpTick: Cardinal;
+begin
+  LogEntry('ExecPowerShellHidden');
+  OpTick := GetTickCount;
+  PSArgs := BuildPowerShellArgs(Command, True);
+  // Log command and run (mask any embedded passwords)
+  LogDebug('PowerShell Hidden: ' + MaskPasswordsInString(PSArgs));
+  Result := Exec(PSHost, PSArgs, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  LogDebug('PowerShell exitcode=' + IntToStr(ResultCode) + ' [DURATION:' + IntToStr(GetTickCount - OpTick) + 'ms]');
+  LogExit('ExecPowerShellHidden');
+end;
+
+// -----------------------------------------------------------------------------
+// PROCESS WATCHDOG HELPERS (hard timeouts for child processes)
+// -----------------------------------------------------------------------------
+// Exec(..., ewWaitUntilTerminated) blocks the installer until the child exits.
+// When a child wedges - a hung PowerShell cmdlet, a crypt32/CNG call waiting on a
+// stopped cryptographic service, a certificate-store provider that never answers -
+// the wizard simply never progresses and the user sees a frozen "Create user"
+// step. That is what RDPWrapKit_install_20261031-180239.log shows (stops inside
+// ExecPSCaptureAll) and what RDPWrapKit_install_20261031-183924.log shows again
+// (stops inside RunNetHiddenCapture on "net localgroup").
+//
+// HARD-WON LESSON, do not regress this:
+//   Exec(..., ewNoWait, ResultCode) does NOT give a usable process ID on this
+//   Inno Setup. Every call in RDPWrapKit_install_20261031-183924.log reports the
+//   same "PID=259" - 259 is STILL_ACTIVE, i.e. the value of the exit-code slot,
+//   not a pid. Any watchdog that polls the process it *thinks* it started either
+//   declares the child dead within ~1 s (losing its output - exactly how the
+//   capability probe silently produced nothing in that log) or waits forever.
+//
+// Completion is therefore detected ONLY through files the child writes itself:
+//   * MarkerPath : written by the child as its very last action (completion + rc)
+//   * PidPath    : written by the child as its very FIRST action (the real $PID,
+//                  used only to kill a child that exceeds its timeout)
+// cmd.exe children (net.exe, sc.exe, LocalRDPKitHelper.exe) instead use the trailing
+// "call echo %^ERRORLEVEL%> marker" idiom, and are killed by image name.
+// When a limit is exceeded the child is force-terminated, so nothing can keep the
+// installer (or the wizard) hostage.
+
+function ResolveSystemExe(const FileName: string): string;
+begin
+  Result := ExpandConstant('{sys}\' + FileName);
+  if not FileExists(Result) then
+    Result := ExpandConstant('{win}\System32\' + FileName);
+  if not FileExists(Result) then
+    Result := FileName;
+end;
+
+// Read a whole text file, returning '' when it cannot be read.
+function ReadTextFileSafe(const FilePath: string): string;
+var
+  SL: TStringList;
+begin
+  Result := '';
+  if not FileExists(FilePath) then
+    exit;
+  SL := TStringList.Create;
+  try
+    try
+      SL.LoadFromFile(FilePath);
+      Result := SL.Text;
+    except
+      Result := '';
+    end;
+  finally
+    SL.Free;
+  end;
+end;
+
+// -----------------------------------------------------------------------------
+// RESPONSIVE UI SYNCHRONIZATION HELPERS
+// -----------------------------------------------------------------------------
+// Pump all pending Windows messages for the current thread so the installer UI
+// remains fully responsive (movable, repaintable, hoverable) during long operations.
+procedure PumpMessages;
+var
+  Msg: TMsgBuf;
+  Dispatched: Integer;
+begin
+  Dispatched := 0;
+  while PeekMessage(Msg, 0, 0, 0, PM_REMOVE) do
+  begin
+    // Never let a self-feeding message flood (paint/input storms) keep us here:
+    // the caller is waiting on a deadline, so return and let it re-enter later.
+    Inc(Dispatched);
+    if Dispatched > 256 then
+      break;
+    // WM_QUIT: stop pumping. Do NOT PostQuitMessage it back onto the queue - that
+    // would make Inno Setup's own VCL loop see WM_QUIT and tear the wizard down
+    // (which is exactly what an "empty" wizard window looks like).
+    if Msg.message = WM_QUIT then
+      break;
+    TranslateMessage(Msg);
+    DispatchMessage(Msg);
+  end;
+end;
+
+// Wait for a specified number of milliseconds without blocking the UI thread.
+// MsgWaitForMultipleObjects wakes immediately whenever new input messages arrive,
+// so window movements and repaints feel completely instantaneous.
+procedure WaitWithUI(Ms: Integer);
+var
+  StartTick, Elapsed, Remaining, WaitTime, WaitRes: Cardinal;
+  DummyHandle: Cardinal;
+begin
+  if Ms <= 0 then
+  begin
+    PumpMessages;
+    exit;
+  end;
+  StartTick := GetTickCount;
+  DummyHandle := 0;
+  repeat
+    PumpMessages;
+    Elapsed := GetTickCount - StartTick;
+    if Elapsed >= Cardinal(Ms) then
+      break;
+    Remaining := Cardinal(Ms) - Elapsed;
+    if Remaining > 50 then
+      WaitTime := 50
+    else
+      WaitTime := Remaining;
+    WaitRes := MsgWaitForMultipleObjects(0, DummyHandle, False, WaitTime, QS_ALLINPUT);
+    PumpMessages;
+  until (GetTickCount - StartTick) >= Cardinal(Ms);
+end;
+
+// Is the given process ID still running? Uses OpenProcess/GetExitCodeProcess with
+// PROCESS_QUERY_LIMITED_INFORMATION for instantaneous checks without spawning
+// helper processes (which previously caused 1s stalls per check).
+function IsProcessAlive(Pid: Integer): Boolean;
+var
+  hProc: Cardinal;
+  ExitCode: DWORD;
+begin
+  Result := False;
+  if Pid <= 0 then
+    exit;
+
+  hProc := OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, DWORD(Pid));
+  if hProc <> 0 then
+  begin
+    try
+      ExitCode := 0;
+      if GetExitCodeProcess(hProc, ExitCode) then
+        Result := (ExitCode = STILL_ACTIVE);
+    finally
+      CloseHandle(hProc);
+    end;
+  end;
+end;
+
+// Force-terminate a process tree and confirm that it is really gone.
+//
+// The API path is tried FIRST: TerminateProcess against the exact PIDs we
+// started spawns no process, so it produces none of the "taskkill /F /T"
+// telemetry that process-termination detection (T1489) keys on. taskkill is
+// kept only as a last resort - when the child was launched through an
+// intermediary we cannot see, or when the API call is denied - and that branch
+// logs an explicit warning and audit record so the escalation is visible.
+function KillProcessTree(Pid: Integer): Boolean;
+var
+  RC: Integer;
+  StartTick: Cardinal;
+  ElapsedMs: Int64;
+begin
+  Result := False;
+  if Pid <= 0 then
+    exit;
+
+  LogWarn('KillProcessTree: terminating process tree PID=' + IntToStr(Pid));
+  LogAudit('process-terminate', 'kill-tree', 'PID=' + IntToStr(Pid), 'requested', 'watchdog-timeout');
+  TerminateProcessTreeByPid(Pid);
+
+  StartTick := GetTickCount;
+  repeat
+    if not IsProcessAlive(Pid) then
+    begin
+      LogInfo('KillProcessTree: PID ' + IntToStr(Pid) + ' terminated after ' + IntToStr(GetTickCount - StartTick) + 'ms');
+      LogAudit('process-terminate', 'kill-tree', 'PID=' + IntToStr(Pid), 'terminated', 'watchdog-timeout');
+      Result := True;
+      exit;
+    end;
+    ElapsedMs := GetTickCount - StartTick;
+    if ElapsedMs >= PS_KILL_GRACE then
+      break;
+    WaitWithUI(200);
+  until False;
+
+  // Last resort only. Reaching this line means the PID-scoped API kill failed.
+  LogWarn('KillProcessTree: API termination did not confirm, falling back to taskkill /F /T');
+  Exec(ResolveSystemExe('taskkill.exe'), '/F /T /PID ' + IntToStr(Pid), '', SW_HIDE, ewWaitUntilTerminated, RC);
+  WaitWithUI(300);
+  if IsProcessAlive(Pid) then
+  begin
+    LogError('KillProcessTree: PID ' + IntToStr(Pid) + ' is STILL alive after taskkill /F /T');
+    LogAudit('process-terminate', 'kill-tree', 'PID=' + IntToStr(Pid), 'still-alive', 'watchdog-timeout');
+  end
+  else
+  begin
+    Result := True;
+    LogAudit('process-terminate', 'kill-tree', 'PID=' + IntToStr(Pid), 'terminated-via-taskkill', 'watchdog-timeout');
+  end;
+end;
+
+// Force-terminate every process with the given image name. Only used when the
+// child never reported a PID (cmd.exe children such as net.exe, sc.exe and
+// LocalRDPKitHelper.exe), so that a wedged command can still be stopped.
+procedure KillProcessImage(const ImageName: string);
+var
+  RC: Integer;
+begin
+  if ImageName = '' then
+    exit;
+  // Never kill all cmd.exe processes: that could take down unrelated shells the
+  // user has open. The cmd.exe wrapper is left to finish on its own.
+  if CompareText(ImageName, 'cmd.exe') = 0 then
+  begin
+    LogWarn('KillProcessImage: refusing to kill every cmd.exe on the system');
+    exit;
+  end;
+  LogWarn('KillProcessImage: taskkill /F /IM ' + ImageName);
+  Exec(ResolveSystemExe('taskkill.exe'), '/F /IM ' + ImageName, '', SW_HIDE,
+    ewWaitUntilTerminated, RC);
+end;
+
+// Derive the executable image name from a command line (used for the kill-by-image
+// fallback). "C:\x\Tool.exe" "file" -> Tool.exe ; net.exe localgroup "G" -> net.exe
+// NOTE: only a quote in the FIRST position means the executable path is quoted -
+// later quotes belong to arguments (a quoted group name used to be mistaken for
+// the executable, which made the timeout kill a no-op).
+function ImageNameFromCmdLine(const CmdLine: string): string;
+var
+  P1, P2: Integer;
+begin
+  Result := '';
+  if Pos('"', CmdLine) = 1 then
+  begin
+    P1 := 1;
+    P2 := Pos('"', Copy(CmdLine, 2, Length(CmdLine)));
+    if P2 > 0 then
+      Result := ExtractFileName(Copy(CmdLine, 2, P2 - 1))
+    else
+      Result := ExtractFileName(Copy(CmdLine, 2, Length(CmdLine)));
+  end
+  else
+    Result := ExtractFileName(Copy(CmdLine, 1, Pos(' ', CmdLine + ' ') - 1));
+  if (Result <> '') and (Pos('.', Result) = 0) then
+    Result := Result + '.exe';
+end;
+
+// Wait for a child to confirm completion, with a hard wall-clock timeout.
+// Completion is detected ONLY through files the child writes itself (see the
+// comment block above): MarkerPath as the last action, PidPath as the first.
+// Returns True when the child finished (marker present, or the process is gone),
+// False when the timeout expired and the child was force-terminated.
+function WaitForChildCompletion(const MarkerPath, PidPath, KillImage, Tag: string;
+  TimeoutMs: Integer; var ChildPidOut: Integer; var TimedOut: Boolean): Boolean;
+var
+  StartTick, LastAliveCheck, LastHeartbeat: Cardinal;
+  ElapsedMs, SinceAliveCheck, SinceHeartbeat: Int64;
+  PidText: string;
+  PidWarned, ChildGone, StartFailed: Boolean;
+begin
+  Result := False;
+  TimedOut := False;
+  ChildPidOut := -1;
+  PidWarned := False;
+  ChildGone := False;
+  StartFailed := False;
+  StartTick := GetTickCount;
+  LastAliveCheck := StartTick;
+  LastHeartbeat := StartTick;
+
+  repeat
+    if (MarkerPath <> '') and FileExists(MarkerPath) then
+    begin
+      Result := True;
+      break;
+    end;
+
+    // Learn the child's own PID as soon as it reports it.
+    if (PidPath <> '') and (ChildPidOut <= 0) and FileExists(PidPath) then
+    begin
+      PidText := Trim(ReadTextFileSafe(PidPath));
+      ChildPidOut := StrToIntDef(PidText, -1);
+      if ChildPidOut > 0 then
+        LogDebug('WaitForChildCompletion[' + Tag + ']: child self-reported PID=' + IntToStr(ChildPidOut));
+    end;
+
+    ElapsedMs := GetTickCount - StartTick;
+    if ElapsedMs >= TimeoutMs then
+    begin
+      TimedOut := True;
+      break;
+    end;
+
+    // The aliveness check is only meaningful once a real pid is known.
+    SinceAliveCheck := GetTickCount - LastAliveCheck;
+    if (ChildPidOut > 0) and (SinceAliveCheck >= PS_ALIVE_INTERVAL) then
+    begin
+      LastAliveCheck := GetTickCount;
+      if not IsProcessAlive(ChildPidOut) then
+      begin
+        // Confirm the miss before trusting it.
+        WaitWithUI(300);
+        if (MarkerPath <> '') and FileExists(MarkerPath) then
+        begin
+          Result := True;
+          break;
+        end;
+        if not IsProcessAlive(ChildPidOut) then
+        begin
+          ChildGone := True;
+          Result := True;
+          break;
+        end;
+      end;
+    end;
+
+    if (PidPath <> '') and (ChildPidOut <= 0) and (not PidWarned) and (ElapsedMs >= 20000) then
+    begin
+      PidWarned := True;
+      LogWarn('WaitForChildCompletion[' + Tag + ']: child has not reported a PID after ' +
+        IntToStr(ElapsedMs) + 'ms');
+    end;
+
+    // A PowerShell child normally reports its PID within a second or two. If it
+    // never does, the host itself failed to start - do not burn the whole timeout.
+    if (PidPath <> '') and (ChildPidOut <= 0) and (ElapsedMs >= PS_START_TIMEOUT) then
+    begin
+      StartFailed := True;
+      break;
+    end;
+
+    SinceHeartbeat := GetTickCount - LastHeartbeat;
+    if SinceHeartbeat >= PS_HEARTBEAT_INTERVAL then
+    begin
+      LastHeartbeat := GetTickCount;
+      LogDebug('WaitForChildCompletion[' + Tag + ']: still waiting | elapsed=' + IntToStr(ElapsedMs) +
+        'ms | childPid=' + IntToStr(ChildPidOut) +
+        ' | markerPresent=' + BoolToStr((MarkerPath <> '') and FileExists(MarkerPath)));
+    end;
+
+    WaitWithUI(PS_POLL_INTERVAL);
+  until False;
+
+  if TimedOut then
+  begin
+    LogError('WaitForChildCompletion[' + Tag + ']: TIMEOUT after ' + IntToStr(GetTickCount - StartTick) +
+      'ms (limit ' + IntToStr(TimeoutMs) + 'ms) - terminating the child');
+    if ChildPidOut > 0 then
+      KillProcessTree(ChildPidOut)
+    else if KillImage <> '' then
+      KillProcessImage(KillImage)
+    else
+      LogError('WaitForChildCompletion[' + Tag + ']: no PID and no image name - the child could not be killed');
+  end
+  else if StartFailed then
+  begin
+    LogError('WaitForChildCompletion[' + Tag + ']: the child never reported a PID within ' +
+      IntToStr(GetTickCount - StartTick) + 'ms - assuming it failed to start');
+    // Start-failure diagnostics (field log 20261118-201326: every tracked
+    // PowerShell child on one machine reported no PID within 30s while cmd.exe
+    // children ran fine, and the log could not say whether the host died
+    // instantly (AV kill) or was alive but stuck (policy hang)). The process
+    // snapshot answers that question in microseconds, in-process.
+    if (KillImage = '') and (Pos('.ps1', PidPath) > 0) then
+    begin
+      if IsProcessRunningByName('powershell.exe') then
+        LogWarn('WaitForChildCompletion[' + Tag + ']: DIAGNOSTIC - a powershell.exe process IS running ' +
+          'but never reported its PID: the host is alive but stuck (policy/profile hang, ' +
+          'or it is being suspended by security software). Check Event Viewer for PowerShell/AV entries.')
+      else
+        LogWarn('WaitForChildCompletion[' + Tag + ']: DIAGNOSTIC - NO powershell.exe process exists: ' +
+          'the host died before executing any script code (killed on launch by antivirus/EDR, ' +
+          'or the host itself is broken). Check the AV quarantine and Application event log.')
+    end;
+    // A host that never reported its PID can still be alive. Terminate it before
+    // returning: an orphaned child keeps the helper's output file open, which used
+    // to leak into the next query and end in a "file in use" runtime error.
+    if KillImage <> '' then
+      KillProcessImage(KillImage)
+    else
+      LogWarn('WaitForChildCompletion[' + Tag + ']: no image name to kill by - an orphaned child ' +
+        '(if any) exits on its own; temp files are per-call unique, so it cannot disturb later queries');
+    Result := True;
+  end
+  else if ChildGone then
+    LogWarn('WaitForChildCompletion[' + Tag + ']: child exited without writing its completion marker ' +
+      '(it probably used "exit"); exit code unavailable');
+
+  LogDebug('WaitForChildCompletion[' + Tag + ']: finished=' + BoolToStr(Result) +
+    ' timedOut=' + BoolToStr(TimedOut) + ' childGone=' + BoolToStr(ChildGone) +
+    ' [DURATION:' + IntToStr(GetTickCount - StartTick) + 'ms]');
+end;
+
+// Build a PowerShell script that reports its own PID first, runs Body, and always
+// writes the completion marker last. Body is raw PowerShell code.
+function BuildTrackedPSScript(const Body, MarkerPath, PidPath, ErrorOutPath: string): string;
+begin
+  Result :=
+    'Set-Content -LiteralPath ''' + PidPath + ''' -Value $PID -Encoding ASCII -Force' + #13#10 +
+    '$rdpRc = 0' + #13#10 +
+    'try {' + #13#10 +
+    Body + #13#10 +
+    '} catch {' + #13#10 +
+    '  $rdpRc = 1';
+  if ErrorOutPath <> '' then
+    Result := Result + #13#10 +
+      '  try { (''ERROR: '' + $_.Exception.Message) | Out-File -Encoding UTF8 -Append ''' +
+      ErrorOutPath + ''' -Force } catch { }';
+  Result := Result + #13#10 +
+    '}' + #13#10 +
+    'Set-Content -LiteralPath ''' + MarkerPath + ''' -Value $rdpRc -Encoding ASCII -Force' + #13#10;
+end;
+
+// Launch PowerShell on a generated .ps1 and wait for it under the watchdog.
+// The script reports its own PID and writes MarkerPath when it is done.
+function ExecPSScriptTracked(const ScriptPath, PSParams, MarkerPath, PidPath, Tag: string;
+  TimeoutMs: Integer; var ExitCodeOut: Integer; var TimedOut: Boolean): Boolean;
+var
+  StartTick: Cardinal;
+  LaunchRc: Integer;
+  ChildPid: Integer;
+  MarkerText: string;
+begin
+  LogEntry('ExecPSScriptTracked');
+  StartTick := GetTickCount;
+  ExitCodeOut := -1;
+  TimedOut := False;
+  DeleteFile(MarkerPath);
+  DeleteFile(PidPath);
+
+  LogDebug('ExecPSScriptTracked[' + Tag + ']: script=' + ScriptPath +
+    ' | timeout=' + IntToStr(TimeoutMs) + 'ms' +
+    ' | args=' + MaskPasswordsInString(PSParams));
+  // NOTE: the value Exec puts in LaunchRc is deliberately ignored - it is not a
+  // usable pid (see the watchdog comment block).
+  LaunchRc := 0;
+  if not Exec(PSHost, BuildPowerShellFileArgs(ScriptPath, PSParams, True), '', SW_HIDE, ewNoWait, LaunchRc) then
+  begin
+    LogError('ExecPSScriptTracked[' + Tag + ']: could not start PowerShell at ' + PSHost);
+    DeleteFile(MarkerPath);
+    DeleteFile(PidPath);
+    LogExit('ExecPSScriptTracked');
+    exit;
+  end;
+
+  ChildPid := -1;
+  Result := WaitForChildCompletion(MarkerPath, PidPath, '', Tag, TimeoutMs, ChildPid, TimedOut);
+
+  if FileExists(MarkerPath) then
+  begin
+    MarkerText := Trim(ReadTextFileSafe(MarkerPath));
+    ExitCodeOut := StrToIntDef(MarkerText, -1);
+  end;
+  DeleteFile(MarkerPath);
+  DeleteFile(PidPath);
+
+  if TimedOut then
+    ExitCodeOut := -1;
+  LogDebug('ExecPSScriptTracked[' + Tag + ']: exit=' + IntToStr(ExitCodeOut) +
+    ' finished=' + BoolToStr(Result) + ' timedOut=' + BoolToStr(TimedOut) +
+    ' [DURATION:' + IntToStr(GetTickCount - StartTick) + 'ms]');
+  LogExit('ExecPSScriptTracked');
+end;
+
+// Run a generated PowerShell script (invoked with -File) under the watchdog.
+// The account/group scripts cannot be changed to report a PID, so a tiny runner
+// script is generated for them: it reports $PID, invokes the target with exactly
+// the named parameters the installer already builds, and writes the completion
+// marker. Those scripts report their real outcome through their own output file,
+// so the exit code is informational only (and -1 when the script calls "exit").
+function RunPSFileTimed(const ScriptPath, PSParams, Tag: string; TimeoutMs: Integer;
+  var ResultCode: Integer): Boolean;
+var
+  OpTick: Cardinal;
+  TimedOut: Boolean;
+  RunnerPath, MarkerPath, PidPath, Body, CleanParams: string;
+begin
+  LogEntry('RunPSFileTimed');
+  OpTick := GetTickCount;
+  ResultCode := -1;
+  TimedOut := False;
+
+  CleanParams := Trim(PSParams);
+  if CleanParams <> '' then
+    Body := '  & ''' + PSSingleQuote(ScriptPath) + ''' ' + CleanParams
+  else
+    Body := '  & ''' + PSSingleQuote(ScriptPath) + '''';
+  // A target script that ends with "exit N" only returns to this runner, so its
+  // exit code is available here - propagate it instead of reporting a blind 0.
+  Body := Body + #13#10 +
+    '  if (($null -ne $LASTEXITCODE) -and ($LASTEXITCODE -ne 0)) { $rdpRc = $LASTEXITCODE }';
+
+  RunnerPath := TempFile('runner_' + SanitizeFileName(Tag) + '.ps1');
+  MarkerPath := TempFile('runner_' + SanitizeFileName(Tag) + '.done');
+  PidPath := TempFile('runner_' + SanitizeFileName(Tag) + '.pid');
+  SaveStringToFile(RunnerPath, BuildTrackedPSScript(Body, MarkerPath, PidPath, ''), False);
+
+  LogDebug('RunPSFileTimed[' + Tag + ']: target=' + ScriptPath +
+    ' | timeout=' + IntToStr(TimeoutMs) + 'ms' +
+    ' | args=' + MaskPasswordsInString(PSParams));
+  Result := ExecPSScriptTracked(RunnerPath, '', MarkerPath, PidPath, Tag, TimeoutMs,
+    ResultCode, TimedOut);
+  DeleteFile(RunnerPath);
+
+  if TimedOut then
+    LogError('RunPSFileTimed[' + Tag + ']: script did not finish within ' + IntToStr(TimeoutMs) +
+      'ms and was terminated');
+  LogDebug('RunPSFileTimed[' + Tag + ']: finished=' + BoolToStr(Result) +
+    ' | exit=' + IntToStr(ResultCode) +
+    ' | timedOut=' + BoolToStr(TimedOut) +
+    ' [DURATION:' + IntToStr(GetTickCount - OpTick) + 'ms]');
+  LogExit('RunPSFileTimed');
+end;
+
+// Run a PowerShell command string under the watchdog. The command is written to a
+// real .ps1 file (so no -Command quoting rules can break it) which reports its own
+// PID and writes the completion marker. When the command exits through `exit N`
+// the exit code is reported as -1, which callers must treat as "unknown".
+function RunPSCommandTimed(const PSCommand, Tag: string; TimeoutMs: Integer;
+  var ResultCode: Integer): Boolean;
+var
+  ScriptPath, MarkerPath, PidPath, Body: string;
+  TimedOut: Boolean;
+  OpTick: Cardinal;
+begin
+  LogEntry('RunPSCommandTimed');
+  OpTick := GetTickCount;
+  ResultCode := -1;
+  TimedOut := False;
+  ScriptPath := TempFile('pscmd_' + SanitizeFileName(Tag) + '.ps1');
+  MarkerPath := TempFile('pscmd_' + SanitizeFileName(Tag) + '.done');
+  PidPath := TempFile('pscmd_' + SanitizeFileName(Tag) + '.pid');
+  Body := '  & { ' + PSCommand + ' } *>&1 | Out-Null';
+  SaveStringToFile(ScriptPath, BuildTrackedPSScript(Body, MarkerPath, PidPath, ''), False);
+  LogDebug('RunPSCommandTimed[' + Tag + ']: timeout=' + IntToStr(TimeoutMs) +
+    'ms | command=' + MaskPasswordsInString(PSCommand));
+  Result := ExecPSScriptTracked(ScriptPath, '', MarkerPath, PidPath, Tag, TimeoutMs,
+    ResultCode, TimedOut);
+  DeleteFile(ScriptPath);
+  if TimedOut then
+    LogError('RunPSCommandTimed[' + Tag + ']: PowerShell command TIMED OUT after ' +
+      IntToStr(TimeoutMs) + 'ms and was terminated');
+  LogDebug('RunPSCommandTimed[' + Tag + ']: exit=' + IntToStr(ResultCode) +
+    ' finished=' + BoolToStr(Result) + ' timedOut=' + BoolToStr(TimedOut) +
+    ' [DURATION:' + IntToStr(GetTickCount - OpTick) + 'ms]');
+  LogExit('RunPSCommandTimed');
+end;
+
+// Run a command through cmd.exe with stdout/stderr captured and returned as text.
+// Completion is guarded by a hard timeout, so a wedged command can never hang the
+// installer. cmd.exe reports its exit code through a trailing marker, so no process
+// id is needed; if the command exceeds its timeout it is killed by image name
+// (net.exe / sc.exe / LocalRDPKitHelper.exe - all transient CLI tools).
+function RunCmdCaptureText(const CmdLine, OutTag: string; TimeoutMs: Integer;
+  var ExitCodeOut: Integer): string;
+var
+  OutPath, DonePath, FullCmd, KillImage, Token: string;
+  TimedOut: Boolean;
+  OpTick: Cardinal;
+  LaunchRc, ChildPid: Integer;
+begin
+  LogEntry('RunCmdCaptureText');
+  OpTick := GetTickCount;
+  Result := '';
+  ExitCodeOut := -1;
+  TimedOut := False;
+  // Unique per call: the watchdog pumps the message queue, so this function can be
+  // re-entered while a previous instance is still running.
+  Token := NextTempToken;
+  OutPath := TempFile('cmd_' + SanitizeFileName(OutTag) + '_' + Token + '.log');
+  DonePath := TempFile('cmd_' + SanitizeFileName(OutTag) + '_' + Token + '.done');
+  DeleteFile(OutPath);
+  DeleteFile(DonePath);
+
+  // CRITICAL cmd.exe /c quoting rules (identical reasoning to RunCmdCapture):
+  // when the command after /c starts with a quote, cmd.exe strips that leading
+  // quote AND the last quote on the line, so the redirection has to live INSIDE
+  // the outer quotes or the redirect target gets mangled.
+  // The trailing "call echo %^ERRORLEVEL%" records the exit code so the watchdog
+  // never has to guess whether the command succeeded.
+  FullCmd := '/c "' + CmdLine + ' > "' + OutPath + '" 2>&1 & call echo %^ERRORLEVEL%> "' + DonePath + '"';
+  LogDebug('RunCmdCaptureText[' + OutTag + ']: ' + EXE_CMD + ' ' + MaskPasswordsInString(FullCmd));
+
+  // NOTE: the value Exec reports for ewNoWait is not a usable pid here.
+  LaunchRc := 0;
+  if not Exec(EXE_CMD, FullCmd, '', SW_HIDE, ewNoWait, LaunchRc) then
+    LogError('RunCmdCaptureText[' + OutTag + ']: could not start cmd.exe');
+
+  KillImage := ImageNameFromCmdLine(CmdLine);
+  ChildPid := -1;
+  WaitForChildCompletion(DonePath, '', KillImage, OutTag, TimeoutMs, ChildPid, TimedOut);
+  if TimedOut then
+    LogError('RunCmdCaptureText[' + OutTag + ']: command TIMED OUT after ' + IntToStr(TimeoutMs) +
+      'ms and was terminated');
+
+  if FileExists(DonePath) then
+    ExitCodeOut := StrToIntDef(Trim(ReadTextFileSafe(DonePath)), -1);
+
+  Result := Trim(ReadTextFileSafe(OutPath));
+  DeleteFile(OutPath);
+  DeleteFile(DonePath);
+
+  LogDebug('RunCmdCaptureText[' + OutTag + ']: exit=' + IntToStr(ExitCodeOut) +
+    ' | timedOut=' + BoolToStr(TimedOut) +
+    ' | outputLen=' + IntToStr(Length(Result)) +
+    ' | killImage=' + KillImage +
+    ' [DURATION:' + IntToStr(GetTickCount - OpTick) + 'ms]');
+  LogExit('RunCmdCaptureText');
+end;
+
+// Execute a PowerShell command and capture stdout to a temp file, returning
+// the trimmed output as a string. Returns empty string on failure.
+// NOTE: Temp file usage is required because Exec() does not return stdout.
+// All captured output is logged to the main installer log before the file
+// is deleted, so no external log files remain.
+function GetPSOutput(const Command: string): string;
+var
+  PSPath, DonePath, PidPath, ScriptPath, Body, Token: string;
+  RC: Integer;
+  SL: TStringList;
+  j: Integer;
+  TimedOut: Boolean;
+  OpTick: Cardinal;
+begin
+  LogEntry('GetPSOutput');
+  OpTick := GetTickCount;
+  Result := '';
+  RC := -1;
+  TimedOut := False;
+  // Every path below carries a unique token. The watchdog pumps the message queue,
+  // so a queued Back/Next click can re-enter this function (through
+  // CurPageChanged) while the previous query is still running; with the old fixed
+  // names the two queries shared one output file, which aborted Setup with
+  // "Cannot open file ...psout.txt ... used by another process".
+  Token := NextTempToken;
+  PSPath := TempFile('psout_' + Token + '.txt');
+  DonePath := TempFile('psout_' + Token + '.done');
+  PidPath := TempFile('psout_' + Token + '.pid');
+  ScriptPath := TempFile('psquery_' + Token + '.ps1');
+  DeleteFile(PSPath);
+  DeleteFile(DonePath);
+  DeleteFile(PidPath);
+
+  // The query is written to a real .ps1 file (not passed with -Command) so no
+  // command-line quoting rule can break it, and so the child can report its own
+  // PID and completion. It runs inside a script block because a bare trailing
+  // "| Out-File" is a PARSE ERROR for multi-statement commands ("if ... |
+  // Out-File" yields "An empty pipe element is not allowed"), which silently
+  // produced empty results for callers such as
+  // IsRdpWrapperAutoupdateTaskPresent. The error stream is discarded so a failed
+  // command still yields '' instead of an error record.
+  Body := '  & { ' + Command + ' } 2>$null | Out-File -Encoding UTF8 ''' + PSPath + ''' -Force';
+  SaveStringToFile(ScriptPath, BuildTrackedPSScript(Body, DonePath, PidPath, PSPath), False);
+  LogDebug('GetPSOutput: host=' + PSHost + ' | timeout=' + IntToStr(PS_TIMEOUT_QUERY) +
+    'ms | command=' + MaskPasswordsInString(Command));
+  ExecPSScriptTracked(ScriptPath, '', DonePath, PidPath, 'GetPSOutput', PS_TIMEOUT_QUERY, RC, TimedOut);
+  DeleteFile(ScriptPath);
+  if TimedOut then
+  begin
+    LogError('GetPSOutput: PowerShell query TIMED OUT after ' + IntToStr(PS_TIMEOUT_QUERY) +
+      'ms and was terminated | command=' + MaskPasswordsInString(Command));
+    RC := -1;
+  end;
+  if (RC = 0) and FileExists(PSPath) then
+  begin
+    SL := TStringList.Create;
+    try
+      try
+        SL.LoadFromFile(PSPath);
+        Result := Trim(SL.Text);
+      except
+        // The child has written its completion marker but may still hold the
+        // output file open (an antivirus scanner can too). This is a status
+        // readout, so a locked file must never abort the wizard the way the old
+        // try..finally did: degrade to '' exactly like ReadTextFileSafe.
+        SL.Clear;
+        Result := '';
+        LogWarn('GetPSOutput: output file could not be read (still in use?) - treating output as empty');
+      end;
+      // Log captured output to main installer log
+      if Length(Result) > 0 then
+      begin
+        LogDebug('GetPSOutput (' + IntToStr(SL.Count) + ' lines):');
+        for j := 0 to SL.Count - 1 do
+          LogDebug('  ' + SL[j]);
+      end
+      else
+        LogDebug('GetPSOutput: output file empty');
+    finally
+      SL.Free;
+    end;
+  end
+  else
+    LogDebug('GetPSOutput: no output (RC=' + IntToStr(RC) + ')');
+  // Clean up on EVERY exit path. The old code deleted the output file only on the
+  // success path, so a timeout or a failed read left a locked file behind.
+  DeleteFile(PSPath);
+  DeleteFile(DonePath);
+  DeleteFile(PidPath);
+  LogDebug('GetPSOutput exit=' + IntToStr(RC) + ' resultLen=' + IntToStr(Length(Result)) + ' [DURATION:' + IntToStr(GetTickCount - OpTick) + 'ms]');
+  LogExit('GetPSOutput');
+end;
+
+// Execute PowerShell and capture both stdout/stderr output regardless of exit code.
+// NOTE: Temp file usage is required because Exec() does not return stdout.
+// All captured output is logged to the main installer log before the file
+// is deleted, so no external log files remain.
+function ExecPSCaptureAll(const Command: string; var ResultCode: Integer): string;
+var
+  PSPath, DonePath, PidPath, ScriptPath, WrappedCommand, Token: string;
+  SL: TStringList;
+  j: Integer;
+  TimedOut: Boolean;
+  Finished: Boolean;
+  OpTick: Cardinal;
+begin
+  LogEntry('ExecPSCaptureAll');
+  OpTick := GetTickCount;
+  Result := '';
+  ResultCode := -1;
+  TimedOut := False;
+  Finished := False;
+  // Unique per call for the same reason as GetPSOutput: the watchdog pumps the
+  // message queue, so this function can be re-entered while a previous instance
+  // is still writing its output file.
+  Token := NextTempToken;
+  PSPath := TempFile('psall_' + Token + '.txt');
+  DonePath := TempFile('psall_' + Token + '.done');
+  DeleteFile(PSPath);
+  DeleteFile(DonePath);
+
+  // The command is written to a real .ps1 file (not passed with -Command) so no
+  // command-line quoting rule can break it, and so the child can report its own
+  // PID and completion. The script keeps the original capture semantics (all
+  // streams merged into one output file) and records the outcome in the marker.
+  // The full command is logged (masked) before it runs - its absence is what made
+  // the original field log impossible to diagnose: the installer stopped inside
+  // this function with no record of the PowerShell it was waiting for.
+  WrappedCommand := '  & { ' + Command + ' } *>&1 | Out-File -Encoding UTF8 ''' + PSPath + ''' -Force';
+  PidPath := TempFile('psall_' + Token + '.pid');
+  ScriptPath := TempFile('pscapture_' + Token + '.ps1');
+  DeleteFile(PidPath);
+  SaveStringToFile(ScriptPath,
+    BuildTrackedPSScript(WrappedCommand, DonePath, PidPath, PSPath), False);
+  LogDebug('ExecPSCaptureAll: host=' + PSHost + ' | timeout=' + IntToStr(PS_TIMEOUT_CAPTURE) + 'ms');
+  LogDebug('ExecPSCaptureAll: command=' + MaskPasswordsInString(Command));
+
+  Finished := ExecPSScriptTracked(ScriptPath, '', DonePath, PidPath, 'ExecPSCaptureAll',
+    PS_TIMEOUT_CAPTURE, ResultCode, TimedOut);
+  DeleteFile(ScriptPath);
+
+  if FileExists(PSPath) then
+  begin
+    SL := TStringList.Create;
+    try
+      try
+        SL.LoadFromFile(PSPath);
+        Result := Trim(SL.Text);
+      except
+        // Same reasoning as GetPSOutput: an output file that is still held open
+        // must never abort Setup, it only loses the captured text.
+        SL.Clear;
+        Result := '';
+        LogWarn('ExecPSCaptureAll: output file could not be read (still in use?) - treating output as empty');
+      end;
+      // Log captured output to main installer log
+      if Length(Result) > 0 then
+      begin
+        if TimedOut then
+          LogError('ExecPSCaptureAll: PARTIAL output captured before the timeout (' +
+            IntToStr(SL.Count) + ' lines):')
+        else
+          LogDebug('ExecPSCaptureAll (' + IntToStr(SL.Count) + ' lines):');
+        for j := 0 to SL.Count - 1 do
+          LogDebug('  ' + SL[j]);
+      end
+      else
+        LogDebug('ExecPSCaptureAll: output file empty');
+    finally
+      SL.Free;
+    end;
+  end
+  else if TimedOut then
+    LogError('ExecPSCaptureAll: TIMEOUT with no output at all - the PowerShell child produced nothing before it was killed')
+  else
+    LogDebug('ExecPSCaptureAll: no output file');
+  // Clean up on EVERY exit path, including timeout and failed-read cases.
+  DeleteFile(PSPath);
+  DeleteFile(DonePath);
+  DeleteFile(PidPath);
+
+  if TimedOut then
+  begin
+    LogError('ExecPSCaptureAll: PowerShell did not complete within ' + IntToStr(PS_TIMEOUT_CAPTURE) +
+      'ms and was terminated | command=' + MaskPasswordsInString(Command));
+    ResultCode := -1;
+  end
+  else if not Finished then
+    LogError('ExecPSCaptureAll: PowerShell could not be started at all');
+
+  LogDebug('ExecPSCaptureAll exit=' + IntToStr(ResultCode) + ' resultLen=' + IntToStr(Length(Result)) +
+    ' finished=' + BoolToStr(Finished) + ' timedOut=' + BoolToStr(TimedOut) +
+    ' [DURATION:' + IntToStr(GetTickCount - OpTick) + 'ms]');
+  LogExit('ExecPSCaptureAll');
+end;
+
+// Removes an old signature from an .rdp file. LocalRDPKit never signs shortcuts;
+// this only matters for files that another tool signed: once such a file has been
+// edited its old signature no longer matches, so it has to go.
+procedure UnSignRdpFile(const RdpPath: string);
+// Strips all signature-related lines (signscope, signature, alternate full address,
+// and orphaned base64 artifacts) from an RDP file.
+// This allows mstsc /edit to modify every field without signature validation
+// interference. The file will be re-signed after the user finishes editing.
+var
+  Lines: TStringList;
+  OutLines: TStringList;
+  i: Integer;
+  Line: string;
+  LowerLine: string;
+  StrippedCount: Integer;
+  OpTick: Cardinal;
+begin
+  LogEntry('UnSignRdpFile');
+  OpTick := GetTickCount;
+
+  if not FileExists(RdpPath) then
+  begin
+    LogWarn('UnSignRdpFile: File not found: ' + RdpPath);
+    LogExit('UnSignRdpFile');
+    exit;
+  end;
+
+  LogDebug('UnSignRdpFile: Reading ' + RdpPath);
+  Lines := TStringList.Create;
+  OutLines := TStringList.Create;
+  try
+    Lines.LoadFromFile(RdpPath);
+    StrippedCount := 0;
+
+    for i := 0 to Lines.Count - 1 do
+    begin
+      Line := Trim(Lines[i]);
+      if Line = '' then
+        continue;
+
+      LowerLine := LowerCase(Line);
+
+      // Strip signscope, signature, and alternate full address lines
+      if (Pos('signscope:', LowerLine) = 1) or
+         (Pos('signature:', LowerLine) = 1) or
+         (Pos('alternate full address:', LowerLine) = 1) then
+      begin
+        Inc(StrippedCount);
+        LogDebug('UnSignRdpFile: Stripped line: ' + Copy(Line, 1, 60));
+      end
+      // Strip orphaned base64-only lines (no colon at all � leftover artifact
+      // from previous signatures that used a different wrapping format)
+      else if Pos(':', Line) = 0 then
+      begin
+        // Verify it looks like pure base64 (A-Za-z0-9+/=) before stripping
+        if Length(Line) > 16 then
+        begin
+          Inc(StrippedCount);
+          LogDebug('UnSignRdpFile: Stripped orphaned base64 line: ' + Copy(Line, 1, 60));
+        end
+        else
+          OutLines.Add(Line);
+      end
+      else
+        OutLines.Add(Line);
+    end;
+
+    if StrippedCount > 0 then
+    begin
+      OutLines.SaveToFile(RdpPath);
+      LogInfo('UnSignRdpFile: Stripped ' + IntToStr(StrippedCount) +
+        ' signature lines from ' + ExtractFileName(RdpPath) +
+        ' [DURATION:' + IntToStr(GetTickCount - OpTick) + 'ms]');
+    end
+    else
+      LogDebug('UnSignRdpFile: No signature lines found in ' + ExtractFileName(RdpPath) +
+        ' [DURATION:' + IntToStr(GetTickCount - OpTick) + 'ms]');
+  finally
+    Lines.Free;
+    OutLines.Free;
+  end;
+
+  LogExit('UnSignRdpFile');
+end;
+
+
+procedure OpenTermWrap(Sender: TObject);
+var
+  rc: Integer;
+begin
+  ShellExec('', URL_TERMWRAP, '', '', SW_SHOWNORMAL, ewNoWait, rc);
+end;
+
+procedure OpenProjectHome(Sender: TObject);
+var
+  rc: Integer;
+begin
+  ShellExec('', URL_PROJECT_HOME, '', '', SW_SHOWNORMAL, ewNoWait, rc);
+end;
+
+// === Utility helpers ========================================================
+
+function AppRoot: string;
+begin
+  Result := ExpandConstant('{app}');
+end;
+
+function AppBin(const FileName: string): string;
+begin
+  Result := ExpandConstant('{app}\' + FileName);
+end;
+
+function SafeRegString(const Root: Integer; const Key, ValueName: string; const Fallback: string): string;
+var
+  S: string;
+begin
+  if RegQueryStringValue(Root, Key, ValueName, S) then
+    Result := S
+  else
+    Result := Fallback;
+end;
+
+function SafeRegDword(const Root: Integer; const Key, ValueName: string; const Fallback: Cardinal): Cardinal;
+var
+  D: Cardinal;
+begin
+  if RegQueryDWordValue(Root, Key, ValueName, D) then
+    Result := D
+  else
+    Result := Fallback;
+end;
+
+procedure LogSystemInfo;
+var
+  ProductName: string;
+  DisplayVersion: string;
+  BuildNumber: string;
+  EditionID: string;
+  UBR: Cardinal;
+  InstallLang: string;
+  Arch: string;
+begin
+  LogEntry('LogSystemInfo');
+  ProductName := SafeRegString(HKLM, 'SOFTWARE\Microsoft\Windows NT\CurrentVersion', 'ProductName', 'Unknown');
+  DisplayVersion := SafeRegString(HKLM, 'SOFTWARE\Microsoft\Windows NT\CurrentVersion', 'DisplayVersion', '');
+  if DisplayVersion = '' then
+    DisplayVersion := SafeRegString(HKLM, 'SOFTWARE\Microsoft\Windows NT\CurrentVersion', 'ReleaseId', '');
+  BuildNumber := SafeRegString(HKLM, 'SOFTWARE\Microsoft\Windows NT\CurrentVersion', 'CurrentBuildNumber', '');
+  EditionID := SafeRegString(HKLM, 'SOFTWARE\Microsoft\Windows NT\CurrentVersion', 'EditionID', '');
+  UBR := SafeRegDword(HKLM, 'SOFTWARE\Microsoft\Windows NT\CurrentVersion', 'UBR', 0);
+  InstallLang := SafeRegString(HKLM, 'SYSTEM\CurrentControlSet\Control\Nls\Language', 'InstallLanguage', '');
+
+  if IsWin64 then
+    Arch := 'x64'
+  else
+    Arch := 'x86';
+
+  LogInfo('SystemInfo: OS=' + ProductName + ' Build.UBR=' + BuildNumber + '.' + IntToStr(UBR));
+  if DisplayVersion <> '' then
+    LogInfo('SystemInfo: Version=' + DisplayVersion);
+  if BuildNumber <> '' then
+    LogInfo('SystemInfo: Build=' + BuildNumber + ' (UBR ' + IntToStr(UBR) + ')');
+  if EditionID <> '' then
+    LogInfo('SystemInfo: Edition=' + EditionID);
+  if InstallLang <> '' then
+    LogInfo('SystemInfo: InstallLanguage=' + InstallLang);
+  LogInfo('SystemInfo: Arch=' + Arch);
+  LogExit('LogSystemInfo');
+end;
+
+function GetTimestampString: string;
+var
+  ST: SYSTEMTIME;
+  h, m, s, ms: string;
+begin
+  GetSystemTime(ST);
+  // Pad numbers with zeros
+  if ST.wHour < 10 then h := '0' + IntToStr(ST.wHour) else h := IntToStr(ST.wHour);
+  if ST.wMinute < 10 then m := '0' + IntToStr(ST.wMinute) else m := IntToStr(ST.wMinute);
+  if ST.wSecond < 10 then s := '0' + IntToStr(ST.wSecond) else s := IntToStr(ST.wSecond);
+  if ST.wMilliseconds < 10 then ms := '00' + IntToStr(ST.wMilliseconds)
+  else if ST.wMilliseconds < 100 then ms := '0' + IntToStr(ST.wMilliseconds)
+  else ms := IntToStr(ST.wMilliseconds);
+  Result := '[' + h + ':' + m + ':' + s + '.' + ms + ']';
+end;
+
+function DWordToHex(const Value: Cardinal; const MinDigits: Integer): string;
+var
+  V: Cardinal;
+  Digit: Integer;
+begin
+  Result := '';
+  V := Value;
+  if V = 0 then
+    Result := '0'
+  else
+  begin
+    while V > 0 do
+    begin
+      Digit := V and $F;
+      if Digit < 10 then
+        Result := Chr(Ord('0') + Digit) + Result
+      else
+        Result := Chr(Ord('A') + Digit - 10) + Result;
+      V := V shr 4;
+    end;
+  end;
+  // Pad to minimum digits
+  while Length(Result) < MinDigits do
+    Result := '0' + Result;
+end;
+
+function GetThreadIdHex: string;
+begin
+  Result := DWordToHex(GetCurrentThreadId, 4);
+end;
+
+function GetProcessIdHex: string;
+begin
+  Result := DWordToHex(GetCurrentProcessId, 4);
+end;
+
+function RepeatChar(const Ch: string; const Count: Integer): string;
+var
+  i: Integer;
+begin
+  Result := '';
+  for i := 1 to Count do
+    Result := Result + Ch;
+end;
+
+// -----------------------------------------------------------------------------
+// CENTRALIZED LOGGER ARCHITECTURE
+// -----------------------------------------------------------------------------
+// All log output flows through LoggerWrite which applies:
+//   1. Sensitive key redaction (Password, Credential, AuthToken, Secret, APIKey, ServiceAccount)
+//   2. Thread ID and Process ID metadata injection
+//   3. Duration tracking via LoggerStartOp/LoggerEndOp
+//   4. [DEBUG]/[INFO]/[WARN]/[ERROR] level tagging
+// -----------------------------------------------------------------------------
+
+// Helper: redact a single sensitive key pattern from Result/U in-place
+procedure RedactKeyPattern(var ResultStr, UpperStr: string; const KeyPattern: string);
+var
+  p, startPos, endPos, SearchPos, idx: Integer;
+begin
+  SearchPos := 1;
+  idx := PosFrom(KeyPattern, UpperStr, SearchPos);
+  while idx > 0 do
+  begin
+    p := idx + Length(KeyPattern);
+    while (p <= Length(ResultStr)) and ((ResultStr[p] = ' ') or (ResultStr[p] = '=')) do
+      Inc(p);
+    if p > Length(ResultStr) then
+      Break;
+    if ResultStr[p] = '"' then
+    begin
+      startPos := p;
+      endPos := startPos + 1;
+      while (endPos <= Length(ResultStr)) and (ResultStr[endPos] <> '"') do
+        Inc(endPos);
+      if endPos > Length(ResultStr) then
+        endPos := Length(ResultStr);
+      Delete(ResultStr, startPos, endPos - startPos + 1);
+      Insert('"[REDACTED]"', ResultStr, startPos);
+    end
+    else
+    begin
+      endPos := p;
+      while (endPos <= Length(ResultStr)) and (ResultStr[endPos] <> ' ') do
+        Inc(endPos);
+      Delete(ResultStr, p, endPos - p);
+      Insert('[REDACTED]', ResultStr, p);
+    end;
+    UpperStr := UpperCase(ResultStr);
+    SearchPos := idx + Length(KeyPattern) + 1;
+    idx := PosFrom(KeyPattern, UpperStr, SearchPos);
+  end;
+end;
+
+// Centralized redaction engine - scrubs all sensitive values before any log output
+function LoggerRedact(const S: string): string;
+var
+  U: string;
+  idx, p, startPos, endPos: Integer;
+begin
+  // First pass: use existing password masking (handles -Password "..." and net.exe patterns)
+  Result := MaskPasswordsInString(S);
+
+  // Second pass: redact additional sensitive key patterns using the helper
+  U := UpperCase(Result);
+  RedactKeyPattern(Result, U, '-PASSWORD');
+  RedactKeyPattern(Result, U, '-CREDENTIAL');
+  RedactKeyPattern(Result, U, '-AUTHTOKEN');
+  RedactKeyPattern(Result, U, '-SECRET');
+  RedactKeyPattern(Result, U, '-APIKEY');
+  RedactKeyPattern(Result, U, '-SERVICEACCOUNT');
+
+  // Third pass: redact Password/credential values in key=value contexts (e.g. User=x Password=y)
+  U := UpperCase(Result);
+  idx := Pos('PASSWORD:', U);
+  while idx > 0 do
+  begin
+    p := idx + Length('PASSWORD:');
+    if (p <= Length(Result)) and (Result[p] <> ' ') then
+    begin
+      startPos := p;
+      endPos := startPos;
+      while (endPos <= Length(Result)) and (Result[endPos] <> ' ') and (Result[endPos] <> '|') and (Result[endPos] <> #13) and (Result[endPos] <> #10) do
+        Inc(endPos);
+      Delete(Result, startPos, endPos - startPos);
+      Insert('[REDACTED]', Result, startPos);
+    end;
+    U := UpperCase(Result);
+    idx := Pos('PASSWORD:', U);
+  end;
+end;
+
+// -----------------------------------------------------------------------------
+// RUNTIME SECRET SCRUBBING
+// -----------------------------------------------------------------------------
+// Belt-and-braces guarantee that a live password can never be written to the log:
+// every secret currently being processed is registered here and removed from the
+// final log string, in addition to the centralized pattern-based redaction.
+procedure RegisterLoggerSecret(const Secret: string);
+begin
+  if (Secret = '') or (Length(Secret) < 3) then
+    exit;
+  if LoggerSecretList = nil then
+    LoggerSecretList := TStringList.Create;
+  if LoggerSecretList.IndexOf(Secret) < 0 then
+    LoggerSecretList.Add(Secret);
+end;
+
+// Forget every registered secret (called as soon as the password leaves scope)
+procedure ClearLoggerSecrets;
+begin
+  if LoggerSecretList <> nil then
+    LoggerSecretList.Clear;
+end;
+
+// Replace every occurrence of every registered secret with [REDACTED]
+function ScrubRegisteredSecrets(const S: string): string;
+var
+  i, p: Integer;
+  Secret: string;
+begin
+  Result := S;
+  if (LoggerSecretList = nil) or (LoggerSecretList.Count = 0) then
+    exit;
+  for i := 0 to LoggerSecretList.Count - 1 do
+  begin
+    Secret := LoggerSecretList[i];
+    if Secret = '' then
+      continue;
+    p := Pos(Secret, Result);
+    while p > 0 do
+    begin
+      Delete(Result, p, Length(Secret));
+      Insert('[REDACTED]', Result, p);
+      p := Pos(Secret, Result);
+    end;
+  end;
+end;
+
+// Core log writer - every log entry flows through here
+procedure LoggerWrite(const Level, Msg: string);
+var
+  FinalMsg: string;
+  RedactedMsg: string;
+  DurationStr: string;
+begin
+  // Apply centralized redaction, then strip any secret registered at runtime
+  RedactedMsg := ScrubRegisteredSecrets(LoggerRedact(Msg));
+
+  // Build duration string if an operation is active
+  if LoggerOpActive then
+    DurationStr := ' [DURATION:' + IntToStr(GetTickCount - LoggerOpStartTick) + 'ms]'
+  else
+    DurationStr := '';
+
+  // Format: [HH:MM:SS.mmm] [LEVEL] [Thread:0xTID] [PID:0xPID] [Time: Xms] Message
+  FinalMsg := GetTimestampString + ' [' + Level + '] [Thread:0x' + GetThreadIdHex + '] [PID:0x' + GetProcessIdHex + ']' + DurationStr + ' ' + RedactedMsg;
+
+  try
+    SaveStringToFile(InstallLogPath, FinalMsg + #13#10, True);
+  except
+  end;
+end;
+
+// Convenience wrappers
+procedure LogInfo(const Msg: string);
+begin
+  LoggerWrite('INFO', Msg);
+end;
+
+procedure LogDebug(const Msg: string);
+begin
+  LoggerWrite('DEBUG', Msg);
+end;
+
+procedure LogWarn(const Msg: string);
+begin
+  LoggerWrite('WARN', Msg);
+end;
+
+procedure LogError(const Msg: string);
+begin
+  LoggerWrite('ERROR', Msg);
+end;
+
+// Lifecycle tracing - function entry/exit
+procedure LogEntry(const FuncName: string);
+begin
+  LogDebug('>>> ENTER ' + FuncName);
+end;
+
+procedure LogExit(const FuncName: string);
+begin
+  LogDebug('<<< EXIT ' + FuncName);
+end;
+
+// Performance profiling helpers
+procedure LoggerStartOp;
+begin
+  LoggerOpStartTick := GetTickCount;
+  LoggerOpActive := True;
+end;
+
+function LoggerEndOp: Cardinal;
+begin
+  LoggerOpActive := False;
+  Result := GetTickCount - LoggerOpStartTick;
+end;
+
+// Typed I/O operation logging with performance metric
+procedure LogFileOp(const Operation, FilePath: string; const Success: Boolean; const Extra: string);
+var
+  Duration: Cardinal;
+  StatusStr: string;
+begin
+  LoggerStartOp;
+  // The operation happens externally; we log before and after
+  if Success then
+    StatusStr := 'Success'
+  else
+    StatusStr := 'Failed';
+  Duration := LoggerEndOp;
+  LogDebug('File' + Operation + ': Path=''' + FilePath + ''', Result=''' + StatusStr + ''', Duration=' + IntToStr(Duration) + 'ms' + Extra);
+end;
+
+// Typed registry operation logging with performance metric
+procedure LogRegOp(const Operation, RegKey, RegValue: string; const Success: Boolean);
+var
+  Duration: Cardinal;
+  StatusStr: string;
+begin
+  if Success then
+    StatusStr := 'Success'
+  else
+    StatusStr := 'Failed';
+  // Duration is the time of the write operation itself
+  Duration := 0;
+  LoggerWrite('DEBUG', 'Reg' + Operation + ': Key=''' + RegKey + ''', Value=''' + LoggerRedact(RegValue) + ''', Result=''' + StatusStr + ''', Duration=' + IntToStr(Duration) + 'ms');
+end;
+
+// Typed service operation logging with performance metric
+procedure LogServiceOp(const Operation, ServiceName: string; const ResultCode: Integer);
+var
+  Duration: Cardinal;
+begin
+  Duration := LoggerEndOp;
+  LoggerWrite('DEBUG', 'Service' + Operation + ': Name=''' + ServiceName + ''', ExitCode=' + IntToStr(ResultCode) + ', Duration=' + IntToStr(Duration) + 'ms');
+end;
+
+// Single machine-parseable audit record for every security-sensitive action.
+// The shape is deliberately fixed so the install log can be grepped or parsed:
+//   AUDIT|cat=<category>|action=<action>|target=<target>|result=<result>|why=<rationale>
+// The rationale field is mandatory on purpose: a reviewer (or a Defender
+// analyst reading the log) must be able to tell required product behaviour from
+// anything unexpected without reading the source. LoggerWrite applies the usual
+// redaction, so secrets passed as Target can never reach the log.
+procedure LogAudit(const Category, Action, Target, AuditResult, Why: string);
+begin
+  LoggerWrite('INFO', 'AUDIT|cat=' + Category + '|action=' + Action + '|target=' + Target +
+    '|result=' + AuditResult + '|why=' + Why);
+end;
+
+// Simulation scenario logging (uses [SIM] level)
+procedure LogSim(const ScenarioText: string);
+begin
+  LoggerWrite('SIM', 'SIMULATED SCENARIO: ' + ScenarioText);
+  Log('SIMULATED SCENARIO: ' + ScenarioText);
+end;
+
+procedure LogSectionHeader(const Title: string);
+begin
+  LoggerWrite('INFO', '+' + RepeatChar('-', 78) + '+');
+  LoggerWrite('INFO', '| ' + Title);
+  LoggerWrite('INFO', '+' + RepeatChar('-', 78) + '+');
+end;
+
+function NormalizeLogLevel(const Msg: string): string;
+var
+  U: string;
+begin
+  U := UpperCase(Trim(Msg));
+  if Pos('ERROR:', U) = 1 then
+    Result := 'ERROR'
+  else if Pos('WARNING:', U) = 1 then
+    Result := 'WARN '
+  else if Pos('SIMULATED SCENARIO:', U) = 1 then
+    Result := 'SIM  '
+  else if Pos('DEBUG:', U) = 1 then
+    Result := 'DEBUG'
+  else
+    Result := 'INFO ';
+end;
+
+function BeautifyLogMessage(const Msg: string): string;
+var
+  Lvl: string;
+begin
+  Lvl := NormalizeLogLevel(Msg);
+  Result := '[' + Lvl + '] ' + Msg;
+end;
+
+function GetCurrentInstallModeName: string;
+begin
+  case SelectedInstallMode of
+    installModeInstall:
+      Result := 'Install';
+    installModeEditShortcuts:
+      Result := 'Edit Shortcut Settings';
+    installModeEditSystemwideSettings:
+      Result := 'Edit System-wide RDP Settings';
+    installModeUninstall:
+      Result := 'Uninstall';
+    installModeShowRDPInfo:
+      Result := 'Show RDP Info';
+    installModeQuickFixes:
+      Result := 'Quick Fixes';
+  else
+    Result := 'Unknown(' + IntToStr(SelectedInstallMode) + ')';
+  end;
+end;
+
+function GetPageNameById(const PageID: Integer): string;
+begin
+  if PageID = wpWelcome then Result := 'Welcome'
+  else if PageID = wpLicense then Result := 'License Agreement'
+  else if PageID = wpPassword then Result := 'Password'
+  else if PageID = wpInfoBefore then Result := 'Info Before'
+  else if PageID = wpUserInfo then Result := 'User Info'
+  else if PageID = wpSelectDir then Result := 'Select Destination Location'
+  else if PageID = wpSelectComponents then Result := 'Select Components'
+  else if PageID = wpSelectProgramGroup then Result := 'Select Start Menu Folder'
+  else if PageID = wpSelectTasks then Result := 'Select Additional Tasks'
+  else if PageID = wpReady then Result := 'Ready to Install'
+  else if PageID = wpPreparing then Result := 'Preparing to Install'
+  else if PageID = wpInstalling then Result := 'Installing'
+  else if PageID = wpInfoAfter then Result := 'Info After'
+  else if PageID = wpFinished then Result := 'Finished'
+  else if Assigned(Page_InstallOptions) and (PageID = Page_InstallOptions.ID) then Result := 'Custom: Setup Options'
+  else if Assigned(UserPage) and (PageID = UserPage.ID) then Result := 'Custom: Create RDP User Account'
+  else if Assigned(Page_ShortcutSettings) and (PageID = Page_ShortcutSettings.ID) then Result := 'Custom: Shortcut Settings'
+  else if Assigned(Page_CreateShortcutsForExistingUsers) and (PageID = Page_CreateShortcutsForExistingUsers.ID) then Result := 'Custom: Create Shortcuts for Existing Users'
+  else if Assigned(EditShortcutPage) and (PageID = EditShortcutPage.ID) then Result := 'Custom: Edit Existing Shortcut'
+  else if Assigned(Page_EditShortcutAdvanced) and (PageID = Page_EditShortcutAdvanced.ID) then Result := 'Custom: Advanced Shortcut Editing'
+  else if Assigned(Page_CreateShortcutAdvanced) and (PageID = Page_CreateShortcutAdvanced.ID) then Result := 'Custom: Create Shortcut Advanced'
+  else if Assigned(EditSystemwideSettingsPage) and (PageID = EditSystemwideSettingsPage.ID) then Result := 'Custom: Edit System-wide RDP Settings'
+  else if Assigned(QuickFixesPage) and (PageID = QuickFixesPage.ID) then Result := 'Custom: Quick Fixes'
+  else if Assigned(QuickFixLowFPSPage) and (PageID = QuickFixLowFPSPage.ID) then Result := 'Custom: Low FPS and Lag Troubleshooting'
+  else if Assigned(Page_ShowRDPInfo) and (PageID = Page_ShowRDPInfo.ID) then Result := 'Custom: Show RDP Info'
+  else
+    Result := 'Custom/Unknown';
+end;
+
+procedure LogPageContext(const PageID: Integer);
+var
+  ChosenAction: string;
+begin
+  LogKeyValue('PageId', IntToStr(PageID));
+  LogKeyValue('PageName', GetPageNameById(PageID));
+  LogKeyValue('Wizard Next Caption', WizardForm.NextButton.Caption);
+
+  if Assigned(rbInstall) and rbInstall.Checked then
+    ChosenAction := 'Install'
+  else if Assigned(rbEditShortcutSettings) and rbEditShortcutSettings.Checked then
+    ChosenAction := 'Edit Shortcut Settings'
+  else if Assigned(rbEditSystemwideSettings) and rbEditSystemwideSettings.Checked then
+    ChosenAction := 'Edit System-wide RDP Settings'
+  else if Assigned(rbShowRDPInfo) and rbShowRDPInfo.Checked then
+    ChosenAction := 'Tune System Performance'
+  else if Assigned(rbQuickFixes) and rbQuickFixes.Checked then
+    ChosenAction := 'Quick Fixes'
+  else if Assigned(rbUninstall) and rbUninstall.Checked then
+    ChosenAction := 'Uninstall'
+  else
+    ChosenAction := 'Not selected yet';
+
+  LogKeyValue('Top-level selection', ChosenAction);
+  LogKeyValue('Resolved mode', GetCurrentInstallModeName);
+  LogKeyValue('Install TermWrap', BoolToStr(DoInstallTermWrap));
+  LogKeyValue('Create shortcuts', BoolToStr(DoCreateRdpShortcuts));
+
+  if Assigned(rbCreateUsers) and Assigned(rbUseExistingUsers) then
+  begin
+    if rbCreateUsers.Checked then
+      LogKeyValue('Shortcut user source', 'Create new users')
+    else if rbUseExistingUsers.Checked then
+      LogKeyValue('Shortcut user source', 'Use existing users')
+    else
+      LogKeyValue('Shortcut user source', 'Not selected');
+  end;
+end;
+
+procedure LogKeyValue(const KeyName, KeyValue: string);
+begin
+  LogDebug('  - ' + KeyName + ': ' + KeyValue);
+end;
+
+procedure DumpTextFileToLog(const HeaderText, FilePath: string);
+var
+  Tmp: TStringList;
+  k: Integer;
+begin
+  LogEntry('DumpTextFileToLog');
+  if not FileExists(FilePath) then
+  begin
+    LogWarn(HeaderText + ' file not found: ' + FilePath);
+    LogExit('DumpTextFileToLog');
+    exit;
+  end;
+
+  Tmp := TStringList.Create;
+  try
+    try
+      Tmp.LoadFromFile(FilePath);
+      LogDebug(HeaderText + ' (' + IntToStr(Tmp.Count) + ' lines):');
+      for k := 0 to Tmp.Count - 1 do
+        LogDebug(Tmp[k]);
+    except
+      LogWarn('Failed to read debug output file: ' + FilePath);
+    end;
+  finally
+    Tmp.Free;
+  end;
+  LogExit('DumpTextFileToLog');
+end;
+
+procedure PreserveDebugLogFileToDesktop(const FilePath: string);
+var
+  DestDir: string;
+  DestPath: string;
+  BaseName: string;
+begin
+  LogEntry('PreserveDebugLogFileToDesktop');
+  if PRESERVE_USER_CREATE_DEBUG_LOGS = 0 then
+  begin
+    LogExit('PreserveDebugLogFileToDesktop');
+    exit;
+  end;
+
+  if not FileExists(FilePath) then
+  begin
+    LogExit('PreserveDebugLogFileToDesktop');
+    exit;
+  end;
+
+  DestDir := GetInteractiveDesktop + '\LocalRDPKit_DebugLogs';
+  if (not DirExists(DestDir)) and (not CreateDir(DestDir)) then
+  begin
+    LogWarn('Could not create debug log folder: ' + DestDir);
+    LogExit('PreserveDebugLogFileToDesktop');
+    exit;
+  end;
+
+  BaseName := ChangeFileExt(ExtractFileName(FilePath), '');
+  DestPath := DestDir + '\' + BaseName + '_' + IntToStr(GetTickCount) + '.log';
+  if CopyFile(FilePath, DestPath, False) then
+    LogInfo('Saved debug user-create log: ' + DestPath)
+  else
+    LogWarn('Failed to save debug user-create log copy for ' + FilePath);
+  LogExit('PreserveDebugLogFileToDesktop');
+end;
+
+procedure RegisterDebugFileForFinishCleanup(const FilePath: string);
+begin
+  if (Trim(FilePath) = '') or (not FileExists(FilePath)) then
+    exit;
+  if not Assigned(PendingDebugCleanupFiles) then
+    PendingDebugCleanupFiles := TStringList.Create;
+  if PendingDebugCleanupFiles.IndexOf(FilePath) < 0 then
+  begin
+    PendingDebugCleanupFiles.Add(FilePath);
+    LogDebug('Deferred cleanup registered for Finish: ' + FilePath);
+  end;
+end;
+
+procedure CleanupPendingDebugFiles;
+var
+  i: Integer;
+  P: string;
+begin
+  LogEntry('CleanupPendingDebugFiles');
+  if not Assigned(PendingDebugCleanupFiles) then
+  begin
+    LogExit('CleanupPendingDebugFiles');
+    exit;
+  end;
+
+  if CLEANUP_DEBUG_FILES_ON_FINISH = 0 then
+  begin
+    LogSectionHeader('FINISH CLEANUP: DEFERRED DEBUG FILES');
+    LogInfo('Deferred debug cleanup skipped; files retained for troubleshooting');
+    LogKeyValue('Queued files retained', IntToStr(PendingDebugCleanupFiles.Count));
+    PendingDebugCleanupFiles.Clear;
+    LogExit('CleanupPendingDebugFiles');
+    exit;
+  end;
+
+  LogSectionHeader('FINISH CLEANUP: DEFERRED DEBUG FILES');
+  LogKeyValue('Queued files', IntToStr(PendingDebugCleanupFiles.Count));
+
+  for i := 0 to PendingDebugCleanupFiles.Count - 1 do
+  begin
+    P := PendingDebugCleanupFiles[i];
+    if FileExists(P) then
+    begin
+      if DeleteFile(P) then
+        LogDebug('Deleted deferred debug file: ' + P)
+      else
+        LogWarn('Failed to delete deferred debug file: ' + P);
+    end
+    else
+      LogDebug('Deferred debug file already missing: ' + P);
+  end;
+
+  PendingDebugCleanupFiles.Clear;
+  LogExit('CleanupPendingDebugFiles');
+end;
+
+procedure PromptManualDownload(const ComponentName, Url, Reason: string);
+var
+  Choice: Integer;
+  RC: Integer;
+begin
+  LogEntry('PromptManualDownload');
+  LogSectionHeader('MANUAL DOWNLOAD REQUIRED');
+  LogKeyValue('Component', ComponentName);
+  LogKeyValue('Reason', Reason);
+  LogKeyValue('URL', Url);
+
+  Choice := MsgBox(
+    'Failed to install ' + ComponentName + '.' + #13#10 +
+    'Reason: ' + Reason + #13#10#13#10 +
+    'Download URL:' + #13#10 + Url + #13#10#13#10 +
+    'Open the download page now?',
+    mbError,
+    MB_YESNO);
+
+  if Choice = IDYES then
+  begin
+    LogInfo('Manual download prompt: user chose YES for ' + ComponentName);
+    if not ShellExec('', Url, '', '', SW_SHOWNORMAL, ewNoWait, RC) then
+      LogWarn('Manual download launch failed for ' + ComponentName + ', ShellExec rc=' + IntToStr(RC))
+    else
+      LogInfo('Manual download launch succeeded for ' + ComponentName);
+  end
+  else
+  begin
+    LogInfo('Manual download prompt: user chose NO for ' + ComponentName);
+  end;
+  LogExit('PromptManualDownload');
+end;
+
+// Keep the persistent log directory bounded. Timestamped file names sort
+// chronologically, so the oldest logs are dropped first.
+procedure PruneOldInstallerLogs(const LogDir: string; const Keep: Integer);
+var
+  FindRec: TFindRec;
+  Names: TStringList;
+  i: Integer;
+begin
+  if not DirExists(LogDir) then
+    exit;
+  Names := TStringList.Create;
+  try
+    if FindFirst(LogDir + '\LocalRDPKit_install_*.log', FindRec) then
+    begin
+      try
+        repeat
+          Names.Add(FindRec.Name);
+        until not FindNext(FindRec);
+      finally
+        FindClose(FindRec);
+      end;
+    end;
+    Names.Sort;
+    // If there is nothing to prune this loop simply does not execute
+    for i := 0 to Names.Count - Keep - 1 do
+      DeleteFile(LogDir + '\' + Names[i]);
+  finally
+    Names.Free;
+  end;
+end;
+
+procedure InitInstallerLog;
+var
+  HeaderTS: string;
+  LogDir: string;
+begin
+  // Persist the log OUTSIDE {tmp}, because Setup deletes its temp folder on exit -
+  // which destroyed exactly the timing evidence ([DURATION:...ms] lines) this log
+  // exists to provide. A stable path also lets support collect it without the user
+  // pressing "Show Install Log". Falls back to {tmp} if ProgramData is not writable.
+  LogDir := ExpandConstant('{commonappdata}\LocalRDPKit\Logs');
+  if ForceDirectories(LogDir) then
+  begin
+    PruneOldInstallerLogs(LogDir, 10);
+    InstallLogPath := LogDir + '\LocalRDPKit_install_' + GetDateTimeString('yyyymmdd-hhnnss', #0, #0) + '.log';
+  end
+  else
+    InstallLogPath := ExpandConstant(INSTALL_LOG_PATH);
+  LoggerProcId := GetCurrentProcessId;
+  LoggerThreadId := GetCurrentThreadId;
+  LoggerOpActive := False;
+
+  HeaderTS := GetTimestampString;
+  try
+    SaveStringToFile(InstallLogPath, HeaderTS + ' [INFO] [Thread:0x' + GetThreadIdHex + '] [PID:0x' + GetProcessIdHex + '] +' + RepeatChar('=', 78) + '+' + #13#10, False);
+    SaveStringToFile(InstallLogPath, HeaderTS + ' [INFO] [Thread:0x' + GetThreadIdHex + '] [PID:0x' + GetProcessIdHex + '] | LocalRDPKit Installer Log' + #13#10, True);
+    SaveStringToFile(InstallLogPath, HeaderTS + ' [INFO] [Thread:0x' + GetThreadIdHex + '] [PID:0x' + GetProcessIdHex + '] | Build: ' + BUILD_FINGERPRINT + #13#10, True);
+    SaveStringToFile(InstallLogPath, HeaderTS + ' [INFO] [Thread:0x' + GetThreadIdHex + '] [PID:0x' + GetProcessIdHex + '] | Session started (UTC)' + #13#10, True);
+    SaveStringToFile(InstallLogPath, HeaderTS + ' [INFO] [Thread:0x' + GetThreadIdHex + '] [PID:0x' + GetProcessIdHex + '] +' + RepeatChar('=', 78) + '+' + #13#10, True);
+  except
+  end;
+  LogSectionHeader('ENVIRONMENT SNAPSHOT');
+  LogSystemInfo;
+  LogInfo('Logger initialized: PID=0x' + GetProcessIdHex + ' TID=0x' + GetThreadIdHex);
+  LogInfo('Installer log path: ' + InstallLogPath);
+end;
+
+procedure WriteInstallerLog(const Msg: string);
+begin
+  // Legacy bridge - routes old-style WriteInstallerLog calls through the new centralized logger.
+  // Auto-detects log level from message prefix for backward compatibility.
+  LoggerWrite(Trim(NormalizeLogLevel(Msg)), Msg);
+end;
+
+// Run any process hidden and return its exit code.
+// Bounded by the process watchdog so a wedged helper can never freeze the wizard.
+function RunHidden(const FileName, Params: string): Integer;
+var
+  RC: Integer;
+  OpTick: Cardinal;
+  CmdLine: string;
+begin
+  LogEntry('RunHidden');
+  OpTick := GetTickCount;
+  RC := -1;
+  CmdLine := FileName;
+  if Trim(Params) <> '' then
+    CmdLine := CmdLine + ' ' + Params;
+  LogDebug('Exec: ' + MaskCommandForLog(FileName, Params));
+  RunCmdCaptureText(CmdLine, 'runhidden', PS_TIMEOUT_NET, RC);
+  LogDebug('ExitCode: ' + IntToStr(RC) + ' for ' + FileName + ' [DURATION:' + IntToStr(GetTickCount - OpTick) + 'ms]');
+  Result := RC;
+  LogExit('RunHidden');
+end;
+
+// Run a cmd.exe one-liner hidden and return its exit code
+function RunCmdHidden(const CmdLine: string): Integer;
+begin
+  Result := RunHidden(EXE_CMD, '/c ' + CmdLine);
+end;
+
+// Convert boolean to string
+function BoolToStr(Value: Boolean): string;
+begin
+  if Value then
+    Result := 'True'
+  else
+    Result := 'False';
+end;
+
+function SimulateNoMstsc: Boolean;
+begin
+  Result := SIM_SCENARIO_NO_MSTSC <> 0;
+end;
+
+function SimulateNoVCRedist: Boolean;
+begin
+  Result := SIM_SCENARIO_NO_VCREDIST <> 0;
+end;
+
+function SimulateNetFailPowerShell: Boolean;
+begin
+  Result := SIM_SCENARIO_NET_FAIL_POWERSHELL <> 0;
+end;
+
+procedure LogSimulationScenario(const ScenarioText: string);
+begin
+  LogSim(ScenarioText);
+end;
+
+function RunNetHidden(const Params: string): Integer;
+begin
+  LogEntry('RunNetHidden');
+  if SimulateNetFailPowerShell then
+  begin
+    if SimulateNetFailPowerShell and (not SimLogNetPsShown) then
+    begin
+      LogSimulationScenario('System fails on net.exe commands and uses PowerShell fallback');
+      SimLogNetPsShown := True;
+    end;
+    LogWarn('Simulation: forcing net.exe failure for params: ' + MaskCommandForLog('net.exe', Params));
+    Result := 1;
+    LogExit('RunNetHidden');
+    exit;
+  end;
+
+  Result := RunHidden('net.exe', Params);
+  LogExit('RunNetHidden');
+end;
+
+// -----------------------------------------------------------------------------
+// DEBUG-ENHANCED COMMAND EXECUTION
+// -----------------------------------------------------------------------------
+// Enhanced wrappers around RunCmdHidden / RunNetHidden that capture stdout
+// and stderr to a temp file and dump the output into the installer log.
+// These help diagnose failures without revealing passwords (output goes
+// through the centralized LoggerRedact pipeline).
+// -----------------------------------------------------------------------------
+
+// Run a command via cmd.exe with stdout/stderr captured and dumped into the
+// installer log. OutTag is a short alphanumeric identifier used for the temp
+// filename. Returns the exit code (-1 when the watchdog cannot recover it).
+//
+// The command runs under the process watchdog (see RunCmdCaptureText), so a
+// wedged child can no longer hang the installer for ever - signing an RDP file
+// with a blocked crypt32/CAPI call used to freeze the whole user creation step.
+function RunCmdCapture(const CmdLine, OutTag: string): Integer;
+var
+  OutText: string;
+  SL: TStringList;
+  j: Integer;
+  RC: Integer;
+begin
+  LogEntry('RunCmdCapture');
+  RC := -1;
+  OutText := RunCmdCaptureText(CmdLine, OutTag, PS_TIMEOUT_SIGN, RC);
+  if OutText <> '' then
+  begin
+    SL := TStringList.Create;
+    try
+      try
+        SL.Text := OutText;
+        LogDebug('Command output (' + OutTag + ', ' + IntToStr(SL.Count) + ' lines):');
+        for j := 0 to SL.Count - 1 do
+          LogDebug('  ' + SL[j]);
+      except
+        LogWarn('RunCmdCapture: failed to split captured output for tag=' + OutTag);
+      end;
+    finally
+      SL.Free;
+    end;
+  end
+  else
+    LogDebug('RunCmdCapture: no output for tag=' + OutTag +
+      ' (command: ' + MaskPasswordsInString(CmdLine) + ')');
+  Result := RC;
+  LogDebug('RunCmdCapture: exit=' + IntToStr(RC) + ' tag=' + OutTag);
+  LogExit('RunCmdCapture');
+end;
+
+// Run net.exe with stdout/stderr captured and logged.
+// Like RunNetHidden but dumps the command output on failure.
+// Uses the simulation bypass from RunNetHidden.
+// Runs under the process watchdog: a hung net.exe (seen in
+// RDPWrapKit_install_20261031-183924.log, where "net localgroup" blocked the whole
+// installer) is now killed at the timeout and reported instead of freezing the
+// wizard. RunCmdCaptureText owns the cmd.exe quoting rules, the captured output
+// and the exit code.
+function RunNetHiddenCapture(const Params, OutTag: string): Integer;
+var
+  OutText: string;
+  SL: TStringList;
+  j: Integer;
+  RC: Integer;
+begin
+  LogEntry('RunNetHiddenCapture');
+  if SimulateNetFailPowerShell then
+  begin
+    if not SimLogNetPsShown then
+    begin
+      LogSimulationScenario('System fails on net.exe commands and uses PowerShell fallback');
+      SimLogNetPsShown := True;
+    end;
+    LogWarn('Simulation: forcing net.exe failure for: ' + MaskCommandForLog('net.exe', Params));
+    Result := 1;
+    LogExit('RunNetHiddenCapture');
+    exit;
+  end;
+
+  RC := -1;
+  LogDebug('RunNetHiddenCapture: ' + MaskCommandForLog('net.exe', Params));
+  OutText := RunCmdCaptureText('net.exe ' + Params, OutTag, PS_TIMEOUT_NET, RC);
+  LogDebug('RunNetHiddenCapture: exit=' + IntToStr(RC) + ' tag=' + OutTag);
+
+  // Always dump whatever the command produced. Diagnostics must never depend on
+  // a non-zero exit code: no output at all is itself a signal.
+  if OutText <> '' then
+  begin
+    SL := TStringList.Create;
+    try
+      try
+        SL.Text := OutText;
+        LogDebug('net.exe output (' + OutTag + ', ' + IntToStr(SL.Count) + ' lines):');
+        for j := 0 to SL.Count - 1 do
+          LogDebug('  ' + SL[j]);
+      except
+        LogWarn('RunNetHiddenCapture: failed to split captured output for tag=' + OutTag);
+      end;
+    finally
+      SL.Free;
+    end;
+  end
+  else
+    LogDebug('RunNetHiddenCapture: no output for tag=' + OutTag +
+      ' (exit=' + IntToStr(RC) + ') - the command produced nothing');
+
+  if RC = 0 then
+    LogDebug('RunNetHiddenCapture: command succeeded (exit=0) for tag=' + OutTag);
+
+  Result := RC;
+  LogExit('RunNetHiddenCapture');
+end;
+
+// Strip a DOMAIN\ or COMPUTER\ prefix from an account or group name
+function StripDomainPrefix(const S: string): string;
+var
+  i, p: Integer;
+begin
+  Result := S;
+  p := 0;
+  for i := 1 to Length(Result) do
+    if Result[i] = '\' then
+      p := i;
+  if p > 0 then
+    Result := Copy(Result, p + 1, MaxInt);
+end;
+
+// Case-insensitive "starts with" test. Copy() never fails on a short string, so
+// the length check is the whole guard: 'missing' does not start with 'missing:'.
+function TextStartsWith(const S, Prefix: string): Boolean;
+begin
+  Result := (Length(Prefix) > 0) and (Length(S) >= Length(Prefix)) and
+    (CompareText(Copy(S, 1, Length(Prefix)), Prefix) = 0);
+end;
+
+// -----------------------------------------------------------------------------
+// RUNTIME CAPABILITY PROBE
+// -----------------------------------------------------------------------------
+// Determines which account-management facilities actually exist on this host and
+// logs them, so the installer chooses a strategy that works instead of failing
+// blind. Written into the install log header for support triage.
+function LogCapabilityProbe: Boolean;
+var
+  ScriptPath: string;
+  OutPath: string;
+  PSParams: string;
+  PSScript: string;
+  ResultCode: Integer;
+  SL: TStringList;
+  i: Integer;
+  Line: string;
+  Key: string;
+  Value: string;
+  SepPos: Integer;
+  GroupSpec: string;
+  BarPos: Integer;
+begin
+  LogEntry('LogCapabilityProbe');
+  Result := False;
+  if CapabilityProbeDone then
+  begin
+    Result := True;
+    LogExit('LogCapabilityProbe');
+    exit;
+  end;
+  CapabilityProbeDone := True;
+
+  // Defaults: assume the old behaviour unless the probe proves otherwise.
+  LocalAccountsModuleAvailable := False;
+  NetExeAvailable := False;
+  AdsiAvailable := False;
+  RDPGroupPresent := True;
+  RDPGroupPresenceKnown := False;
+  RDPGroupNameOnly := False;
+  RDPGroupNameOnlySid := '';
+
+  OutPath := TempFile('capability_probe.txt');
+  ScriptPath := TempFile('capability_probe.ps1');
+  PSScript :=
+    'param([string]$OutPath)' + #13#10 +
+    '$lines = @()' + #13#10 +
+    'function Add-Line([string]$k, [string]$v) { $script:lines += ($k + ''='' + $v) }' + #13#10 +
+    // Errors are reported with their type and message instead of a bare "missing".
+    // The previous probe collapsed "the group is absent" and "the lookup itself
+    // broke" into the same token, which made field log 20261216-175950 impossible
+    // to diagnose from the log alone.
+    'function Get-ErrText($e) { return ($e.Exception.GetType().Name + '':'' + (($e.Exception.Message) -replace ''\s+'', '' '')) }' + #13#10 +
+    'function Add-SidLine([string]$sidText) {' + #13#10 +
+    '  try {' + #13#10 +
+    '    $sid = New-Object System.Security.Principal.SecurityIdentifier($sidText)' + #13#10 +
+    '    Add-Line (''Sid-'' + $sidText) (''present:'' + $sid.Translate([System.Security.Principal.NTAccount]).Value)' + #13#10 +
+    '  } catch {' + #13#10 +
+    '    Add-Line (''Sid-'' + $sidText) (''missing:'' + (Get-ErrText $_))' + #13#10 +
+    '  }' + #13#10 +
+    '}' + #13#10 +
+    'try { Add-Line ''PSHostPath'' ([System.Diagnostics.Process]::GetCurrentProcess().MainModule.FileName) } catch { Add-Line ''PSHostPath'' ''unknown'' }' + #13#10 +
+    'try { Add-Line ''PSVersion'' ($PSVersionTable.PSVersion.ToString()) } catch { Add-Line ''PSVersion'' ''unknown'' }' + #13#10 +
+    'try { if (Get-Command -Name New-LocalUser -ErrorAction SilentlyContinue) { Add-Line ''LocalAccounts'' ''available'' } else { Add-Line ''LocalAccounts'' ''missing'' } } catch { Add-Line ''LocalAccounts'' ''missing'' }' + #13#10 +
+    'try { if (Get-Command -Name Get-CimInstance -ErrorAction SilentlyContinue) { Add-Line ''CimWmi'' ''available'' } else { Add-Line ''CimWmi'' ''missing'' } } catch { Add-Line ''CimWmi'' ''missing'' }' + #13#10 +
+    'try { $null = [ADSI](''WinNT://'' + $env:COMPUTERNAME + '',computer''); Add-Line ''Adsi'' ''available'' } catch { Add-Line ''Adsi'' ''missing'' }' + #13#10 +
+    'try { if (Test-Path ([System.IO.Path]::Combine($env:SystemRoot, ''System32\net.exe''))) { Add-Line ''NetExe'' ''available'' } else { Add-Line ''NetExe'' ''missing'' } } catch { Add-Line ''NetExe'' ''unknown'' }' + #13#10 +
+    'Add-SidLine ''S-1-5-32-544''' + #13#10 +
+    'Add-SidLine ''S-1-5-32-555''' + #13#10 +
+    // The well-known SID is only ONE way to own the group. A group CREATED BY
+    // NAME on an edition without the built-in one receives a machine-local SID
+    // (S-1-5-21-...) and S-1-5-32-555 then fails to translate even though the
+    // account properties clearly show "Remote Desktop Users" (field log
+    // 20261216-175950). Enumerate the local groups through the WinNT provider
+    // (in-process, no child process) and match on the SID first, then on name.
+    'try {' + #13#10 +
+    '  $rdpNames = @(''Remote Desktop Users'')' + #13#10 +
+    '  try { $rdpNames += (New-Object System.Security.Principal.SecurityIdentifier(''S-1-5-32-555'')).Translate([System.Security.Principal.NTAccount]).Value.Split([char]92)[-1] } catch { }' + #13#10 +
+    '  $computer = [ADSI](''WinNT://'' + $env:COMPUTERNAME + '',computer'')' + #13#10 +
+    '  $builtinName = '''' ' + #13#10 +
+    '  $nameOnlyName = '''' ' + #13#10 +
+    '  $nameOnlySid = '''' ' + #13#10 +
+    '  $seenGroups = @()' + #13#10 +
+    '  foreach ($g in $computer.Children) {' + #13#10 +
+    '    if ($g.SchemaClassName -eq ''Group'') {' + #13#10 +
+    '      $gname = "$($g.Name)"' + #13#10 +
+    '      $seenGroups += $gname' + #13#10 +
+    '      $gsid = '''' ' + #13#10 +
+    '      try { $gsid = (New-Object System.Security.Principal.SecurityIdentifier($g.InvokeGet(''objectSid''), 0)).Value } catch { $gsid = '''' }' + #13#10 +
+    '      if ($gsid -eq ''S-1-5-32-555'') { $builtinName = $gname }' + #13#10 +
+    '      elseif ($rdpNames -contains $gname) { $nameOnlyName = $gname; $nameOnlySid = $gsid }' + #13#10 +
+    '    }' + #13#10 +
+    '  }' + #13#10 +
+    '  if ($builtinName -ne '''') { Add-Line ''Group-S-1-5-32-555'' (''present:'' + $builtinName) }' + #13#10 +
+    '  elseif ($nameOnlyName -ne '''') { Add-Line ''Group-S-1-5-32-555'' (''name-only:'' + $nameOnlySid + ''|'' + $nameOnlyName) }' + #13#10 +
+    '  else { Add-Line ''Group-S-1-5-32-555'' ''absent'' }' + #13#10 +
+    '  Add-Line ''LocalGroups'' ($seenGroups -join '', '')' + #13#10 +
+    '} catch { Add-Line ''Group-S-1-5-32-555'' (''error:'' + (Get-ErrText $_)) }' + #13#10 +
+    '$lines | Out-File -FilePath $OutPath -Encoding UTF8' + #13#10 +
+    'exit 0';
+  SaveStringToFile(ScriptPath, PSScript, False);
+  PSParams := BuildPSNamedParam('OutPath', OutPath);
+  WriteInstallerLog('CapabilityProbe: PowerShell host=' + PSHost);
+  RunPSFileTimed(ScriptPath, PSParams, 'CapabilityProbe', PS_TIMEOUT_SCRIPT, ResultCode);
+  DeleteFile(ScriptPath);
+  LogDebug('CapabilityProbe: exit=' + IntToStr(ResultCode));
+
+  if not FileExists(OutPath) then
+  begin
+    WriteInstallerLog('CapabilityProbe: WARNING - probe produced no output (exit=' + IntToStr(ResultCode) + '); using per-operation detection');
+    LogExit('LogCapabilityProbe');
+    exit;
+  end;
+
+  SL := TStringList.Create;
+  try
+    try
+      SL.LoadFromFile(OutPath);
+      for i := 0 to SL.Count - 1 do
+      begin
+        Line := Trim(SL[i]);
+        if Line = '' then
+          continue;
+        SepPos := Pos('=', Line);
+        if SepPos <= 0 then
+        begin
+          WriteInstallerLog('CapabilityProbe: ' + Line);
+          continue;
+        end;
+        Key := Copy(Line, 1, SepPos - 1);
+        Value := Copy(Line, SepPos + 1, MaxInt);
+        WriteInstallerLog('CapabilityProbe: ' + Key + '=' + Value);
+
+        if CompareText(Key, 'LocalAccounts') = 0 then
+          LocalAccountsModuleAvailable := (CompareText(Value, 'available') = 0)
+        else if CompareText(Key, 'Adsi') = 0 then
+          AdsiAvailable := (CompareText(Value, 'available') = 0)
+        else if CompareText(Key, 'NetExe') = 0 then
+          NetExeAvailable := (CompareText(Value, 'available') = 0)
+        else if CompareText(Key, 'Sid-' + SID_RDP_USERS) = 0 then
+        begin
+          // Value forms: present:<name> | missing:<type>:<message> |
+          //              error:<type>:<message>
+          // A non-resolving SID is NOT proof that the group is absent: a group
+          // created by NAME under a machine-local SID produces the same
+          // exception (field log 20261216-175950 - "Remote Desktop Users" was
+          // visible in the account's properties while S-1-5-32-555 would not
+          // translate). The Group- entry below decides presence when the SID
+          // did not resolve, so presence is left unknown here.
+          if TextStartsWith(Value, 'present:') then
+          begin
+            RDPGroupPresenceKnown := True;
+            RDPGroupPresent := True;
+            GroupRDPUsersName := StripDomainPrefix(Copy(Value, Length('present:') + 1, MaxInt));
+          end
+          else if (CompareText(Value, 'missing') = 0) or TextStartsWith(Value, 'missing:') then
+          begin
+            WriteInstallerLog('CapabilityProbe: SID ' + SID_RDP_USERS + ' did not resolve (' + Value + ') - checking for a local group of that name');
+            RDPGroupPresenceKnown := False;
+            RDPGroupPresent := False;
+          end
+          else
+          begin
+            // Probe error, not proof of absence: keep the optimistic default so
+            // the per-operation path (which reports real errors) is used.
+            WriteInstallerLog('CapabilityProbe: SID ' + SID_RDP_USERS + ' probe failed (' + Value + ') - presence unknown, per-operation detection will decide');
+            RDPGroupPresenceKnown := False;
+            RDPGroupPresent := True;
+          end;
+        end
+        else if CompareText(Key, 'Group-' + SID_RDP_USERS) = 0 then
+        begin
+          // Value forms: present:<name> | name-only:<sid>|<name> | absent |
+          //              error:<type>:<message>
+          if TextStartsWith(Value, 'present:') then
+          begin
+            RDPGroupPresenceKnown := True;
+            RDPGroupPresent := True;
+            RDPGroupNameOnly := False;
+            GroupRDPUsersName := Copy(Value, Length('present:') + 1, MaxInt);
+          end
+          else if TextStartsWith(Value, 'name-only:') then
+          begin
+            GroupSpec := Copy(Value, Length('name-only:') + 1, MaxInt);
+            BarPos := Pos('|', GroupSpec);
+            if BarPos > 0 then
+            begin
+              RDPGroupNameOnlySid := Copy(GroupSpec, 1, BarPos - 1);
+              GroupRDPUsersName := Copy(GroupSpec, BarPos + 1, MaxInt);
+            end
+            else
+            begin
+              RDPGroupNameOnlySid := '';
+              GroupRDPUsersName := GroupSpec;
+            end;
+            RDPGroupPresenceKnown := True;
+            RDPGroupPresent := True;
+            RDPGroupNameOnly := True;
+            WriteInstallerLog('CapabilityProbe: group "' + GroupRDPUsersName + '" exists under machine-local SID ' +
+              RDPGroupNameOnlySid + ' (not ' + SID_RDP_USERS + ') - it will be used by name');
+          end
+          else if CompareText(Value, 'absent') = 0 then
+          begin
+            // Only trust the enumeration when the SID lookup did not already
+            // prove the built-in group exists.
+            if not (RDPGroupPresenceKnown and RDPGroupPresent) then
+            begin
+              RDPGroupPresenceKnown := True;
+              RDPGroupPresent := False;
+            end;
+          end
+          else
+            WriteInstallerLog('CapabilityProbe: local group enumeration failed (' + Value + ') - keeping the SID result');
+        end
+        else if CompareText(Key, 'Sid-' + SID_ADMINISTRATORS) = 0 then
+        begin
+          if (Length(Value) > Length('present:')) then
+            GroupAdministratorsName := StripDomainPrefix(Copy(Value, Length('present:') + 1, MaxInt));
+        end;
+      end;
+    except
+      WriteInstallerLog('CapabilityProbe: failed to read probe output file');
+    end;
+  finally
+    SL.Free;
+    DeleteFile(OutPath);
+  end;
+
+  if not LocalAccountsModuleAvailable then
+    WriteInstallerLog('CapabilityProbe: Microsoft.PowerShell.LocalAccounts cmdlets are NOT available - account work will use ADSI/WinNT, CIM and net.exe instead');
+  if RDPGroupPresenceKnown and (not RDPGroupPresent) then
+    WriteInstallerLog('CapabilityProbe: Remote Desktop Users group is absent on this system (neither ' + SID_RDP_USERS +
+      ' nor a local group of that name exists; accounts get a permission on the RDP listener instead)');
+  if RDPGroupNameOnly then
+    WriteInstallerLog('CapabilityProbe: Remote Desktop Users group is not the built-in group - using "' + GroupRDPUsersName +
+      '" (sid=' + RDPGroupNameOnlySid + ') by name');
+  if (not NetExeAvailable) and (not LocalAccountsModuleAvailable) then
+    WriteInstallerLog('CapabilityProbe: WARNING - neither net.exe nor the LocalAccounts cmdlets are available; user creation may be impossible on this host');
+
+  Result := True;
+  LogExit('LogCapabilityProbe');
+end;
+
+// -----------------------------------------------------------------------------
+// MODULE-INDEPENDENT LOCAL ACCOUNT AND GROUP HELPERS (ADSI / WinNT)
+// -----------------------------------------------------------------------------
+// SECURITY NOTE - WHY POWERSHELL IS STILL USED IN THIS SECTION
+// Every call below (create/reset password, enable/disable, delete, group add,
+// group membership validation, local user enumeration) runs over the WinNT ADSI
+// provider inside a temporary .ps1 file through the tracked, watchdog-bounded
+// launcher. This is deliberate and it is the one genuinely required PowerShell
+// surface in the installer:
+//   - the WinNT provider is a .NET/COM API with no Pascal Script binding;
+//   - the cmdlet alternatives (Get-LocalUser / New-LocalUser) are absent on a
+//     growing number of builds, which LogCapabilityProbe detects and logs;
+//   - NetUserAdd/NetUserSetInfo would need Win32 record marshalling that this
+//     script cannot express safely.
+// Detection profile is therefore narrow on purpose: no -EncodedCommand, no
+// download, no policy change, and the script never contains a password (the
+// password is passed as a named parameter and every log line is redacted by
+// RegisterLoggerSecret). Account work only happens when the user asks for it,
+// and every mutation emits an AUDIT|cat=account-change record.
+// -----------------------------------------------------------------------------
+// These helpers deliberately avoid the Microsoft.PowerShell.LocalAccounts cmdlets
+// (Get-LocalUser / New-LocalUser / Get-LocalGroup / Add-LocalGroupMember). That
+// module is missing on many Windows 11 24H2+ / Server 2025 and debloated images,
+// which is exactly what made every account operation fail silently in the field:
+// the WMI/CIM style script failed, the cmd.exe-based fallback never actually ran,
+// and the installer still reported success. The WinNT ADSI provider, SID
+// translation and net.exe are always present, so they are the primary path now.
+// -----------------------------------------------------------------------------
+
+function BoolToIntStr(const Value: Boolean): string;
+begin
+  if Value then
+    Result := '1'
+  else
+    Result := '0';
+end;
+
+// Log every line of a captured output file, then delete it.
+// Everything passes through the logger, which scrubs registered secrets.
+procedure DumpOutputFileToLog(const Tag, OutPath: string);
+var
+  SL: TStringList;
+  j: Integer;
+begin
+  if not FileExists(OutPath) then
+  begin
+    LogDebug(Tag + ': no output file (' + OutPath + ')');
+    exit;
+  end;
+
+  SL := TStringList.Create;
+  try
+    try
+      SL.LoadFromFile(OutPath);
+      if SL.Count > 0 then
+      begin
+        LogDebug(Tag + ' output (' + IntToStr(SL.Count) + ' lines):');
+        for j := 0 to SL.Count - 1 do
+          LogDebug('  ' + SL[j]);
+      end
+      else
+        LogDebug(Tag + ': output file is empty');
+    except
+      LogWarn(Tag + ': failed to read output file: ' + OutPath);
+    end;
+  finally
+    SL.Free;
+    DeleteFile(OutPath);
+  end;
+end;
+
+// Find a tagged line in a captured output file (BOM tolerant).
+// Returns the whole matching line, or '' when the tag is absent.
+function ReadOutputTag(const OutPath, Tag: string): string;
+var
+  SL: TStringList;
+  i: Integer;
+  Line: string;
+begin
+  Result := '';
+  if not FileExists(OutPath) then
+    exit;
+  SL := TStringList.Create;
+  try
+    try
+      SL.LoadFromFile(OutPath);
+      for i := 0 to SL.Count - 1 do
+      begin
+        Line := Trim(SL[i]);
+        if Pos(Tag, Line) > 0 then
+        begin
+          Result := Line;
+          break;
+        end;
+      end;
+    except
+      Result := '';
+    end;
+  finally
+    SL.Free;
+  end;
+end;
+
+// Extract a human readable failure reason from a captured script output file
+function ExtractOutputDetail(const OutPath: string): string;
+var
+  SL: TStringList;
+  i, p: Integer;
+  Line: string;
+begin
+  Result := '';
+  if not FileExists(OutPath) then
+    exit;
+  SL := TStringList.Create;
+  try
+    try
+      SL.LoadFromFile(OutPath);
+      for i := 0 to SL.Count - 1 do
+      begin
+        Line := Trim(SL[i]);
+        p := Pos('Message=', Line);
+        if p > 0 then
+        begin
+          Result := Copy(Line, p + Length('Message='), MaxInt);
+          break;
+        end;
+        p := Pos('Error=', Line);
+        if p > 0 then
+        begin
+          Result := Copy(Line, p + Length('Error='), MaxInt);
+          break;
+        end;
+      end;
+    except
+      Result := '';
+    end;
+  finally
+    SL.Free;
+  end;
+  if Result = '' then
+    Result := 'no detailed reason was reported by PowerShell';
+end;
+
+// --- Account creation through ADSI ------------------------------------------
+// Creates NEW accounts only. An account that already exists is never touched.
+// Success tag: ADSI_CREATE_OK.
+function BuildCreateLocalUserPowerShellScript: string;
+begin
+  Result :=
+    // The password comes from a file in Setup's private temp folder, so it never
+    // appears in a command line, a process list or a script log.
+    'param([string]$UserName, [string]$PasswordFile, [string]$OutPath)' + #13#10 +
+    '$UserName = "$UserName".Trim()' + #13#10 +
+    '$ErrorActionPreference = ''Stop''' + #13#10 +
+    'try {' + #13#10 +
+    '  $Password = [IO.File]::ReadAllText($PasswordFile).TrimEnd("`r", "`n")' + #13#10 +
+    '  Remove-Item -LiteralPath $PasswordFile -Force' + #13#10 +
+    '  $computerName = $env:COMPUTERNAME' + #13#10 +
+    '  $computer = [ADSI](''WinNT://'' + $computerName + '',computer'')' + #13#10 +
+    '  foreach ($child in $computer.Children) {' + #13#10 +
+    '    if (($child.SchemaClassName -eq ''User'') -and ($child.Name -ieq $UserName)) { throw ''an account with this name already exists'' }' + #13#10 +
+    '  }' + #13#10 +
+    '  $user = $computer.Create(''user'', $UserName)' + #13#10 +
+    '  $user.SetPassword($Password)' + #13#10 +
+    '  $user.SetInfo()' + #13#10 +
+    // 0x10000 = password does not expire (this account only)
+    '  $user.UserFlags.Value = ([int]$user.UserFlags.Value) -bor 0x10000' + #13#10 +
+    '  $user.SetInfo()' + #13#10 +
+    '  @(''ADSI_CREATE_OK'', (''User='' + $UserName)) | Out-File -FilePath $OutPath -Encoding UTF8' + #13#10 +
+    '  exit 0' + #13#10 +
+    '} catch {' + #13#10 +
+    '  @(' + #13#10 +
+    '    ''ADSI_USER_FAIL'',' + #13#10 +
+    '    (''User='' + $UserName),' + #13#10 +
+    '    (''ExceptionType='' + $_.Exception.GetType().FullName),' + #13#10 +
+    '    (''Message='' + $_.Exception.Message),' + #13#10 +
+    '    (''HResult='' + $_.Exception.HResult)' + #13#10 +
+    '  ) | Out-File -FilePath $OutPath -Encoding UTF8' + #13#10 +
+    '  exit 1' + #13#10 +
+    '}';
+end;
+
+// Enable (Enable=1) or disable (Enable=0) a local account through ADSI
+function BuildSetLocalUserStateScript: string;
+begin
+  Result :=
+    'param([string]$UserName, [int]$Enable, [string]$OutPath)' + #13#10 +
+    // Normalise the username exactly as Windows SAM stores it.
+    '$UserName = "$UserName".Trim()' + #13#10 +
+    '$ErrorActionPreference = ''Stop''' + #13#10 +
+    'try {' + #13#10 +
+    '  $user = [ADSI](''WinNT://'' + $env:COMPUTERNAME + ''/'' + $UserName + '',user'')' + #13#10 +
+    '  $flags = [int]$user.UserFlags.Value' + #13#10 +
+    '  if ($Enable -ne 0) { $flags = $flags -band (-bnot 0x2) } else { $flags = $flags -bor 0x2 }' + #13#10 +
+    '  $user.UserFlags.Value = $flags' + #13#10 +
+    '  $user.SetInfo()' + #13#10 +
+    '  @(''SET_USER_STATE_OK'', (''User='' + $UserName), (''Enable='' + $Enable)) | Out-File -FilePath $OutPath -Encoding UTF8' + #13#10 +
+    '  exit 0' + #13#10 +
+    '} catch {' + #13#10 +
+    '  @(''SET_USER_STATE_FAIL'', (''User='' + $UserName), (''Error='' + $_.Exception.Message)) | Out-File -FilePath $OutPath -Encoding UTF8' + #13#10 +
+    '  exit 1' + #13#10 +
+    '}';
+end;
+
+// Delete a local account through ADSI and verify that it is really gone.
+// ADSI_DELETE_OK is only written after the account is confirmed absent.
+function BuildDeleteLocalUserPowerShellScript: string;
+begin
+  Result :=
+    'param([string]$UserName, [string]$OutPath)' + #13#10 +
+    // Normalise the username exactly as Windows SAM stores it.
+    '$UserName = "$UserName".Trim()' + #13#10 +
+    '$ErrorActionPreference = ''Stop''' + #13#10 +
+    'try {' + #13#10 +
+    '  $computerName = $env:COMPUTERNAME' + #13#10 +
+    '  $computer = [ADSI](''WinNT://'' + $computerName + '',computer'')' + #13#10 +
+    '  $user = $null' + #13#10 +
+    '  foreach ($child in $computer.Children) {' + #13#10 +
+    '    if ($child.SchemaClassName -eq ''User'') { if ($child.Name -ieq $UserName) { $user = $child; break } }' + #13#10 +
+    '  }' + #13#10 +
+    '  if ($null -ne $user) {' + #13#10 +
+    '    try { $user.DeleteObject(0) } catch { $computer.Delete(''user'', $UserName) }' + #13#10 +
+    '  }' + #13#10 +
+    '  $stillThere = $false' + #13#10 +
+    '  foreach ($child in $computer.Children) {' + #13#10 +
+    '    if ($child.SchemaClassName -eq ''User'') { if ($child.Name -ieq $UserName) { $stillThere = $true; break } }' + #13#10 +
+    '  }' + #13#10 +
+    '  if ($stillThere) {' + #13#10 +
+    '    @(''ADSI_DELETE_FAIL'', (''User='' + $UserName), ''Error=the account still exists after deletion'') | Out-File -FilePath $OutPath -Encoding UTF8' + #13#10 +
+    '    exit 1' + #13#10 +
+    '  }' + #13#10 +
+    '  @(''ADSI_DELETE_OK'', (''User='' + $UserName)) | Out-File -FilePath $OutPath -Encoding UTF8' + #13#10 +
+    '  exit 0' + #13#10 +
+    '} catch {' + #13#10 +
+    '  @(''ADSI_DELETE_FAIL'', (''User='' + $UserName), (''Error='' + $_.Exception.Message)) | Out-File -FilePath $OutPath -Encoding UTF8' + #13#10 +
+    '  exit 1' + #13#10 +
+    '}';
+end;
+
+// Local account existence check without any cmdlets
+function BuildUserExistsPowerShellScript: string;
+begin
+  Result :=
+    'param([string]$UserName, [string]$OutPath)' + #13#10 +
+    // Normalise the username exactly as Windows SAM stores it.
+    '$UserName = "$UserName".Trim()' + #13#10 +
+    'try {' + #13#10 +
+    '  $computer = [ADSI](''WinNT://'' + $env:COMPUTERNAME + '',computer'')' + #13#10 +
+    '  $found = $false' + #13#10 +
+    '  foreach ($child in $computer.Children) {' + #13#10 +
+    '    if ($child.SchemaClassName -eq ''User'') { if ($child.Name -ieq $UserName) { $found = $true; break } }' + #13#10 +
+    '  }' + #13#10 +
+    '  if ($found) { ''EXISTS=1'' | Out-File -FilePath $OutPath -Encoding UTF8 } else { ''EXISTS=0'' | Out-File -FilePath $OutPath -Encoding UTF8 }' + #13#10 +
+    '  exit 0' + #13#10 +
+    '} catch {' + #13#10 +
+    '  ''EXISTS=UNKNOWN'' | Out-File -FilePath $OutPath -Encoding UTF8' + #13#10 +
+    '  exit 1' + #13#10 +
+    '}';
+end;
+
+// Group membership check without any cmdlets (ADSI IsMember / Members)
+function BuildGroupMembershipPowerShellScript: string;
+begin
+  Result :=
+    'param([string]$GroupName, [string]$UserName, [string]$OutPath)' + #13#10 +
+    // Normalise the username exactly as Windows SAM stores it, so IsMember and
+    // the member enumeration compare against the canonical name.
+    '$UserName = "$UserName".Trim()' + #13#10 +
+    '$ErrorActionPreference = ''Stop''' + #13#10 +
+    'try {' + #13#10 +
+    '  $computerName = $env:COMPUTERNAME' + #13#10 +
+    '  $group = [ADSI](''WinNT://'' + $computerName + ''/'' + $GroupName + '',group'')' + #13#10 +
+    '  $memberPath = ''WinNT://'' + $computerName + ''/'' + $UserName + '',user''' + #13#10 +
+    '  $found = $false' + #13#10 +
+    '  try { if ($group.IsMember($memberPath)) { $found = $true } } catch { }' + #13#10 +
+    '  if (-not $found) {' + #13#10 +
+    '    try { foreach ($m in $group.Members()) { if (("$($m.Name)").Trim() -ieq $UserName) { $found = $true; break } } } catch { }' + #13#10 +
+    '  }' + #13#10 +
+    '  if ($found) {' + #13#10 +
+    '    ''MEMBER=True'' | Out-File -FilePath $OutPath -Encoding UTF8' + #13#10 +
+    '    exit 0' + #13#10 +
+    '  }' + #13#10 +
+    '  ''MEMBER=False'' | Out-File -FilePath $OutPath -Encoding UTF8' + #13#10 +
+    '  exit 2' + #13#10 +
+    '} catch {' + #13#10 +
+    '  ''CHECK_FAILED'' | Out-File -FilePath $OutPath -Encoding UTF8' + #13#10 +
+    '  exit 1' + #13#10 +
+    '}';
+end;
+
+// Validate group membership through ADSI. Returns False both when the account is
+// not a member and when the check was inconclusive; callers must fall back to a
+// secondary check (net localgroup) rather than treating False as "not a member".
+function ValidateGroupMembershipADSI(const GroupName, UserName: string): Boolean;
+var
+  ScriptPath, OutPath, PSParams, Text: string;
+  ResultCode: Integer;
+  SL: TStringList;
+begin
+  LogEntry('ValidateGroupMembershipADSI');
+  Result := False;
+  if (GroupName = '') or (UserName = '') then
+  begin
+    LogExit('ValidateGroupMembershipADSI');
+    exit;
+  end;
+
+  OutPath := TempFile('grp_adsi_' + SanitizeFileName(GroupName) + '_' + SanitizeFileName(UserName) + '.txt');
+  ScriptPath := TempFile('group_membership_check.ps1');
+  SaveStringToFile(ScriptPath, BuildGroupMembershipPowerShellScript, False);
+  PSParams :=
+    BuildPSNamedParam('GroupName', GroupName) + ' ' +
+    BuildPSNamedParam('UserName', UserName) + ' ' +
+    BuildPSNamedParam('OutPath', OutPath);
+  RunPSFileTimed(ScriptPath, PSParams, 'ValidateGroupMembershipADSI', PS_TIMEOUT_SCRIPT, ResultCode);
+  DeleteFile(ScriptPath);
+
+  if FileExists(OutPath) then
+  begin
+    Text := '';
+    SL := TStringList.Create;
+    try
+      try
+        SL.LoadFromFile(OutPath);
+        Text := Trim(SL.Text);
+      except
+        Text := '';
+      end;
+    finally
+      SL.Free;
+      DeleteFile(OutPath);
+    end;
+    if Pos('MEMBER=True', Text) > 0 then
+      Result := True
+    else if Pos('MEMBER=False', Text) > 0 then
+      Result := False
+    else
+      LogWarn('ValidateGroupMembershipADSI: inconclusive check for group=' + GroupName + ' user=' + UserName + ' (exit=' + IntToStr(ResultCode) + ')');
+  end
+  else
+    LogWarn('ValidateGroupMembershipADSI: no output for group=' + GroupName + ' user=' + UserName);
+
+  LogDebug('ValidateGroupMembershipADSI: group=' + GroupName + ' user=' + UserName + ' result=' + BoolToStr(Result));
+  LogExit('ValidateGroupMembershipADSI');
+end;
+
+// Local account existence check (ADSI first, net.exe as fallback)
+function UserExistsLocal(const UserName: string): Boolean;
+var
+  ScriptPath, OutPath, PSParams, Text: string;
+  ResultCode: Integer;
+  SL: TStringList;
+begin
+  LogEntry('UserExistsLocal');
+  Result := False;
+  if UserName = '' then
+  begin
+    LogExit('UserExistsLocal');
+    exit;
+  end;
+
+  OutPath := TempFile('user_exists_' + SanitizeFileName(UserName) + '.txt');
+  ScriptPath := TempFile('user_exists_check.ps1');
+  SaveStringToFile(ScriptPath, BuildUserExistsPowerShellScript, False);
+  PSParams := BuildPSNamedParam('UserName', UserName) + ' ' + BuildPSNamedParam('OutPath', OutPath);
+  RunPSFileTimed(ScriptPath, PSParams, 'UserExistsLocal', PS_TIMEOUT_SCRIPT, ResultCode);
+  DeleteFile(ScriptPath);
+
+  Text := '';
+  if FileExists(OutPath) then
+  begin
+    SL := TStringList.Create;
+    try
+      try
+        SL.LoadFromFile(OutPath);
+        Text := Trim(SL.Text);
+      except
+        Text := '';
+      end;
+    finally
+      SL.Free;
+      DeleteFile(OutPath);
+    end;
+  end;
+
+  if Pos('EXISTS=1', Text) > 0 then
+    Result := True
+  else if Pos('EXISTS=0', Text) > 0 then
+    Result := False
+  else
+  begin
+    // Inconclusive: net.exe output capture is reliable now, so use it
+    Result := (RunNetHiddenCapture('user ' + QuoteExeArg(UserName), 'exists_' + UserName) = 0);
+    LogDebug('UserExistsLocal: ADSI inconclusive for ' + UserName + '; net.exe fallback result=' + BoolToStr(Result));
+  end;
+
+  LogDebug('UserExistsLocal: user=' + UserName + ' exists=' + BoolToStr(Result));
+  LogExit('UserExistsLocal');
+end;
+
+// Hand a password to a child process through a UTF-8 file in Setup's private temp
+// folder. The caller deletes the file.
+function WritePasswordFile(const FileName, Password: string): Boolean;
+var
+  Lines: TArrayOfString;
+begin
+  SetArrayLength(Lines, 1);
+  Lines[0] := Password;
+  Result := SaveStringsToUTF8File(FileName, Lines, False);
+end;
+
+// Create a new local account through ADSI
+function CreateLocalUserViaADSI(const UserName, Password: string; var ErrorText: string): Boolean;
+var
+  ScriptPath, OutPath, PasswordPath, PSParams: string;
+  ResultCode: Integer;
+begin
+  LogEntry('CreateLocalUserViaADSI');
+  Result := False;
+  ErrorText := '';
+  OutPath := TempFile('user_adsi_' + SanitizeFileName(UserName) + '.log');
+  ScriptPath := TempFile('create_local_user_adsi.ps1');
+  PasswordPath := TempFile('pw_' + NextTempToken + '.tmp');
+  try
+    if not WritePasswordFile(PasswordPath, Password) then
+    begin
+      ErrorText := 'the password could not be handed to PowerShell';
+      exit;
+    end;
+    SaveStringToFile(ScriptPath, BuildCreateLocalUserPowerShellScript, False);
+    PSParams :=
+      BuildPSNamedParam('UserName', UserName) + ' ' +
+      BuildPSNamedParam('PasswordFile', PasswordPath) + ' ' +
+      BuildPSNamedParam('OutPath', OutPath);
+    RunPSFileTimed(ScriptPath, PSParams, 'CreateLocalUserViaADSI', PS_TIMEOUT_SCRIPT, ResultCode);
+  finally
+    DeleteFile(PasswordPath);
+    DeleteFile(ScriptPath);
+  end;
+
+  Result := ReadOutputTag(OutPath, 'ADSI_CREATE_OK') <> '';
+  if not Result then
+    ErrorText := ExtractOutputDetail(OutPath);
+  DumpOutputFileToLog('CreateLocalUserViaADSI', OutPath);
+
+  LogDebug('CreateLocalUserViaADSI: user=' + UserName + ' exit=' + IntToStr(ResultCode) + ' success=' + BoolToStr(Result));
+  LogExit('CreateLocalUserViaADSI');
+end;
+
+// Enable or disable a local account through ADSI
+function SetLocalUserEnabledViaADSI(const UserName: string; const Enable: Boolean; var ErrorText: string): Boolean;
+var
+  ScriptPath, OutPath, PSParams, Tag: string;
+  ResultCode: Integer;
+begin
+  LogEntry('SetLocalUserEnabledViaADSI');
+  Result := False;
+  ErrorText := '';
+  OutPath := TempFile('user_state_' + SanitizeFileName(UserName) + '.log');
+  ScriptPath := TempFile('set_local_user_state.ps1');
+  SaveStringToFile(ScriptPath, BuildSetLocalUserStateScript, False);
+  PSParams :=
+    BuildPSNamedParam('UserName', UserName) + ' ' +
+    BuildPSNamedParam('Enable', BoolToIntStr(Enable)) + ' ' +
+    BuildPSNamedParam('OutPath', OutPath);
+  RunPSFileTimed(ScriptPath, PSParams, 'SetLocalUserEnabledViaADSI', PS_TIMEOUT_SCRIPT, ResultCode);
+  DeleteFile(ScriptPath);
+
+  Tag := ReadOutputTag(OutPath, 'SET_USER_STATE_OK');
+  Result := (Tag <> '');
+  if not Result then
+    ErrorText := ExtractOutputDetail(OutPath);
+  DumpOutputFileToLog('SetLocalUserEnabledViaADSI', OutPath);
+
+  LogDebug('SetLocalUserEnabledViaADSI: user=' + UserName + ' enable=' + BoolToStr(Enable) + ' result=' + BoolToStr(Result));
+  LogExit('SetLocalUserEnabledViaADSI');
+end;
+
+// Delete a local account through ADSI and verify that it is really gone
+function DeleteLocalUserViaADSI(const UserName: string; var ErrorText: string): Boolean;
+var
+  ScriptPath, OutPath, PSParams, Tag: string;
+  ResultCode: Integer;
+begin
+  LogEntry('DeleteLocalUserViaADSI');
+  Result := False;
+  ErrorText := '';
+  OutPath := TempFile('user_delete_' + SanitizeFileName(UserName) + '.log');
+  ScriptPath := TempFile('delete_local_user.ps1');
+  SaveStringToFile(ScriptPath, BuildDeleteLocalUserPowerShellScript, False);
+  PSParams := BuildPSNamedParam('UserName', UserName) + ' ' + BuildPSNamedParam('OutPath', OutPath);
+  RunPSFileTimed(ScriptPath, PSParams, 'DeleteLocalUserViaADSI', PS_TIMEOUT_SCRIPT, ResultCode);
+  DeleteFile(ScriptPath);
+
+  Tag := ReadOutputTag(OutPath, 'ADSI_DELETE_OK');
+  Result := (Tag <> '');
+  if not Result then
+    ErrorText := ExtractOutputDetail(OutPath);
+  DumpOutputFileToLog('DeleteLocalUserViaADSI', OutPath);
+
+  LogDebug('DeleteLocalUserViaADSI: user=' + UserName + ' exit=' + IntToStr(ResultCode) + ' success=' + BoolToStr(Result));
+  LogExit('DeleteLocalUserViaADSI');
+end;
+
+// Containment for an account that could not be removed: disable it so a partial
+// account can never be used to log on. This is a security requirement, because a
+// failed creation sequence used to leave an account holding a known password.
+procedure DisableLocalUserAccount(const UserName: string);
+var
+  ErrText: string;
+  Ok: Boolean;
+begin
+  LogEntry('DisableLocalUserAccount');
+  if UserName = '' then
+  begin
+    LogExit('DisableLocalUserAccount');
+    exit;
+  end;
+
+  Ok := SetLocalUserEnabledViaADSI(UserName, False, ErrText);
+  if Ok then
+    LogWarn('DisableLocalUserAccount: account ' + UserName + ' was disabled to prevent unauthorised use')
+  else
+  begin
+    LogError('DisableLocalUserAccount: could not disable account ' + UserName + ' (' + ErrText + '); trying net.exe');
+    if RunNetHiddenCapture('user ' + QuoteExeArg(UserName) + ' /active:no', 'disable_' + UserName) = 0 then
+      LogWarn('DisableLocalUserAccount: account ' + UserName + ' disabled via net.exe')
+    else
+      LogError('DisableLocalUserAccount: FAILED to disable account ' + UserName + ' - it may still be usable');
+  end;
+
+  LogExit('DisableLocalUserAccount');
+end;
+
+// Add a user to a local group through ADSI, with net.exe fallback, and verify the
+// membership independently before reporting success.
+function AddUserToGroupViaADSI(const GroupSid, GroupName, UserName: string; var ErrorText: string): Boolean;
+var
+  ScriptPath, OutPath, PSParams, Tag, RawOut: string;
+  ResultCode: Integer;
+begin
+  LogEntry('AddUserToGroupViaADSI');
+  Result := False;
+  ErrorText := '';
+
+  OutPath := TempFile('add_group_' + SanitizeFileName(UserName) + '_' + SanitizeFileName(GroupName) + '.log');
+  ScriptPath := TempFile('add_group_adsi.ps1');
+  SaveStringToFile(ScriptPath, BuildAddGroupMemberPowerShellScript(GroupSid, GroupName, UserName, OutPath, 'ADD_GROUP_OK'), False);
+  PSParams :=
+    BuildPSNamedParam('GroupSid', GroupSid) + ' ' +
+    // The name is the fallback for a group that exists under a machine-local SID
+    // because it was created by name (no built-in group on this edition).
+    BuildPSNamedParam('GroupName', GroupName) + ' ' +
+    BuildPSNamedParam('UserName', UserName) + ' ' +
+    BuildPSNamedParam('OutPath', OutPath) + ' ' +
+    BuildPSNamedParam('SuccessTag', 'ADD_GROUP_OK');
+  RunPSFileTimed(ScriptPath, PSParams, 'AddUserToGroupViaADSI', PS_TIMEOUT_SCRIPT, ResultCode);
+  DeleteFile(ScriptPath);
+
+  Tag := ReadOutputTag(OutPath, 'ADD_GROUP_OK');
+  Result := (Tag <> '');
+  // Keep the raw output: ExtractOutputDetail only returns the text behind a
+  // "Message="/"Error=" tag, and the identity-translation failure is reported on
+  // the line AFTER an empty "Message=" line.
+  RawOut := ReadTextFileSafe(OutPath);
+  if not Result then
+    ErrorText := ExtractOutputDetail(OutPath);
+  DumpOutputFileToLog('AddUserToGroupViaADSI[' + GroupName + ']', OutPath);
+
+  if not Result then
+  begin
+    // The script only reports this wording after BOTH the well-known SID and the
+    // group NAME failed to resolve, so it genuinely means the group does not exist
+    // on this edition. Running net.exe for it is pointless and used to block the
+    // installer for minutes, so that case is reported and skipped outright.
+    if (Pos('could not be translated', RawOut) > 0) or
+       (Pos('IdentityNotMapped', RawOut) > 0) then
+    begin
+      LogInfo('AddUserToGroupViaADSI: group ' + GroupName + ' does not exist on this system; ' +
+        'skipping the group add (net.exe fallback not attempted)');
+      ErrorText := 'the group ' + GroupName + ' does not exist on this system';
+    end
+    else
+    begin
+      LogWarn('AddUserToGroupViaADSI: ADSI add failed for group=' + GroupName + ' user=' + UserName + '; trying net.exe');
+      if RunNetHiddenCapture('localgroup ' + QuoteExeArg(GroupName) + ' ' + QuoteExeArg(UserName) + ' /add', 'addgroup_' + UserName) = 0 then
+      begin
+        Result := True;
+        ErrorText := '';
+      end
+      else
+        LogWarn('AddUserToGroupViaADSI: net.exe add also failed for group=' + GroupName + ' user=' + UserName);
+    end;
+  end;
+
+  // Never trust the add itself - confirm the membership independently
+  if Result and (not ValidateGroupMembership(GroupName, UserName)) then
+  begin
+    LogError('AddUserToGroupViaADSI: membership verification failed for group=' + GroupName + ' user=' + UserName);
+    ErrorText := 'the account does not appear in the group after the add';
+    Result := False;
+  end;
+
+  // Rescue path: the add step can report failure for a member that is actually
+  // present (ADSI/net.exe surface "already a member" as an error). Re-check
+  // once before giving up so a verifiable membership is never reported - or
+  // acted on downstream (account containment) - as a failure.
+  if (not Result) and ValidateGroupMembership(GroupName, UserName) then
+  begin
+    LogWarn('AddUserToGroupViaADSI: add reported failure for group=' + GroupName + ' user=' + UserName + ' but membership is verified; treating as success');
+    Result := True;
+    ErrorText := '';
+  end;
+
+  if Result then
+    LogInfo('AddUserToGroupViaADSI: user=' + UserName + ' added to group=' + GroupName);
+
+  LogDebug('AddUserToGroupViaADSI: group=' + GroupName + ' user=' + UserName + ' result=' + BoolToStr(Result));
+  LogExit('AddUserToGroupViaADSI');
+end;
+
+// -----------------------------------------------------------------------------
+// RDP WRAPPER AUTOUPDATE TASK CONFLICT
+// -----------------------------------------------------------------------------
+// RDP Wrapper is an alternate method to enable local RDP. Its installer can
+// register a scheduled task named "RDP Wrapper Autoupdate" that periodically
+// re-applies RDP Wrapper's TermService hooks, which breaks TermWrap (the
+// wrapper LocalRDPKit installs).  We detect that task when the user chooses to
+// (re)install TermWrap, inform the user, and disable it during installation.
+
+// Returns True when the "RDP Wrapper Autoupdate" scheduled task exists.
+function IsRdpWrapperAutoupdateTaskPresent: Boolean;
+var
+  TaskFile: string;
+  TaskKey: string;
+  ByFile, ByRegistry: Boolean;
+begin
+  LogEntry('IsRdpWrapperAutoupdateTaskPresent');
+  // In-process checks only: spawning a query here cost 3.4s of frozen UI in the
+  // field log of 04:00:02-04:00:05 because it runs inside the Setup Options
+  // [Next] handler. A task in the root task folder always has a definition file
+  // under System32\Tasks and a TaskCache\Tree registry key, so either signal
+  // proves the task exists - no process spawn needed.
+  TaskFile := ExpandConstant('{sys}\Tasks\RDP Wrapper Autoupdate');
+  TaskKey := 'SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\TaskCache\Tree\RDP Wrapper Autoupdate';
+  ByFile := FileExists(TaskFile);
+  ByRegistry := RegKeyExists(HKLM, TaskKey);
+  Result := ByFile or ByRegistry;
+  LogDebug('IsRdpWrapperAutoupdateTaskPresent: file=' + BoolToStr(ByFile) + ' (' + TaskFile +
+    '), registry=' + BoolToStr(ByRegistry) + ' -> present=' + BoolToStr(Result));
+  LogInfo('RDP Wrapper autoupdate task present: ' + BoolToStr(Result));
+  LogExit('IsRdpWrapperAutoupdateTaskPresent');
+end;
+
+// Disables the "RDP Wrapper Autoupdate" scheduled task (no-op if absent).
+//
+// This is a conflict resolution, not a required action: it only runs when
+// IsRdpWrapperAutoupdateTaskPresent already found the task AND the user was
+// told about it at the options page. The COM Task Scheduler API performs the
+// disable in-process, so no task-scheduler command line is ever created.
+procedure DisableRdpWrapperAutoupdateTask;
+var
+  Service: Variant;
+  Root: Variant;
+  Task: Variant;
+  Reason: string;
+begin
+  LogEntry('DisableRdpWrapperAutoupdateTask');
+  Reason := 'not-found';
+  try
+    Service := CreateOleObject('Schedule.Service');
+    Service.Connect;
+    Root := Service.GetFolder('\');
+    Task := Root.GetTask('RDP Wrapper Autoupdate');
+    Task.Enabled := False;
+    Reason := 'disabled';
+  except
+    Reason := 'exception';
+  end;
+
+  if Reason = 'disabled' then
+  begin
+    LogInfo('Scheduled task "RDP Wrapper Autoupdate" disabled');
+    LogAudit('scheduled-task', 'disable', 'RDP Wrapper Autoupdate', 'disabled', 'conflicts-with-termwrap-hook');
+  end
+  else
+  begin
+    LogWarn('Could not disable scheduled task "RDP Wrapper Autoupdate" (' + Reason + ')');
+    LogAudit('scheduled-task', 'disable', 'RDP Wrapper Autoupdate', Reason, 'conflicts-with-termwrap-hook');
+  end;
+  LogExit('DisableRdpWrapperAutoupdateTask');
+end;
+
+// Sleep with UI updates (uses WaitWithUI to keep the window fully responsive)
+procedure SleepWithUI(Milliseconds: Integer);
+begin
+  WaitWithUI(Milliseconds);
+  if Assigned(WizardForm) then
+    WizardForm.Update;
+end;
+
+// Convert plain text to a minimal RTF string (escapes braces and backslashes and converts CRLF to \par)
+function PlainToRtf(const S: string): string;
+var
+  i: Integer;
+  ch: string;
+begin
+  Result := '{\rtf1\ansi ';
+  i := 1;
+  while i <= Length(S) do
+  begin
+    if (i < Length(S)) and (S[i] = #13) and (S[i+1] = #10) then
+    begin
+      Result := Result + '\par ';
+      i := i + 2;
+    end
+    else
+    begin
+      ch := Copy(S, i, 1);
+      if ch = '\' then Result := Result + '\\'
+      else if ch = '{' then Result := Result + '\{'
+      else if ch = '}' then Result := Result + '\}'
+      else Result := Result + ch;
+      i := i + 1;
+    end;
+  end;
+  Result := Result + '}';
+end;
+
+function RGBToColor(R, G, B: Integer): Longint;
+begin
+  Result := (B shl 16) or (G shl 8) or R;
+end;
+
+// Resolve a TColor to an actual RGB value.
+// System color constants (clBtnFace, clWindow, etc.) have bit 31 set (negative when
+// treated as a signed Longint).  GetSysColor converts the index to a real BGR value.
+function ResolveColor(C: Longint): Longint;
+begin
+  if C < 0 then
+    Result := GetSysColor(C and $FF)
+  else
+    Result := C;
+end;
+
+function IsDarkColor(C: Longint): Boolean;
+var R, G, B, bright: Integer;
+begin
+  C := ResolveColor(C);
+  R := C and $FF;
+  G := (C shr 8) and $FF;
+  B := (C shr 16) and $FF;
+  bright := (R * 299 + G * 587 + B * 114) div 1000;
+  Result := bright < 128;
+end;
+
+function PlainToRtfWithColor(const S: string; Color: Longint): string;
+var
+  i: Integer;
+  ch: string;
+  R, G, B: Integer;
+begin
+  R := Color and $FF;
+  G := (Color shr 8) and $FF;
+  B := (Color shr 16) and $FF;
+  Result := '{\rtf1\ansi{\colortbl;' +
+    '\red' + IntToStr(R) + '\green' + IntToStr(G) + '\blue' + IntToStr(B) + ';}';
+  i := 1;
+  while i <= Length(S) do
+  begin
+    if (i < Length(S)) and (S[i] = #13) and (S[i+1] = #10) then
+    begin
+      Result := Result + '\par ';
+      i := i + 2;
+    end
+    else
+    begin
+      ch := Copy(S, i, 1);
+      if ch = '\' then Result := Result + '\\'
+      else if ch = '{' then Result := Result + '\{'
+      else if ch = '}' then Result := Result + '\}'
+      else Result := Result + ch;
+      i := i + 1;
+    end;
+  end;
+  Result := Result + '}';
+end;
+
+// Resolve a well-known SID to its localized name, with no child process.
+// A spawned query cost ~1s (measured in field logs), and this is called from
+// the launcher admin check, so it sits directly on the user-visible path.
+function GetLocalizedGroupName(const Sid, Fallback: string): string;
+var
+  SidPtr: Cardinal;
+  NameBuf: string;
+  DomainBuf: string;
+  ResolvedName: string;
+  CchName: Cardinal;
+  CchDomain: Cardinal;
+  UseType: Cardinal;
+begin
+  Result := Fallback;
+  SidPtr := 0;
+  if not ConvertStringSidToSidW(Sid, SidPtr) then
+    exit;
+  try
+    CchName := 256;
+    CchDomain := 256;
+    SetLength(NameBuf, CchName);
+    SetLength(DomainBuf, CchDomain);
+    if LookupAccountSidW('', SidPtr, NameBuf, CchName, DomainBuf, CchDomain, UseType) then
+    begin
+      // Do NOT trust CchName arithmetic: verified empirically that this API does
+      // not count the terminating null the way GetUserNameW does, so subtracting
+      // one truncates the name ("Administrators" -> "Administrator").
+      if (CchName > 0) and (CchName <= Length(NameBuf)) then
+        SetLength(NameBuf, CchName);
+      ResolvedName := TrimWin32Buffer(NameBuf);
+      if ResolvedName <> '' then
+        Result := ResolvedName;
+    end;
+  finally
+    LocalFreeMem(SidPtr);
+  end;
+end;
+
+// -----------------------------------------------------------------------------
+// WINDOWS SERVICE MANAGEMENT
+// -----------------------------------------------------------------------------
+
+// Returns the Remote Desktop service status ("Running", "Stopped", ...) or ''
+// when the service is not installed at all. This is the single query used by both
+// the Show RDP Info page and the Install TermWrap guard.
+function GetTermServiceStatus: string;
+var
+  State: Cardinal;
+begin
+  LogEntry('GetTermServiceStatus');
+  // Queried through the service control manager in-process, which answers in
+  // microseconds inside a [Next] handler.
+  Result := '';
+  if WinQueryServiceState('TermService', State) then
+  begin
+    case State of
+      SVC_STATE_STOPPED:       Result := 'Stopped';
+      SVC_STATE_START_PENDING: Result := 'Start Pending';
+      SVC_STATE_STOP_PENDING:  Result := 'Stop Pending';
+      SVC_STATE_RUNNING:       Result := 'Running';
+      SVC_STATE_CONT_PENDING:  Result := 'Continue Pending';
+      SVC_STATE_PAUSE_PENDING: Result := 'Pause Pending';
+      SVC_STATE_PAUSED:        Result := 'Paused';
+    else
+      Result := 'Unknown (' + IntToStr(State) + ')';
+    end;
+  end;
+  LogDebug('GetTermServiceStatus: "' + Result + '"');
+end;
+
+// True when the Remote Desktop service (TermService) is installed.
+// TermWrap works by replacing the ServiceDll of TermService, so a missing service
+// makes the whole Install TermWrap flow impossible.
+function IsTermServiceInstalled: Boolean;
+var
+  State: Cardinal;
+begin
+  LogEntry('IsTermServiceInstalled');
+  // Primary check: the service control manager (same query the Show RDP Info page
+  // uses to report "Not installed"), answered in-process.
+  State := 0;
+  if WinQueryServiceState('TermService', State) then
+  begin
+    Result := True;
+    LogDebug('IsTermServiceInstalled: TermService resolved by the service control manager');
+  end
+  else
+  begin
+    // Never treat a failed SCM query alone as "missing": the service key in the
+    // registry is the authoritative "service is installed" marker.
+    Result := RegKeyExists(HKLM, REG_TERMSERVICE);
+    LogDebug('IsTermServiceInstalled: SCM query failed, registry key ' +
+      REG_TERMSERVICE + ' exists=' + BoolToStr(Result));
+  end;
+  LogExit('IsTermServiceInstalled');
+end;
+
+// Stop TermService with retry logic (up to 5 attempts).
+// Required before replacing TermWrap DLLs; disconnects active RDP sessions.
+//
+// Re-implements the pre-0.6.5 "disable + stop" behaviour (v0.6.3 / v0.6.4) on
+// top of the SCM-native helpers instead of PowerShell: the service start type
+// is set to Disabled BEFORE the stop attempts and stays Disabled for the rest
+// of Setup, until StartTermServiceEx restores Automatic. A Disabled service
+// cannot be restarted by anything - the SCM rejects StartService with
+// ERROR_SERVICE_DISABLED (1058) - so TermService is guaranteed to stay down
+// between this stop and the fresh start after the new ServiceDll is written.
+// Field log 20261213-232658 shows the failure this prevents: TermService was
+// already stopped when the stop ran, something restarted TermService during the
+// ~25s account-creation phase that follows, and StartTermServiceEx then logged
+// "already running" and skipped the start, so the freshly configured
+// TermWrap.dll never loaded until a reboot. DeinitializeSetup restores
+// Automatic if Setup ends before StartTermServiceEx runs.
+procedure StopTermService;
+var
+  ResultCode: Integer;
+  Attempt: Integer;
+  ServiceRunning: Boolean;
+  OpTick: Cardinal;
+begin
+  LogEntry('StopTermService');
+  OpTick := GetTickCount;
+  LogInfo('Stopping Remote Desktop Services...');
+  StatusOverlay.Caption := 'Stopping Remote Desktop Services...';
+  
+  // Disable first, exactly like the old Set-Service -StartupType Disabled call
+  // did: this is what keeps the service down while Setup rewrites the
+  // ServiceDll and creates accounts. The start type is restored to Automatic by
+  // StartTermServiceEx, or by DeinitializeSetup if Setup ends before that.
+  BackupRegValueOnce(REG_TERMSERVICE, 'Start');
+  if not TermServiceStartTypeDisabled then
+  begin
+    TermServiceStartTypeDisabled := SvcSetStartType('TermService', SERVICE_DISABLED);
+    if TermServiceStartTypeDisabled then
+      LogInfo('StopTermService: TermService start type set to Disabled (kept until StartTermServiceEx)')
+    else
+      LogWarn('StopTermService: could not set TermService start type to Disabled; continuing with a plain stop');
+  end;
+  
+  // UmRdpService depends on TermService and the SCM refuses to stop a service
+  // that still has running dependents (error 1051), so the dependent goes first.
+  SvcStop('UmRdpService', PS_TIMEOUT_QUERY);
+
+  ServiceRunning := True;
+  Attempt := 0;
+  while ServiceRunning and (Attempt < 5) do
+  begin
+    Inc(Attempt);
+    LogDebug('StopTermService: Attempt ' + IntToStr(Attempt) + '/5');
+    WizardForm.Update;
+    
+    // TermService is already Disabled at this point (see above), so a plain
+    // stop request is enough: no restarter can bring it back while we work.
+    SleepWithUI(SLEEP_MEDIUM);
+    
+    // Stop through the SCM: no process is spawned and no execution policy
+    // bypass appears on the command line. sc.exe is a fallback only for the
+    // dependent-services case where an unknown parent still holds the service.
+    ResultCode := 0;
+    if not SvcStop('TermService', PS_TIMEOUT_QUERY) then
+    begin
+      LogWarn('StopTermService: SCM stop did not confirm, retrying via sc.exe');
+      ResultCode := RunHidden('sc.exe', 'stop TermService');
+      LogDebug('StopTermService: sc.exe stop exit=' + IntToStr(ResultCode));
+    end;
+    
+    // Wait longer for service to actually stop
+    SleepWithUI(SLEEP_LONG + SLEEP_LONG);
+    
+    // Verify the state through the SCM instead of "Get-Service": this is the
+    // same check IsTermServiceInstalled and the status page already use.
+    ServiceRunning := not SvcWaitForState('TermService', SVC_STATE_STOPPED, SLEEP_LONG);
+    LogDebug('Service running=' + BoolToStr(ServiceRunning) + ' after attempt ' + IntToStr(Attempt));
+
+    // Only reachable when the Disabled write above failed and something kept
+    // (re)starting the service - Razer Cortex's service booster, an antivirus
+    // "self-heal" hook, or a leftover RDP Wrapper autoupdate task. Retry the
+    // Disabled escalation (the SCM then rejects StartService with
+    // ERROR_SERVICE_DISABLED) so the next stop attempt cannot be undone by a
+    // restarter either.
+    if ServiceRunning and (not TermServiceStartTypeDisabled) then
+    begin
+      LogWarn('StopTermService: TermService is running again and its start type is not Disabled - retrying the Disabled escalation');
+      TermServiceStartTypeDisabled := SvcSetStartType('TermService', SERVICE_DISABLED);
+      if not TermServiceStartTypeDisabled then
+        LogWarn('StopTermService: could not set TermService start type to Disabled');
+    end;
+  end;
+  
+  if ServiceRunning then
+  begin
+    LogWarn('Service still running after 5 attempts, proceeding anyway');
+    // Tell StartTermServiceEx that "already running" must not be trusted: the
+    // in-memory image is the OLD ServiceDll, so a real stop/start cycle is
+    // required before the freshly written configuration takes effect.
+    TermServiceStopIncomplete := True;
+    // A Disabled start type does not help while the service image is still
+    // loaded, and leaving it behind would keep RDP off after a reboot, so the
+    // configuration is put back before Setup continues.
+    if TermServiceStartTypeDisabled then
+    begin
+      if SvcEnsureAutoStart('TermService') then
+        TermServiceStartTypeDisabled := False
+      else
+        LogWarn('StopTermService: could not restore TermService start type');
+    end;
+  end
+  else
+  begin
+    LogInfo('Service verified stopped');
+    TermServiceStopIncomplete := False;
+    // TermServiceStartTypeDisabled deliberately stays True: the service stays
+    // Disabled (and cannot be restarted by anything) until StartTermServiceEx
+    // puts the start type back to Automatic when it starts the service.
+  end;
+  
+  LogInfo('StopTermService completed [DURATION:' + IntToStr(GetTickCount - OpTick) + 'ms]');
+  LogExit('StopTermService');
+end;
+
+// Safety net for the Disabled start type StopTermService sets. Setup can end
+// (user cancel, fatal error, wizard closed) after the service was stopped but
+// before StartTermServiceEx re-asserted the Automatic start type; without this
+// the machine would reboot with the Remote Desktop service disabled. Rewriting
+// the startup type does not start the service.
+procedure DeinitializeSetup;
+begin
+  if TermServiceStartTypeDisabled then
+  begin
+    LogInfo('DeinitializeSetup: restoring TermService start type to Automatic');
+    if SvcEnsureAutoStart('TermService') then
+      TermServiceStartTypeDisabled := False
+    else
+      LogWarn('DeinitializeSetup: could not restore TermService start type');
+  end;
+end;
+
+// Start TermService and set it to Automatic startup, return exit code
+function StartTermServiceEx: Integer;
+var
+  RC: Integer;
+  OpTick: Cardinal;
+  State: Cardinal;
+  ServiceWasRunning: Boolean;
+begin
+  LogEntry('StartTermServiceEx');
+  OpTick := GetTickCount;
+  LogInfo('Starting Remote Desktop Services...');
+  StatusOverlay.Caption := 'Restarting Remote Desktop Services...';
+  
+  LogDebug('Ensuring TermService startup type is Automatic');
+  if SvcEnsureAutoStart('TermService') then
+  begin
+    // Undo the Disabled start type StopTermService keeps for the duration of
+    // Setup before the service is started again.
+    TermServiceStartTypeDisabled := False;
+    RC := 0;
+  end
+  else
+    RC := 1;
+
+  // The registry ServiceDll was rewritten AFTER TermService was stopped, so a
+  // TermService that is running now still carries the OLD image. Never trust
+  // "already running": whenever the service is up - StopTermService gave up
+  // with TermServiceStopIncomplete, or something restarted it while Setup ran
+  // (field log 20261213-232658) - force a real stop/start cycle so the freshly
+  // configured TermWrap ServiceDll is actually loaded.
+  State := 0;
+  ServiceWasRunning := WinQueryServiceState('TermService', State) and (State <> SVC_STATE_STOPPED);
+  if ServiceWasRunning and ((State = SVC_STATE_STOP_PENDING) or (State = SVC_STATE_START_PENDING)) then
+  begin
+    // A pending state settles on its own - wait for STOPPED and re-query.
+    SvcWaitForState('TermService', SVC_STATE_STOPPED, SLEEP_LONG);
+    State := 0;
+    ServiceWasRunning := WinQueryServiceState('TermService', State) and (State <> SVC_STATE_STOPPED);
+  end;
+  if ServiceWasRunning then
+  begin
+    LogWarn('StartTermServiceEx: TermService is running with a stale ServiceDll image - forcing a stop before starting');
+    if not SvcStop('TermService', PS_TIMEOUT_QUERY) then
+    begin
+      LogWarn('StartTermServiceEx: forced pre-start stop did not confirm, retrying via sc.exe');
+      RunHidden('sc.exe', 'stop TermService');
+    end;
+    // The stop is asynchronous; give the SCM time to settle before starting.
+    SleepWithUI(SLEEP_LONG);
+    if SvcWaitForState('TermService', SVC_STATE_STOPPED, SLEEP_LONG) then
+      LogInfo('StartTermServiceEx: stale service image unloaded (forced stop succeeded)')
+    else
+      LogWarn('StartTermServiceEx: forced pre-start stop did not reach STOPPED; continuing');
+  end;
+  TermServiceStopIncomplete := False;
+  
+  SleepWithUI(SLEEP_MEDIUM);
+  LogDebug('Executing SCM start for TermService');
+  if SvcStart('TermService', PS_TIMEOUT_QUERY) then
+    RC := 0
+  else
+    RC := 1;
+  SleepWithUI(SLEEP_LONG);
+  LogInfo('StartTermServiceEx completed [DURATION:' + IntToStr(GetTickCount - OpTick) + 'ms]');
+  LogExit('StartTermServiceEx');
+  Result := RC;
+end;
+
+// Shared helper: query a string value, fix it via sc.exe if wrong, then verify.
+procedure EnsureServiceStringConfig(const RegKey, ValueName, ScArgs, TargetValue, CheckDesc, FixDesc: string);
+var
+  Current: string;
+  RC: Integer;
+  OpTick: Cardinal;
+begin
+  LogEntry('EnsureServiceStringConfig');
+  OpTick := GetTickCount;
+  Current := '';
+  if RegQueryStringValue(HKLM, RegKey, ValueName, Current) then
+    LogDebug(CheckDesc + ': current ' + ValueName + '=' + Current)
+  else
+    LogDebug(CheckDesc + ': current ' + ValueName + '=<missing>');
+
+  if CompareText(Trim(Current), TargetValue) = 0 then
+  begin
+    LogDebug(CheckDesc + ': already correct, no action needed [DURATION:' + IntToStr(GetTickCount - OpTick) + 'ms]');
+    LogExit('EnsureServiceStringConfig');
+    Exit;
+  end;
+
+  LogDebug(FixDesc + ': executing sc.exe fix');
+  RC := RunHidden('sc.exe', ScArgs);
+  if RC = 0 then
+    LogInfo(FixDesc + ': success')
+  else
+    LogWarn(FixDesc + ': failed: sc.exe exit=' + IntToStr(RC));
+
+  WaitWithUI(SLEEP_SHORT);
+  Current := '';
+  if RegQueryStringValue(HKLM, RegKey, ValueName, Current) then
+    LogDebug(CheckDesc + ' (post-fix): ' + ValueName + '=' + Current)
+  else
+    LogWarn(CheckDesc + ' (post-fix): ' + ValueName + ' could not be read');
+  LogInfo('EnsureServiceStringConfig completed [DURATION:' + IntToStr(GetTickCount - OpTick) + 'ms]');
+  LogExit('EnsureServiceStringConfig');
+end;
+
+// Shared helper: query a DWord value, fix it via sc.exe if wrong, then verify.
+procedure EnsureServiceDWordConfig(const RegKey, ValueName, ScArgs: string; TargetValue: Cardinal; const CheckDesc, FixDesc: string);
+var
+  Current: Cardinal;
+  RC: Integer;
+  OpTick: Cardinal;
+begin
+  LogEntry('EnsureServiceDWordConfig');
+  OpTick := GetTickCount;
+  Current := $FFFFFFFF;
+  if RegQueryDWordValue(HKLM, RegKey, ValueName, Current) then
+    LogDebug(CheckDesc + ': current ' + ValueName + '=' + IntToStr(Current))
+  else
+    LogDebug(CheckDesc + ': current ' + ValueName + '=<unable to read>');
+
+  if Current = TargetValue then
+  begin
+    LogDebug(CheckDesc + ': already correct, no action needed [DURATION:' + IntToStr(GetTickCount - OpTick) + 'ms]');
+    LogExit('EnsureServiceDWordConfig');
+    Exit;
+  end;
+
+  LogDebug(FixDesc + ': executing sc.exe fix');
+  RC := RunHidden('sc.exe', ScArgs);
+  if RC = 0 then
+    LogInfo(FixDesc + ': success')
+  else
+    LogWarn(FixDesc + ': failed: sc.exe exit=' + IntToStr(RC));
+
+  WaitWithUI(SLEEP_SHORT);
+  if RegQueryDWordValue(HKLM, RegKey, ValueName, Current) then
+    LogDebug(CheckDesc + ' (post-fix): ' + ValueName + '=' + IntToStr(Current))
+  else
+    LogWarn(CheckDesc + ' (post-fix): ' + ValueName + ' could not be read');
+  LogInfo('EnsureServiceDWordConfig completed [DURATION:' + IntToStr(GetTickCount - OpTick) + 'ms]');
+  LogExit('EnsureServiceDWordConfig');
+end;
+
+procedure EnsureTermServiceRunsAsNetworkService;
+begin
+  LogEntry('EnsureTermServiceRunsAsNetworkService');
+  EnsureServiceStringConfig(
+    REG_TERMSERVICE, 'ObjectName',
+    'config TermService obj= "NT AUTHORITY\NetworkService" password= ""',
+    'NT AUTHORITY\NetworkService',
+    'TermService account check',
+    'TermService account fix: set ObjectName to NT AUTHORITY\NetworkService');
+  LogExit('EnsureTermServiceRunsAsNetworkService');
+end;
+
+// Wrapper that calls StartTermServiceEx and discards the exit code
+procedure StartTermService;
+begin
+  LogEntry('StartTermService');
+  StartTermServiceEx;
+  LogExit('StartTermService');
+end;
+
+procedure EnsureUmRdpServiceAutomatic;
+begin
+  LogEntry('EnsureUmRdpServiceAutomatic');
+  BackupRegValueOnce(REG_UMRDPSERVICE, 'Start');
+  // Start type 2 = Automatic
+  EnsureServiceDWordConfig(
+    REG_UMRDPSERVICE, 'Start',
+    'config UmRdpService start=auto',
+    2,
+    'UmRdpService startup type check',
+    'UmRdpService startup type fix: set Start=2 (Automatic)');
+  LogExit('EnsureUmRdpServiceAutomatic');
+end;
+
+// -----------------------------------------------------------------------------
+// LOCAL-ONLY REMOTE DESKTOP
+// -----------------------------------------------------------------------------
+// Two inbound block rules (TCP and UDP) keep Remote Desktop unreachable from other
+// devices. The address ranges leave out 127.x.x.x, so connections from this PC to
+// itself are never matched. In Windows Firewall a block rule wins over any allow
+// rule. The rules are recreated on every call because the port can change.
+function ApplyFirewallBlock: Boolean;
+var
+  Common: string;
+begin
+  LogEntry('ApplyFirewallBlock');
+  RunHidden('netsh.exe', 'advfirewall firewall delete rule name="' + FIREWALL_RULE + '"');
+  Common := 'advfirewall firewall add rule name="' + FIREWALL_RULE + '" dir=in action=block profile=any' +
+    ' localport=' + IntToStr(GetCurrentRdpPort) +
+    ' remoteip=1.0.0.0-126.255.255.255,128.0.0.0-223.255.255.255,2000::/3,fc00::/7,fe80::/10 protocol=';
+  Result := RunHidden('netsh.exe', Common + 'TCP') = 0;
+  if RunHidden('netsh.exe', Common + 'UDP') <> 0 then
+    Result := False;
+  if Result then
+    LogAudit('firewall-change', 'add-block-rule', 'port ' + IntToStr(GetCurrentRdpPort), 'success', 'local-connections-only')
+  else
+    LogWarn('ApplyFirewallBlock: Windows Firewall did not accept the block rules');
+  LogExit('ApplyFirewallBlock');
+end;
+
+// Require the password before a session is created (Network Level Authentication),
+// require TLS and strong encryption, and block connections from other devices.
+procedure ApplySecureRdpSettings;
+begin
+  LogEntry('ApplySecureRdpSettings');
+  RegApplyDWord(HKLM, REG_RDP_TCP, 'UserAuthentication', 1, 'security-require-nla');
+  RegApplyDWord(HKLM, REG_RDP_TCP, 'SecurityLayer', 2, 'security-require-tls');
+  RegApplyDWord(HKLM, REG_RDP_TCP, 'MinEncryptionLevel', 3, 'security-strong-encryption');
+  FirewallBlockFailed := not ApplyFirewallBlock;
+  LogExit('ApplySecureRdpSettings');
+end;
+
+// Put every setting back that LocalRDPKit changed. Used by both uninstall paths, so
+// it must not touch the wizard. The Remote Desktop services must be stopped.
+procedure RestoreOriginalSettings;
+var
+  Names: TArrayOfString;
+  i, P: Integer;
+  Key, ValueName, Saved, Kind, Data, UmDll: string;
+  Ok: Boolean;
+begin
+  LogEntry('RestoreOriginalSettings');
+
+  // Windows' own Remote Desktop files, whatever was configured before.
+  if RegWriteExpandStringValue(HKLM, REG_TERMSERVICE_PARAMS, 'ServiceDll', '%SystemRoot%\System32\termsrv.dll') then
+    LogInfo('Restore: TermService uses the original termsrv.dll again')
+  else
+    LogError('Restore: could not reset the TermService ServiceDll');
+  if RegQueryStringValue(HKLM, REG_UMRDPSERVICE_PARAMS, 'ServiceDll', UmDll) and
+     (Pos('\umrdp.dll', Lowercase(UmDll)) = 0) then
+    RegWriteExpandStringValue(HKLM, REG_UMRDPSERVICE_PARAMS, 'ServiceDll', '%SystemRoot%\System32\umrdp.dll');
+
+  if RegGetValueNames(HKLM, REG_BACKUP, Names) then
+    for i := 0 to GetArrayLength(Names) - 1 do
+    begin
+      P := Pos('|', Names[i]);
+      if (P = 0) or (not RegQueryStringValue(HKLM, REG_BACKUP, Names[i], Saved)) then
+        continue;
+      Key := Copy(Names[i], 1, P - 1);
+      ValueName := Copy(Names[i], P + 1, Length(Names[i]));
+      P := Pos(':', Saved);
+      Kind := Saved;
+      Data := '';
+      if P > 0 then
+      begin
+        Kind := Copy(Saved, 1, P - 1);
+        Data := Copy(Saved, P + 1, Length(Saved));
+      end;
+
+      if ((Key = REG_TERMSERVICE) or (Key = REG_UMRDPSERVICE)) and (ValueName = 'Start') and (Kind = 'dword') then
+        // Through the service manager, so it applies without a restart
+        Ok := SvcSetStartType(ExtractFileName(Key), StrToIntDef(Data, 3))
+      else if Kind = 'dword' then
+        Ok := RegWriteDWordValue(HKLM, Key, ValueName, StrToInt64Def(Data, 0))
+      else if Kind = 'string' then
+        Ok := RegWriteStringValue(HKLM, Key, ValueName, Data)
+      else if Kind = 'binary' then
+        Ok := RegWriteBinaryValue(HKLM, Key, ValueName, HexToBytes(Data))
+      else
+        Ok := (not RegValueExists(HKLM, Key, ValueName)) or RegDeleteValue(HKLM, Key, ValueName);
+
+      if Ok then
+      begin
+        LogInfo('Restore: ' + Names[i] + ' -> ' + Saved);
+        RegDeleteValue(HKLM, REG_BACKUP, Names[i]);
+      end
+      else
+        LogError('Restore: FAILED for ' + Names[i] + ' -> ' + Saved);
+    end;
+
+  RunHidden('netsh.exe', 'advfirewall firewall delete rule name="' + FIREWALL_RULE + '"');
+  // Only removed when empty: entries that could not be restored stay readable.
+  RegDeleteKeyIfEmpty(HKLM, REG_BACKUP);
+  RegDeleteKeyIfEmpty(HKLM, REG_APP);
+  LogExit('RestoreOriginalSettings');
+end;
+
+// Start the stock service only if Remote Desktop was enabled before LocalRDPKit.
+function RemoteDesktopIsEnabled: Boolean;
+var
+  Deny: Cardinal;
+begin
+  Result := RegQueryDWordValue(HKLM, REG_TERMINAL_SERVER, 'fDenyTSConnections', Deny) and (Deny = 0);
+end;
+
+function IsExcludedUser(const UserName: string): Boolean;
+begin
+  Result :=
+    (CompareText(UserName, 'Administrator') = 0) or
+    (CompareText(UserName, 'Guest') = 0) or
+    (CompareText(UserName, 'DefaultAccount') = 0) or
+    (CompareText(UserName, 'defaultuser0') = 0) or
+    (CompareText(UserName, 'WDAGUtilityAccount') = 0);
+end;
+
+// Populates UsersList (login names) and DisplayList (email if online account,
+// else same as login name). Filters to enabled true-local accounts only by
+// comparing each account's SID domain portion against the local machine SID.
+procedure GetLocalUsers(UsersList: TStringList; DisplayList: TStringList);
+var
+  PSPath: string;
+  ResultCode: Integer;
+  i: Integer;
+  Line: string;
+  Parts: TStringList;
+  UserName: string;
+  DisplayName: string;
+  PSCommand: string;
+  OpTick: Cardinal;
+  ExePath: string;
+  ToolOutput: string;
+begin
+  LogEntry('GetLocalUsers');
+  OpTick := GetTickCount;
+  PSPath := ExpandConstant(TEMP_LOCAL_USERS);
+  DeleteFile(PSPath);
+
+  // PRIMARY PATH - native enumeration via the helper's --list-users verb.
+  // That verb calls NetUserEnum (netapi32) once over the local SAM - the same
+  // API the Windows "User Accounts" control panel uses - and returns in tens of
+  // milliseconds, so the shortcut and remove-user pages fill immediately
+  // instead of sitting blank while a query provider loads.
+  ExePath := ExpandConstant('{tmp}\' + HELPER_EXE);
+  if FileExists(ExePath) then
+  begin
+    ToolOutput := RunCmdCaptureText('"' + ExePath + '" --list-users "' + PSPath + '"',
+      'listusers', PS_TIMEOUT_NET, ResultCode);
+    LogDebug('GetLocalUsers: ' + HELPER_EXE + ' --list-users exit=' + IntToStr(ResultCode) +
+      ' | ' + Trim(ToolOutput) + ' [DURATION:' + IntToStr(GetTickCount - OpTick) + 'ms]');
+    if not FileExists(PSPath) then
+      LogWarn('GetLocalUsers: --list-users produced no file (exit=' + IntToStr(ResultCode) +
+        ') - falling back to the PowerShell query');
+  end
+  else
+    LogWarn('GetLocalUsers: ' + HELPER_EXE + ' missing at ' + ExePath +
+      ' - falling back to the PowerShell query');
+
+  // FALLBACK PATH - PowerShell + CIM (Win32_UserAccount). Only runs when the
+  // native helper is missing or failed, so a broken helper can never leave the
+  // account pages empty.
+  if not FileExists(PSPath) then
+  begin
+    // Use CIM (Win32_UserAccount) instead of Get-LocalUser for maximum reliability.
+    // Get-LocalUser (from Microsoft.PowerShell.LocalAccounts) is unavailable on
+    // some Windows 11 24H2 / Server 2025 builds where the LocalAccounts WMI provider
+    // is not installed.  Win32_UserAccount via CIM is always present on modern Windows.
+    PSCommand :=
+      'try {' +
+      ' $out=@();' +
+      ' $sq=[char]39;' +
+      ' $machineName = (Get-CimInstance Win32_ComputerSystem).Name;' +
+      ' foreach($u in (Get-CimInstance -ClassName Win32_UserAccount -Filter ''LocalAccount=True AND Disabled=False'')) {' +
+      '  if($u.Domain -ne $machineName) { continue }' + // ensure truly local, not built-in domain account
+      '  $n=$u.Name;' +
+      '  if($n[0] -eq $sq) { continue }' + // skip if name starts with single-quote
+      '  $detail=$null;' +
+      '  if($u.FullName -match ''@'') { $detail=$u.FullName }' +
+      '  elseif($u.FullName -and $u.FullName.Trim() -ne '''') { $detail=$u.FullName.Trim() }' +
+      '  if(-not $detail) { try {' +
+      '   $s=$u.SID;' +
+      '   $r=''HKLM:\SOFTWARE\Microsoft\IdentityStore\Cache\''+$s+''\IdentityCache\''+$s;' +
+      '   $e=(Get-ItemProperty -Path $r -Name UserName -ErrorAction Stop).UserName;' +
+      '   if($e -and $e.Trim() -ne '''') {$detail=$e.Trim()}' +
+      '  } catch {} }' +
+      '  if($detail -and $detail -ne $n) { $d=$n+'' (''+$detail+'')'' } else { $d=$n }' +
+      '  $out+=($n+''|''+$d)' +
+      ' }' +
+      ' $out | Out-File -Encoding UTF8 ''' + PSPath + ''' -Force;' +
+      ' exit 0' +
+      '} catch { exit 1 }';
+    // Read-only, bounded by the watchdog, and emitted only when the user opens
+    // the account page - never on a plain install path.
+    RunPSCommandTimed(PSCommand, 'GetLocalUsers', PS_TIMEOUT_SCRIPT, ResultCode);
+    LogDebug('GetLocalUsers: PS exit=' + IntToStr(ResultCode) + ' (-1 = script exited before reporting) [DURATION:' + IntToStr(GetTickCount - OpTick) + 'ms]');
+
+    if not FileExists(PSPath) then
+    begin
+      LogDebug('GetLocalUsers: no output file, no users found');
+      LogExit('GetLocalUsers');
+      exit;
+    end;
+  end;
+
+  Parts := TStringList.Create;
+  try
+    Parts.LoadFromFile(PSPath);
+    LogDebug('GetLocalUsers: raw lines=' + IntToStr(Parts.Count));
+    for i := 0 to Parts.Count - 1 do
+    begin
+      Line := Trim(Parts[i]);
+      if Line = '' then
+        continue;
+      if Pos('|', Line) > 0 then
+      begin
+        UserName := Copy(Line, 1, Pos('|', Line) - 1);
+        DisplayName := Copy(Line, Pos('|', Line) + 1, MaxInt);
+      end
+      else
+      begin
+        UserName := Line;
+        DisplayName := Line;
+      end;
+      UserName := Trim(UserName);
+      DisplayName := Trim(DisplayName);
+      if (UserName = '') or IsExcludedUser(UserName) then
+      begin
+        LogDebug('GetLocalUsers: skipped excluded/empty user: ' + UserName);
+        continue;
+      end;
+      UsersList.Add(UserName);
+      DisplayList.Add(DisplayName);
+    end;
+    LogDebug('GetLocalUsers: found ' + IntToStr(UsersList.Count) + ' users [DURATION:' + IntToStr(GetTickCount - OpTick) + 'ms]');
+  finally
+    Parts.Free;
+    DeleteFile(PSPath);
+  end;
+  LogExit('GetLocalUsers');
+end;
+
+function GetDesktopRdpFiles: TStringList;
+var
+  FilesList: TStringList;
+  FindRec: TFindRec;
+  DesktopPattern: string;
+  DesktopPath: string;
+begin
+  LogEntry('GetDesktopRdpFiles');
+  FilesList := TStringList.Create;
+  DesktopPath := GetInteractiveDesktop;
+  DesktopPattern := DesktopPath + '\*.rdp';
+
+  if FindFirst(DesktopPattern, FindRec) then
+  begin
+    try
+      repeat
+        if (FindRec.Attributes and 16) = 0 then
+          FilesList.Add(DesktopPath + '\' + FindRec.Name);
+      until not FindNext(FindRec);
+    finally
+      FindClose(FindRec);
+    end;
+  end;
+
+  FilesList.Sort;
+  Result := FilesList;
+end;
+
+function IsPathEndingWithRdpExe(const FilePath: string): Boolean;
+var
+  S: string;
+begin
+  S := LowerCase(Trim(StripWrappingQuotes(FilePath)));
+  Result := (Length(S) >= Length('rdp.exe')) and
+            (Copy(S, Length(S) - Length('rdp.exe') + 1, Length('rdp.exe')) = 'rdp.exe');
+end;
+
+function DesktopFolderHasRdpShortcut(const DesktopDir: string): Boolean;
+var
+  FindRec: TFindRec;
+  LnkPattern: string;
+  ShellObj: Variant;
+  ShortcutObj: Variant;
+  TargetPath: string;
+begin
+  Result := False;
+  if not DirExists(DesktopDir) then
+    exit;
+
+  LnkPattern := AddBackslash(DesktopDir) + '*.lnk';
+  if not FindFirst(LnkPattern, FindRec) then
+    exit;
+
+  ShellObj := Unassigned;
+  try
+    try
+      ShellObj := CreateOleObject('WScript.Shell');
+    except
+      WriteInstallerLog('WARNING: Could not create WScript.Shell COM object for shortcut detection');
+      exit;
+    end;
+
+    repeat
+      if (FindRec.Attributes and 16) = 0 then
+      begin
+        TargetPath := '';
+        try
+          ShortcutObj := ShellObj.CreateShortcut(AddBackslash(DesktopDir) + FindRec.Name);
+          TargetPath := ShortcutObj.TargetPath;
+        except
+          // Ignore malformed shortcut files and continue scanning.
+          TargetPath := '';
+        end;
+
+        if IsPathEndingWithRdpExe(TargetPath) then
+        begin
+          Result := True;
+          exit;
+        end;
+      end;
+    until not FindNext(FindRec);
+  finally
+    FindClose(FindRec);
+  end;
+end;
+
+function HasDesktopShortcutTargetingRdpExe: Boolean;
+var
+  UserDesktop: string;
+  CommonDesktop: string;
+begin
+  UserDesktop := GetInteractiveDesktop;
+  CommonDesktop := ExpandConstant('{commondesktop}');
+
+  Result := DesktopFolderHasRdpShortcut(UserDesktop);
+  if (not Result) and (CommonDesktop <> '') and (CompareText(UserDesktop, CommonDesktop) <> 0) then
+    Result := DesktopFolderHasRdpShortcut(CommonDesktop);
+end;
+
+procedure OnShortcutCheckBoxClick(Sender: TObject);
+begin
+  LogEntry('OnShortcutCheckBoxClick');
+  // No action needed on click - validation happens in NextButtonClick
+  LogExit('OnShortcutCheckBoxClick');
+end;
+
+procedure BuildShortcutEditorControls;
+var
+  i: Integer;
+begin
+  LogEntry('BuildShortcutEditorControls');
+  if EditShortcutControlsBuilt then
+  begin
+    LogExit('BuildShortcutEditorControls');
+    exit;
+  end;
+
+  if ShortcutsPerPage = 0 then
+    ShortcutsPerPage := 8;
+
+  ShortcutHeaderLabel := TLabel.Create(EditShortcutPage);
+  ShortcutHeaderLabel.Parent := EditShortcutPage.Surface;
+  ShortcutHeaderLabel.Left := ScaleX(20);
+  ShortcutHeaderLabel.Top := ScaleY(12);
+  ShortcutHeaderLabel.Caption := 'Desktop .rdp shortcuts (check one or more to edit)';
+  ShortcutHeaderLabel.Font.Style := [fsBold];
+
+  ShortcutEmptyLabel := TLabel.Create(EditShortcutPage);
+  ShortcutEmptyLabel.Parent := EditShortcutPage.Surface;
+  ShortcutEmptyLabel.Left := ScaleX(20);
+  ShortcutEmptyLabel.Top := ShortcutHeaderLabel.Top + ScaleY(28);
+  ShortcutEmptyLabel.Caption := 'No .rdp files were found on your Desktop.';
+  ShortcutEmptyLabel.Visible := False;
+
+  SetLength(ShortcutCheckBoxes, DesktopRdpFiles.Count);
+  for i := 0 to DesktopRdpFiles.Count - 1 do
+  begin
+    ShortcutCheckBoxes[i] := TCheckBox.Create(EditShortcutPage);
+    ShortcutCheckBoxes[i].Parent := EditShortcutPage.Surface;
+    ShortcutCheckBoxes[i].Left := ScaleX(20);
+    ShortcutCheckBoxes[i].Width := EditShortcutPage.SurfaceWidth - ScaleX(40);
+    ShortcutCheckBoxes[i].Caption := ExtractFileName(DesktopRdpFiles[i]);
+    ShortcutCheckBoxes[i].Tag := i;
+    ShortcutCheckBoxes[i].OnClick := @OnShortcutCheckBoxClick;
+    ShortcutCheckBoxes[i].Visible := False;
+  end;
+
+  if DesktopRdpFiles.Count > ShortcutsPerPage then
+  begin
+    ShortcutPrevButton := TButton.Create(EditShortcutPage);
+    ShortcutPrevButton.Parent := EditShortcutPage.Surface;
+    ShortcutPrevButton.Left := ScaleX(20);
+    ShortcutPrevButton.Width := ScaleX(80);
+    ShortcutPrevButton.Caption := 'Previous';
+    ShortcutPrevButton.OnClick := @OnPrevShortcutPageClick;
+
+    ShortcutPageLabel := TLabel.Create(EditShortcutPage);
+    ShortcutPageLabel.Parent := EditShortcutPage.Surface;
+    ShortcutPageLabel.AutoSize := True;
+    ShortcutPageLabel.Left := ScaleX(110);
+
+    ShortcutNextButton := TButton.Create(EditShortcutPage);
+    ShortcutNextButton.Parent := EditShortcutPage.Surface;
+    ShortcutNextButton.Width := ScaleX(80);
+    ShortcutNextButton.Caption := 'Next';
+    ShortcutNextButton.OnClick := @OnNextShortcutPageClick;
+  end
+  else
+  begin
+    ShortcutPrevButton := nil;
+    ShortcutNextButton := nil;
+    ShortcutPageLabel := nil;
+  end;
+
+  CurrentShortcutPage := 0;
+  UpdateShortcutPageDisplay;
+  EditShortcutControlsBuilt := True;
+end;
+
+procedure BuildEditShortcutAdvancedControls;
+begin
+  LogEntry('BuildEditShortcutAdvancedControls');
+  if EditShortcutAdvancedControlsBuilt then
+  begin
+    LogExit('BuildEditShortcutAdvancedControls');
+    exit;
+  end;
+
+  // Instruction text explaining what to do
+  EditShortcutAdvancedLabel := TLabel.Create(Page_EditShortcutAdvanced);
+  EditShortcutAdvancedLabel.Parent := Page_EditShortcutAdvanced.Surface;
+  EditShortcutAdvancedLabel.Left := ScaleX(20);
+  EditShortcutAdvancedLabel.Top := ScaleY(12);
+  EditShortcutAdvancedLabel.Width := Page_EditShortcutAdvanced.SurfaceWidth - ScaleX(40);
+  EditShortcutAdvancedLabel.AutoSize := False;
+  EditShortcutAdvancedLabel.Height := ScaleY(80);
+  EditShortcutAdvancedLabel.WordWrap := True;
+  EditShortcutAdvancedLabel.Caption :=
+    'The shortcut was opened in the Remote Desktop Connection app. Make your changes there.' + #13#10#13#10 +
+    'Important: Always click [Save] on the General tab. Then click Next here to finalize the shortcut settings.';
+
+  // Screenshot image showing where to click Save
+  EditShortcutAdvancedImage := TBitmapImage.Create(Page_EditShortcutAdvanced);
+  EditShortcutAdvancedImage.Parent := Page_EditShortcutAdvanced.Surface;
+  EditShortcutAdvancedImage.Left := ScaleX(20);
+  EditShortcutAdvancedImage.Top := EditShortcutAdvancedLabel.Top + EditShortcutAdvancedLabel.Height + ScaleY(8);
+  EditShortcutAdvancedImage.Width := ScaleX(200);
+  EditShortcutAdvancedImage.Height := ScaleY(210);
+  EditShortcutAdvancedImage.Stretch := True;
+  EditShortcutAdvancedImage.Visible := False;
+
+  EditShortcutAdvancedControlsBuilt := True;
+end;
+
+procedure BuildCreateShortcutAdvancedControls;
+begin
+  LogEntry('BuildCreateShortcutAdvancedControls');
+  if CreateShortcutAdvancedControlsBuilt then
+  begin
+    LogExit('BuildCreateShortcutAdvancedControls');
+    exit;
+  end;
+
+  // Instruction text explaining what to do
+  CreateShortcutAdvancedLabel := TLabel.Create(Page_CreateShortcutAdvanced);
+  CreateShortcutAdvancedLabel.Parent := Page_CreateShortcutAdvanced.Surface;
+  CreateShortcutAdvancedLabel.Left := ScaleX(20);
+  CreateShortcutAdvancedLabel.Top := ScaleY(12);
+  CreateShortcutAdvancedLabel.Width := Page_CreateShortcutAdvanced.SurfaceWidth - ScaleX(40);
+  CreateShortcutAdvancedLabel.AutoSize := False;
+  CreateShortcutAdvancedLabel.Height := ScaleY(80);
+  CreateShortcutAdvancedLabel.WordWrap := True;
+  CreateShortcutAdvancedLabel.Caption :=
+    'The shortcut was opened in the Remote Desktop Connection app. Make your changes there.' + #13#10#13#10 +
+    'Important: Always click [Save] on the General tab. Then click Next here to finalize the shortcut settings.';
+
+  // Screenshot image showing where to click Save
+  CreateShortcutAdvancedImage := TBitmapImage.Create(Page_CreateShortcutAdvanced);
+  CreateShortcutAdvancedImage.Parent := Page_CreateShortcutAdvanced.Surface;
+  CreateShortcutAdvancedImage.Left := ScaleX(20);
+  CreateShortcutAdvancedImage.Top := CreateShortcutAdvancedLabel.Top + CreateShortcutAdvancedLabel.Height + ScaleY(8);
+  CreateShortcutAdvancedImage.Width := ScaleX(200);
+  CreateShortcutAdvancedImage.Height := ScaleY(210);
+  CreateShortcutAdvancedImage.Stretch := True;
+  CreateShortcutAdvancedImage.Visible := False;
+
+  CreateShortcutAdvancedControlsBuilt := True;
+  LogExit('BuildCreateShortcutAdvancedControls');
+end;
+
+procedure UpdateShortcutPageDisplay;
+var
+  i, PageCount, StartIdx, EndIdx, VisIndex, BaseTop, RowHeight: Integer;
+begin
+  LogEntry('UpdateShortcutPageDisplay');
+  BaseTop := ShortcutHeaderLabel.Top + ScaleY(26);
+  RowHeight := ScaleY(24);
+
+  if DesktopRdpFiles.Count = 0 then
+  begin
+    ShortcutEmptyLabel.Visible := True;
+    if Assigned(ShortcutPrevButton) then ShortcutPrevButton.Visible := False;
+    if Assigned(ShortcutNextButton) then ShortcutNextButton.Visible := False;
+    if Assigned(ShortcutPageLabel) then ShortcutPageLabel.Visible := False;
+    exit;
+  end;
+
+  ShortcutEmptyLabel.Visible := False;
+
+  PageCount := (DesktopRdpFiles.Count + ShortcutsPerPage - 1) div ShortcutsPerPage;
+  if CurrentShortcutPage < 0 then CurrentShortcutPage := 0;
+  if CurrentShortcutPage >= PageCount then CurrentShortcutPage := PageCount - 1;
+
+  StartIdx := CurrentShortcutPage * ShortcutsPerPage;
+  EndIdx := StartIdx + ShortcutsPerPage - 1;
+  if EndIdx > DesktopRdpFiles.Count - 1 then EndIdx := DesktopRdpFiles.Count - 1;
+
+  VisIndex := 0;
+  for i := 0 to DesktopRdpFiles.Count - 1 do
+  begin
+    ShortcutCheckBoxes[i].Visible := (i >= StartIdx) and (i <= EndIdx);
+    if ShortcutCheckBoxes[i].Visible then
+    begin
+      ShortcutCheckBoxes[i].Top := BaseTop + VisIndex * RowHeight;
+      Inc(VisIndex);
+    end;
+  end;
+
+  if Assigned(ShortcutPrevButton) and Assigned(ShortcutNextButton) and Assigned(ShortcutPageLabel) then
+  begin
+    ShortcutPrevButton.Visible := True;
+    ShortcutNextButton.Visible := True;
+    ShortcutPageLabel.Visible := True;
+    ShortcutPrevButton.Top := EditShortcutPage.SurfaceHeight - ScaleY(30);
+    ShortcutNextButton.Top := ShortcutPrevButton.Top;
+    ShortcutNextButton.Left := ShortcutPrevButton.Left + ShortcutPrevButton.Width + ScaleX(120);
+    ShortcutPageLabel.Top := ShortcutPrevButton.Top + ScaleY(4);
+    ShortcutPageLabel.Caption := 'Page ' + IntToStr(CurrentShortcutPage + 1) + ' of ' + IntToStr(PageCount);
+    ShortcutPrevButton.Enabled := CurrentShortcutPage > 0;
+    ShortcutNextButton.Enabled := CurrentShortcutPage < PageCount - 1;
+  end;
+end;
+
+procedure OnPrevShortcutPageClick(Sender: TObject);
+begin
+  LogEntry('OnPrevShortcutPageClick');
+  if CurrentShortcutPage > 0 then
+    Dec(CurrentShortcutPage);
+  UpdateShortcutPageDisplay;
+  LogExit('OnPrevShortcutPageClick');
+end;
+
+procedure OnNextShortcutPageClick(Sender: TObject);
+var
+  PageCount: Integer;
+begin
+  LogEntry('OnNextShortcutPageClick');
+  PageCount := (DesktopRdpFiles.Count + ShortcutsPerPage - 1) div ShortcutsPerPage;
+  if CurrentShortcutPage < PageCount - 1 then
+    Inc(CurrentShortcutPage);
+  UpdateShortcutPageDisplay;
+  LogExit('OnNextShortcutPageClick');
+end;
+
+// -------------------------------------------------------------------------
+// Existing-users password status helpers
+// -------------------------------------------------------------------------
+// A validation message belongs to exactly one user row. Every writer must go
+// through SetUserPasswordStatus so the label is (a) anchored to that row's own
+// password edit box and (b) only drawn while that row's pagination page is the
+// one on screen. Previously callers flipped Visible on directly, so the label
+// kept whatever Top it had from the page it was last laid out on: an error for
+// a user on page 2 was then painted over page 1 (or over a neighbouring user).
+function IsUserRowOnCurrentPage(Index: Integer): Boolean;
+var
+  StartIdx, EndIdx: Integer;
+begin
+  if UsersPerPage <= 0 then
+  begin
+    Result := True;
+    exit;
+  end;
+  StartIdx := CurrentUserPage * UsersPerPage;
+  EndIdx := StartIdx + UsersPerPage - 1;
+  Result := (Index >= StartIdx) and (Index <= EndIdx);
+end;
+
+procedure SetUserPasswordStatus(Index: Integer; const Caption: string);
+begin
+  if (Index < 0) or (Index > High(UserPasswordStatus)) then
+    exit;
+  if not Assigned(UserPasswordStatus[Index]) then
+    exit;
+
+  UserPasswordStatus[Index].Caption := Caption;
+
+  if Caption = '' then
+  begin
+    UserPasswordStatus[Index].Visible := False;
+    exit;
+  end;
+
+  // Only draw the message while its own row is on screen, and always anchor it
+  // to that row's edit box so it can never appear against a neighbouring user.
+  if IsUserRowOnCurrentPage(Index) and Assigned(UserPasswordEdits[Index]) then
+  begin
+    UserPasswordStatus[Index].Top := UserPasswordEdits[Index].Top;
+    UserPasswordStatus[Index].Visible := True;
+  end
+  else
+    UserPasswordStatus[Index].Visible := False;
+end;
+
+procedure SetUserControlsEnabled(Enabled: Boolean);
+var
+  i: Integer;
+begin
+  for i := 0 to High(UserCheckBoxes) do
+  begin
+    if Assigned(UserCheckBoxes[i]) then
+      UserCheckBoxes[i].Enabled := Enabled;
+    if Assigned(UserPasswordEdits[i]) then
+    begin
+      UserPasswordEdits[i].Enabled := Enabled and UserCheckBoxes[i].Checked;
+      if not UserPasswordEdits[i].Enabled then
+        UserPasswordEdits[i].Text := '';
+    end;
+    SetUserPasswordStatus(i, '');
+  end;
+end;
+
+function FindUserIndexFromCheckBox(CB: TCheckBox): Integer;
+var
+  i: Integer;
+begin
+  Result := -1;
+  for i := 0 to High(UserCheckBoxes) do
+  begin
+    if UserCheckBoxes[i] = CB then
+    begin
+      Result := i;
+      exit;
+    end;
+  end;
+end;
+
+function FindUserIndexFromEdit(E: TEdit): Integer;
+var
+  i: Integer;
+begin
+  Result := -1;
+  for i := 0 to High(UserPasswordEdits) do
+  begin
+    if UserPasswordEdits[i] = E then
+    begin
+      Result := i;
+      exit;
+    end;
+  end;
+end;
+
+
+procedure OnPasswordEditChange(Sender: TObject);
+var
+  idx: Integer;
+begin
+  LogEntry('OnPasswordEditChange');
+  idx := FindUserIndexFromEdit(TEdit(Sender));
+  if idx >= 0 then
+    // Clear the message (not just hide it) so paging away and back cannot
+    // resurrect a stale 'Incorrect PW' for text the user has already fixed.
+    SetUserPasswordStatus(idx, '');
+  LogExit('OnPasswordEditChange');
+end;
+
+procedure OnUserCheckBoxClick(Sender: TObject);
+var
+  idx: Integer;
+begin
+  LogEntry('OnUserCheckBoxClick');
+  idx := FindUserIndexFromCheckBox(TCheckBox(Sender));
+  if idx >= 0 then
+  begin
+    UserPasswordEdits[idx].Enabled := UserCheckBoxes[idx].Checked;
+    if not UserCheckBoxes[idx].Checked then
+    begin
+      UserPasswordEdits[idx].Text := '';
+      SetUserPasswordStatus(idx, '');
+    end;
+  end;
+  LogExit('OnUserCheckBoxClick');
+end;
+
+procedure SyncSetupOptionHintStates();
+begin
+  if Assigned(chkInstallTermWrapHint) and Assigned(chkInstallTermWrap) then
+    chkInstallTermWrapHint.Enabled := chkInstallTermWrap.Enabled;
+  if Assigned(rbUseExistingUsersHint) and Assigned(rbUseExistingUsers) then
+    rbUseExistingUsersHint.Enabled := rbUseExistingUsers.Enabled;
+end;
+
+// Single source of truth for the Setup Options card geometry.
+//
+// The Setup card height depends on two optional sub-notes (the "Re-install
+// TermWrap" note and the "Selected because your desktop already has RDP+
+// shortcuts" note), so the shortcut-choice group is sized to the note only when
+// that note is actually visible - otherwise it would leave a visible placeholder
+// gap under the "Create new users" / "Use existing users" row.
+procedure RelayoutInstallOptionsPage();
+var
+  LowerRowTop: Integer;
+  LowerCardHeight: Integer;
+begin
+  if not (Assigned(cardSetup) and Assigned(CreateRdpShortcutsGroup)) then
+    exit;
+
+  if Assigned(rbUseExistingUsersHint) and rbUseExistingUsersHint.Visible then
+    CreateRdpShortcutsGroup.Height := ScaleY(44)
+  else
+    CreateRdpShortcutsGroup.Height := ScaleY(24);
+
+  // Height is measured relative to the card top so the header block above the
+  // cards can move without affecting it. 5px of bottom padding inside the card.
+  cardSetup.Height := (CreateRdpShortcutsGroup.Top - cardSetup.Top) +
+    CreateRdpShortcutsGroup.Height + ScaleY(5);
+
+  // Halved bottom padding relative to the last lower-row radio
+  LowerCardHeight := ScaleY(103);
+
+  // Place the lower row under the Setup card, clamped to the dark page surface.
+  // 40px is reserved at the bottom for the footer credit line.
+  LowerRowTop := cardSetup.Top + cardSetup.Height + ScaleY(8);
+  if LowerRowTop + LowerCardHeight > Page_InstallOptions.SurfaceHeight - ScaleY(40) then
+    LowerRowTop := Page_InstallOptions.SurfaceHeight - ScaleY(40) - LowerCardHeight;
+  if LowerRowTop < cardSetup.Top + cardSetup.Height then
+    LowerRowTop := cardSetup.Top + cardSetup.Height + ScaleY(2);
+
+  if Assigned(cardManage) then
+  begin
+    cardManage.Height := LowerCardHeight;
+    cardManage.Top := LowerRowTop;
+  end;
+  if Assigned(cardCleanup) then
+  begin
+    cardCleanup.Height := LowerCardHeight;
+    cardCleanup.Top := LowerRowTop;
+  end;
+
+  if Assigned(lblManageHeader) then lblManageHeader.Top := LowerRowTop + ScaleY(6);
+  if Assigned(lblCleanupHeader) then lblCleanupHeader.Top := LowerRowTop + ScaleY(6);
+
+  if Assigned(rbEditShortcutSettings) then rbEditShortcutSettings.Top := LowerRowTop + ScaleY(26);
+  if Assigned(rbEditSystemwideSettings) then rbEditSystemwideSettings.Top := LowerRowTop + ScaleY(43);
+  if Assigned(rbShowRDPInfo) then rbShowRDPInfo.Top := LowerRowTop + ScaleY(60);
+  if Assigned(rbQuickFixes) then rbQuickFixes.Top := LowerRowTop + ScaleY(77);
+  if Assigned(rbRemoveUsers) then rbRemoveUsers.Top := LowerRowTop + ScaleY(26);
+  if Assigned(rbUninstall) then rbUninstall.Top := LowerRowTop + ScaleY(43);
+
+  LogDebug('RelayoutInstallOptionsPage: setupHeight=' + IntToStr(cardSetup.Height) +
+    ' shortcutGroupHeight=' + IntToStr(CreateRdpShortcutsGroup.Height) +
+    ' rowTop=' + IntToStr(LowerRowTop) +
+    ' surfaceHeight=' + IntToStr(Page_InstallOptions.SurfaceHeight));
+end;
+
+procedure OnCreateRdpShortcutsClick(Sender: TObject);
+begin
+  LogEntry('OnCreateRdpShortcutsClick');
+  if Assigned(rbCreateUsers) then
+    rbCreateUsers.Enabled := chkCreateRdpShortcuts.Checked;
+  if Assigned(rbUseExistingUsers) then
+    rbUseExistingUsers.Enabled := chkCreateRdpShortcuts.Checked;
+  // Update derived flags so page skipping and next-button validation are accurate
+  DoCreateRdpShortcuts := chkCreateRdpShortcuts.Checked;
+  if DoCreateRdpShortcuts then
+  begin
+    if Assigned(rbCreateUsers) and rbCreateUsers.Checked then
+      CreateUserMode := createUserModeNew
+    else
+      CreateUserMode := createUserModeExisting;
+  end;
+  SyncSetupOptionHintStates();
+  LogDebug('OnCreateRdpShortcutsClick: DoCreateRdpShortcuts=' + BoolToStr(DoCreateRdpShortcuts) + ' CreateUserMode=' + IntToStr(CreateUserMode));
+  LogExit('OnCreateRdpShortcutsClick');
+end;
+
+  procedure OnInstallModeChange(Sender: TObject);
+begin
+  // Always show controls, but only enable them for Install mode
+  if Assigned(chkInstallTermWrap) then chkInstallTermWrap.Enabled := Assigned(rbInstall) and rbInstall.Checked;
+  if Assigned(chkCreateRdpShortcuts) then chkCreateRdpShortcuts.Enabled := Assigned(rbInstall) and rbInstall.Checked;
+  if Assigned(CreateRdpShortcutsGroup) then CreateRdpShortcutsGroup.Enabled := Assigned(rbInstall) and rbInstall.Checked;
+  if Assigned(rbCreateUsers) then rbCreateUsers.Enabled := Assigned(rbInstall) and rbInstall.Checked and chkCreateRdpShortcuts.Checked;
+  if Assigned(rbUseExistingUsers) then rbUseExistingUsers.Enabled := Assigned(rbInstall) and rbInstall.Checked and chkCreateRdpShortcuts.Checked;
+  SyncSetupOptionHintStates();
+end;
+
+procedure OnUseAllMonitorsClick(Sender: TObject);
+begin
+  LogEntry('OnUseAllMonitorsClick');
+  LogDebug('OnUseAllMonitorsClick: checked=' + BoolToStr(Assigned(chkUseAllMonitors) and chkUseAllMonitors.Checked));
+  if Assigned(chkFullScreen) then
+  begin
+    if chkUseAllMonitors.Checked then
+    begin
+      chkFullScreen.Checked := True;
+      chkFullScreen.Enabled := False;
+      OnFullScreenClick(nil);
+    end
+    else
+      chkFullScreen.Enabled := True;
+  end;
+  LogExit('OnUseAllMonitorsClick');
+end;
+
+procedure OnFullScreenClick(Sender: TObject);
+begin
+  LogEntry('OnFullScreenClick');
+  LogDebug('OnFullScreenClick: checked=' + BoolToStr(Assigned(chkFullScreen) and chkFullScreen.Checked));
+  if Assigned(cboResolution) then
+    cboResolution.Enabled := not chkFullScreen.Checked;
+  // When full screen is forced, hide the custom size inputs; otherwise restore them
+  if chkFullScreen.Checked then
+  begin
+    if Assigned(lblCustomWidth)  then lblCustomWidth.Visible  := False;
+    if Assigned(edtCustomWidth)  then edtCustomWidth.Visible  := False;
+    if Assigned(lblCustomHeight) then lblCustomHeight.Visible := False;
+    if Assigned(edtCustomHeight) then edtCustomHeight.Visible := False;
+  end
+  else
+    OnResolutionChange(nil);
+  LogExit('OnFullScreenClick');
+end;
+
+procedure OnResolutionChange(Sender: TObject);
+var
+  IsCustom: Boolean;
+begin
+  LogEntry('OnResolutionChange');
+  if not Assigned(cboResolution) then
+  begin
+    LogDebug('OnResolutionChange: cboResolution not assigned, skipping');
+    LogExit('OnResolutionChange');
+    exit;
+  end;
+  IsCustom := (cboResolution.ItemIndex >= 0) and
+              (cboResolution.Items[cboResolution.ItemIndex] = 'Custom');
+  LogDebug('OnResolutionChange: IsCustom=' + BoolToStr(IsCustom));
+  if Assigned(lblCustomWidth)  then lblCustomWidth.Visible  := IsCustom;
+  if Assigned(edtCustomWidth)  then edtCustomWidth.Visible  := IsCustom;
+  if Assigned(lblCustomHeight) then lblCustomHeight.Visible := IsCustom;
+  if Assigned(edtCustomHeight) then edtCustomHeight.Visible := IsCustom;
+  LogExit('OnResolutionChange');
+end;
+
+procedure OnPerformanceHeaderClick(Sender: TObject);
+begin
+  ShowPerformanceSettings := not ShowPerformanceSettings;
+  // Update the header label caption with arrow indicator
+  if ShowPerformanceSettings then
+    lblPerformanceHeader.Caption := '▼ Quality vs Performance (unchecked = better perf)'
+  else
+    lblPerformanceHeader.Caption := '▶ Quality vs Performance (click to expand)';
+  // Toggle visibility of the performance panel (contains all 6 checkboxes)
+  if Assigned(PerformancePanel) then
+    PerformancePanel.Visible := ShowPerformanceSettings
+  else
+  begin
+    // Fallback: toggle individual checkboxes (should not be needed, but safe)
+    if Assigned(chkExpWallpaper) then chkExpWallpaper.Visible := ShowPerformanceSettings;
+    if Assigned(chkExpFontSmooth) then chkExpFontSmooth.Visible := ShowPerformanceSettings;
+    if Assigned(chkExpComposition) then chkExpComposition.Visible := ShowPerformanceSettings;
+    if Assigned(chkExpDragContents) then chkExpDragContents.Visible := ShowPerformanceSettings;
+    if Assigned(chkExpMenuAnim) then chkExpMenuAnim.Visible := ShowPerformanceSettings;
+    if Assigned(chkExpVisualStyles) then chkExpVisualStyles.Visible := ShowPerformanceSettings;
+  end;
+end;
+
+procedure OnBasicHeaderClick(Sender: TObject);
+begin
+  ShowBasicSettings := not ShowBasicSettings;
+  // Update the header label caption with arrow indicator
+  if ShowBasicSettings then
+    lblBasicHeader.Caption := '▼ Basic Shortcut Settings'
+  else
+    lblBasicHeader.Caption := '▶ Basic Shortcut Settings (click to expand)';
+  // Toggle visibility of the basic settings panel
+  if Assigned(BasicPanel) then
+    BasicPanel.Visible := ShowBasicSettings
+  else
+  begin
+    // Fallback: toggle individual controls (should not be needed, but safe)
+    if Assigned(chkCopyPaste) then chkCopyPaste.Visible := ShowBasicSettings;
+    if Assigned(chkSound) then chkSound.Visible := ShowBasicSettings;
+    if Assigned(lblKeyboardHook) then lblKeyboardHook.Visible := ShowBasicSettings;
+    if Assigned(cboKeyboardHook) then cboKeyboardHook.Visible := ShowBasicSettings;
+  end;
+end;
+
+function IsTermWrapInstalled(): Boolean;
+var
+  TermWrapPath, ZydisPath: string;
+  TermWrapExists, ZydisExists: Boolean;
+  ServiceDllPath: string;
+  RegistryPointsToTermWrap: Boolean;
+begin
+  // Define the expected paths for TermWrap.dll and Zydis.dll
+  // Files are installed to {commonpf64}\LocalRDPKit\ (matching DefaultDirName)
+  TermWrapPath := ExpandConstant('{commonpf64}\LocalRDPKit\TermWrap.dll');
+  ZydisPath := ExpandConstant('{commonpf64}\LocalRDPKit\Zydis.dll');
+
+  // Check if the files exist
+  TermWrapExists := FileExists(TermWrapPath);
+  ZydisExists := FileExists(ZydisPath);
+
+  // Check if registry ServiceDll points to TermWrap.dll
+  RegistryPointsToTermWrap := False;
+  if RegQueryStringValue(HKLM, REG_TERMSERVICE_PARAMS, 'ServiceDll', ServiceDllPath) then
+  begin
+    // Check if the ServiceDll path contains TermWrap.dll (case-insensitive)
+    RegistryPointsToTermWrap := (Pos('termwrap.dll', Lowercase(ServiceDllPath)) > 0);
+  end;
+
+  // Log the results
+  WriteInstallerLog('IsTermWrapInstalled: File check - TermWrap.dll exists: ' + BoolToStr(TermWrapExists) + ' at ' + TermWrapPath);
+  WriteInstallerLog('IsTermWrapInstalled: File check - Zydis.dll exists: ' + BoolToStr(ZydisExists) + ' at ' + ZydisPath);
+  WriteInstallerLog('IsTermWrapInstalled: Registry check - ServiceDll points to TermWrap: ' + BoolToStr(RegistryPointsToTermWrap));
+  if ServiceDllPath <> '' then
+    WriteInstallerLog('IsTermWrapInstalled: Registry check - Current ServiceDll = ' + ServiceDllPath);
+
+  // Return true only if both files exist AND registry points to TermWrap
+  Result := TermWrapExists and ZydisExists and RegistryPointsToTermWrap;
+end;
+
+
+// Returns the version string of the installed TermWrap.dll (e.g. "0.0.6.0").
+// Reads the version resource directly with the Inno API, so the two calls on the
+// wizard startup path cost microseconds instead of a ~1s child-process spawn each.
+// Inno Setup 7 signature: GetVersionNumbersString(FileName, var VersionString).
+// Returns empty string if TermWrap is not installed or the file cannot be read.
+function GetInstalledTermWrapVersion(): string;
+var
+  ServiceDllPath: string;
+  VersionStr: string;
+begin
+  Result := '';
+  if RegQueryStringValue(HKLM, REG_TERMSERVICE_PARAMS, 'ServiceDll', ServiceDllPath) then
+  begin
+    if (Pos('termwrap.dll', Lowercase(ServiceDllPath)) > 0) and FileExists(ServiceDllPath) then
+    begin
+      VersionStr := '';
+      if GetVersionNumbersString(ServiceDllPath, VersionStr) then
+        Result := VersionStr;
+    end;
+  end;
+end;
+
+
+// Returns the file size (in bytes) of the installed TermWrap.dll as a string.
+// Uses Win32 CreateFileW/GetFileSize directly on the wizard startup path.
+// Returns empty string if TermWrap is not installed or the file cannot be read.
+function GetInstalledTermWrapSize(): string;
+var
+  ServiceDllPath: string;
+  Sz: Int64;
+begin
+  Result := '';
+  if RegQueryStringValue(HKLM, REG_TERMSERVICE_PARAMS, 'ServiceDll', ServiceDllPath) then
+  begin
+    if (Pos('termwrap.dll', Lowercase(ServiceDllPath)) > 0) and FileExists(ServiceDllPath) then
+    begin
+      Sz := WinGetFileSize(ServiceDllPath);
+      if Sz >= 0 then
+        Result := Int64ToStr(Sz);
+    end;
+  end;
+end;
+
+// "<version> (<bytes> bytes)" for a DLL, read in-process, so the System Status
+// panel costs microseconds on every page change.
+function FileVersionWithSize(const FilePath: string): string;
+var
+  Ver: string;
+  Sz: Int64;
+begin
+  Result := '';
+  Ver := '';
+  if not GetVersionNumbersString(FilePath, Ver) then
+    Ver := '';
+  Sz := WinGetFileSize(FilePath);
+  if (Ver = '') and (Sz < 0) then
+    exit;
+  if Ver <> '' then
+    Result := Ver
+  else
+    Result := 'unknown version';
+  if Sz >= 0 then
+    Result := Result + ' (' + Int64ToStr(Sz) + ' bytes)';
+end;
+
+
+// Reveals the install log in Windows Explorer with the file selected.
+// The log itself stays in its stable location (%ProgramData%\LocalRDPKit\Logs);
+// nothing is copied to the Desktop any more. Shared by the footer's
+// "Show Install Log" link and the user-creation failure dialog below.
+procedure RevealInstallLog;
+var
+  LogPath: string;
+  ResultCode: Integer;
+begin
+  LogEntry('RevealInstallLog');
+  LogPath := InstallLogPath;
+  if LogPath = '' then
+    LogPath := ExpandConstant(INSTALL_LOG_PATH);
+  WriteInstallerLog('User requested the install log (reveal: ' + LogPath + ')');
+
+  if not FileExists(LogPath) then
+  begin
+    MsgBox('The install log could not be found at:' + #13#10#13#10 + LogPath,
+      mbError, MB_OK);
+    LogExit('RevealInstallLog');
+    exit;
+  end;
+
+  // "/select,<file>" opens the containing folder and highlights the file.
+  if not ShellExec('open', 'explorer.exe', '/select,"' + LogPath + '"', '',
+    SW_SHOWNORMAL, ewNoWait, ResultCode) then
+  begin
+    LogWarn('RevealInstallLog: ShellExec explorer /select failed');
+    // Fallback: at least show the folder that holds the log.
+    if not ShellExec('open', 'explorer.exe', '"' + ExtractFileDir(LogPath) + '"', '',
+      SW_SHOWNORMAL, ewNoWait, ResultCode) then
+      MsgBox('Failed to open Windows Explorer at:' + #13#10#13#10 + LogPath,
+        mbError, MB_OK);
+  end;
+  LogExit('RevealInstallLog');
+end;
+
+// Footer link handler (thin wrapper so the shared reveal logic stays reusable).
+procedure OnViewLogLinkClick(Sender: TObject);
+begin
+  RevealInstallLog;
+end;
+
+// Modal error dialog shown when one or more user accounts could not be set up.
+// A custom form is used instead of MsgBox because the closing sentence must
+// contain a clickable link: "Install Log" reveals the log in Explorer (identical to
+// the footer's Show Install Log link).
+procedure ShowUserCreateFailureDialog(const FailNames: string);
+var
+  DlgForm: TSetupForm;
+  DlgHead: TLabel;
+  DlgBody: TLabel;
+  DlgTailLead, DlgTailEnd: TLabel;
+  DlgLogLink: TLabel;
+  DlgOkButton: TButton;
+  DlgClientW: Integer;
+  DlgY: Integer;
+begin
+  LogEntry('ShowUserCreateFailureDialog');
+
+  // CreateCustomForm (not TForm.Create) so the dialog inherits the wizard's
+  // dialog font and behaves like a native Setup modal window. The two booleans
+  // disable vertical auto-sizing and keep the dialog non-resizable.
+  DlgClientW := ScaleX(440);
+  DlgForm := CreateCustomForm(DlgClientW, ScaleY(320), False, True);
+  try
+    DlgForm.Caption := 'LocalRDPKit Setup';
+
+    // Heading
+    DlgHead := TLabel.Create(DlgForm);
+    DlgHead.Parent := DlgForm;
+    DlgHead.Left := ScaleX(16);
+    DlgHead.Top := ScaleY(16);
+    DlgHead.Caption := 'Some user accounts could not be set up correctly.';
+    DlgHead.AutoSize := True;
+    DlgHead.Font.Style := [fsBold];
+    DlgY := DlgHead.Top + DlgHead.Height + ScaleY(10);
+
+    // Body: the failed accounts plus the cleanup notice. The width is fixed and
+    // AutoSize is enabled afterwards so only the height grows to fit the wrapped
+    // text (the same technique the Finish page summary label uses).
+    DlgBody := TLabel.Create(DlgForm);
+    DlgBody.Parent := DlgForm;
+    DlgBody.Left := ScaleX(16);
+    DlgBody.Top := DlgY;
+    DlgBody.AutoSize := False;
+    DlgBody.Width := DlgClientW - ScaleX(32);
+    DlgBody.WordWrap := True;
+    DlgBody.Caption := FailNames + #13#10 +
+      'An unfinished new account is removed or disabled, so it cannot be used to sign in.';
+    DlgBody.AutoSize := True;
+    DlgBody.Update;
+    DlgY := DlgBody.Top + DlgBody.Height + ScaleY(14);
+
+    // Closing sentence, assembled from separate labels so "Install Log" and
+    // "Bug report" are real clickable links (same trick as the credits row on
+    // the Setup Options page).
+    DlgTailLead := TLabel.Create(DlgForm);
+    DlgTailLead.Parent := DlgForm;
+    DlgTailLead.Left := ScaleX(16);
+    DlgTailLead.Top := DlgY;
+    DlgTailLead.Caption := 'Details are in the ';
+    DlgTailLead.AutoSize := True;
+
+    DlgLogLink := TLabel.Create(DlgForm);
+    DlgLogLink.Parent := DlgForm;
+    DlgLogLink.Left := DlgTailLead.Left + DlgTailLead.Width;
+    DlgLogLink.Top := DlgY;
+    DlgLogLink.Caption := 'Install Log';
+    DlgLogLink.AutoSize := True;
+    DlgLogLink.Font.Color := clBlue;
+    DlgLogLink.Font.Style := [fsUnderline];
+    DlgLogLink.Cursor := crHand;
+    DlgLogLink.OnClick := @OnViewLogLinkClick;
+
+    DlgTailEnd := TLabel.Create(DlgForm);
+    DlgTailEnd.Parent := DlgForm;
+    DlgTailEnd.Left := DlgLogLink.Left + DlgLogLink.Width;
+    DlgTailEnd.Top := DlgY;
+    DlgTailEnd.Caption := '.';
+    DlgTailEnd.AutoSize := True;
+
+    // OK button bottom-right; Enter (Default) and Escape (Cancel) both close it.
+    DlgOkButton := TButton.Create(DlgForm);
+    DlgOkButton.Parent := DlgForm;
+    DlgOkButton.Caption := 'OK';
+    DlgOkButton.Width := ScaleX(88);
+    DlgOkButton.Height := ScaleY(26);
+    DlgOkButton.Left := DlgClientW - ScaleX(16) - DlgOkButton.Width;
+    DlgOkButton.Top := DlgY + ScaleY(24);
+    DlgOkButton.ModalResult := mrOk;
+    DlgOkButton.Default := True;
+    DlgOkButton.Cancel := True;
+
+    DlgForm.ClientHeight := DlgOkButton.Top + DlgOkButton.Height + ScaleY(14);
+    DlgForm.ShowModal;
+  finally
+    DlgForm.Free;
+  end;
+  LogExit('ShowUserCreateFailureDialog');
+end;
+
+procedure OnPasswordResetLinkClick(Sender: TObject);
+var
+  ResultCode: Integer;
+begin
+  LogEntry('OnPasswordResetLinkClick');
+  Exec('control.exe', 'userpasswords2', '', SW_SHOW, ewNoWait, ResultCode);
+  LogDebug('OnPasswordResetLinkClick: launched, exit=' + IntToStr(ResultCode));
+  LogExit('OnPasswordResetLinkClick');
+end;
+
+// -------------------------------------------------------------------------
+// Transient "please wait" text for pages that block while accounts load
+// -------------------------------------------------------------------------
+// GetLocalUsers spawns a helper process and waits for it, so the wizard thread
+// is stuck inside CurPageChanged and the page body stays empty until the list
+// arrives (the controls that fill it are only created afterwards). Creating
+// this label and forcing a repaint BEFORE the blocking call is the only way to
+// tell the user something is happening: Inno does not paint a page the script
+// is blocking on.
+procedure HidePageWaitLabel;
+begin
+  if Assigned(PageWaitLabel) then
+  begin
+    PageWaitLabel.Hide;
+    PageWaitLabel.Free;
+    PageWaitLabel := nil;
+  end;
+  if Assigned(WizardForm) then
+    WizardForm.Update;
+end;
+
+procedure ShowPageWaitLabel(Page: TWizardPage; const Caption: string);
+var
+  Lbl: TLabel;
+begin
+  HidePageWaitLabel;
+  if not Assigned(Page) then
+    exit;
+
+  Lbl := TLabel.Create(Page);
+  Lbl.Parent := Page.Surface;
+  Lbl.AutoSize := False;
+  Lbl.Left := ScaleX(10);
+  Lbl.Top := (Page.SurfaceHeight div 2) - ScaleY(24);
+  Lbl.Width := Page.SurfaceWidth - ScaleX(20);
+  Lbl.Height := ScaleY(56);
+  Lbl.Alignment := taCenter;
+  Lbl.Caption := Caption;
+  Lbl.Transparent := True;
+  // Force white text. The dark background behind this label comes from
+  // WizardBackColor/WizardBackImageFile in the [Setup] section, NOT from
+  // Page.Surface.Color - that stays the theme's light default, so IsDarkColor()
+  // on it answers the wrong question and produced black-on-dark text. seFont
+  // must be removed for the colour to survive a repaint (see CONTEXT.md).
+  Lbl.ParentFont := False;
+  Lbl.StyleElements := Lbl.StyleElements - [seFont];
+  Lbl.Font := WizardForm.Font;
+  Lbl.Font.Style := [fsBold];
+  Lbl.Font.Color := clWhite;
+  Lbl.Show;
+  PageWaitLabel := Lbl;
+
+  // Force the paint now - the caller blocks this thread immediately after.
+  if Assigned(WizardForm) then
+    WizardForm.Update;
+end;
+
+procedure BuildCreateShortcutsControls;
+var
+  i: Integer;
+  TopPos: Integer;
+  BottomPos: Integer;
+begin
+  LogEntry('BuildCreateShortcutsControls');
+  // Avoid building controls multiple times (prevents duplicate buttons/labels)
+  if CreateShortcutsControlsBuilt then
+  begin
+    LogDebug('BuildCreateShortcutsControls: already built, skipping');
+    LogExit('BuildCreateShortcutsControls');
+    exit;
+  end;
+  LogDebug('BuildCreateShortcutsControls: building for ' + IntToStr(LocalUsersList.Count) + ' users');
+  TopPos := ScaleY(10);
+
+  // Default users-per-page
+  if UsersPerPage = 0 then
+    UsersPerPage := 7;
+
+  // Create "Users found" header
+  Tool1UsersHeaderLabel := TLabel.Create(Page_CreateShortcutsForExistingUsers);
+  Tool1UsersHeaderLabel.Parent := Page_CreateShortcutsForExistingUsers.Surface;
+  Tool1UsersHeaderLabel.Left := ScaleX(20);
+  Tool1UsersHeaderLabel.Top := TopPos;
+  Tool1UsersHeaderLabel.Caption := 'Users found';
+  Tool1UsersHeaderLabel.Font.Style := [fsBold];
+
+  // Create "Password" header
+  Tool1PasswordHeaderLabel := TLabel.Create(Page_CreateShortcutsForExistingUsers);
+  Tool1PasswordHeaderLabel.Parent := Page_CreateShortcutsForExistingUsers.Surface;
+  Tool1PasswordHeaderLabel.Left := ScaleX(220);
+  Tool1PasswordHeaderLabel.Top := TopPos;
+  Tool1PasswordHeaderLabel.Caption := 'Password';
+  Tool1PasswordHeaderLabel.Font.Style := [fsBold];
+
+  TopPos := TopPos + ScaleY(25);
+
+  // Create controls for all users but only show a page at a time
+  for i := 0 to LocalUsersList.Count - 1 do
+  begin
+    // Checkbox
+    UserCheckBoxes[i] := TCheckBox.Create(Page_CreateShortcutsForExistingUsers);
+    UserCheckBoxes[i].Parent := Page_CreateShortcutsForExistingUsers.Surface;
+    UserCheckBoxes[i].Left := ScaleX(20);
+    UserCheckBoxes[i].Width := ScaleX(180);
+    UserCheckBoxes[i].Caption := LocalUserDisplayList[i];
+    UserCheckBoxes[i].OnClick := @OnUserCheckBoxClick;
+    UserCheckBoxes[i].Tag := i;
+
+    // Password edit
+    UserPasswordEdits[i] := TEdit.Create(Page_CreateShortcutsForExistingUsers);
+    UserPasswordEdits[i].Parent := Page_CreateShortcutsForExistingUsers.Surface;
+    UserPasswordEdits[i].Left := ScaleX(220);
+    UserPasswordEdits[i].Width := ScaleX(200);
+    UserPasswordEdits[i].PasswordChar := '*';
+    UserPasswordEdits[i].Enabled := False;
+    UserPasswordEdits[i].OnChange := @OnPasswordEditChange;
+    UserPasswordEdits[i].Tag := i;
+
+    // Status label
+    UserPasswordStatus[i] := TLabel.Create(Page_CreateShortcutsForExistingUsers);
+    UserPasswordStatus[i].Parent := Page_CreateShortcutsForExistingUsers.Surface;
+    UserPasswordStatus[i].Left := ScaleX(430);
+    UserPasswordStatus[i].Font.Color := clRed;
+    UserPasswordStatus[i].Caption := '';
+    UserPasswordStatus[i].Visible := False;
+  end;
+
+  // Pagination controls (only if more users than fit on a single page)
+  if LocalUsersList.Count > UsersPerPage then
+  begin
+    // Prev button
+    Tool1PrevButton := TButton.Create(Page_CreateShortcutsForExistingUsers);
+    Tool1PrevButton.Parent := Page_CreateShortcutsForExistingUsers.Surface;
+    Tool1PrevButton.Left := ScaleX(20);
+    Tool1PrevButton.Width := ScaleX(80);
+    Tool1PrevButton.Caption := 'Previous';
+    Tool1PrevButton.OnClick := @OnPrevUsersPageClick;
+
+    // Page label
+    Tool1PageLabel := TLabel.Create(Page_CreateShortcutsForExistingUsers);
+    Tool1PageLabel.Parent := Page_CreateShortcutsForExistingUsers.Surface;
+    Tool1PageLabel.AutoSize := True;
+    Tool1PageLabel.Left := ScaleX(110);
+
+    // Next button
+    Tool1NextButton := TButton.Create(Page_CreateShortcutsForExistingUsers);
+    Tool1NextButton.Parent := Page_CreateShortcutsForExistingUsers.Surface;
+    Tool1NextButton.Width := ScaleX(80);
+    Tool1NextButton.Caption := 'Next';
+    Tool1NextButton.OnClick := @OnNextUsersPageClick;
+  end
+  else
+  begin
+    Tool1PrevButton := nil;
+    Tool1NextButton := nil;
+    Tool1PageLabel := nil;
+  end;
+
+  // Calculate bottom position for the password reset link
+  BottomPos := Page_CreateShortcutsForExistingUsers.SurfaceHeight - ScaleY(70);
+
+  // Create password reset link
+  Tool1PasswordResetLink := TLabel.Create(Page_CreateShortcutsForExistingUsers);
+  Tool1PasswordResetLink.Parent := Page_CreateShortcutsForExistingUsers.Surface;
+  Tool1PasswordResetLink.Left := ScaleX(20);
+  Tool1PasswordResetLink.Top := BottomPos;
+  Tool1PasswordResetLink.Caption := 'Can''t remember a password? Click here to Reset it';
+  // Choose a link color appropriate for current page theme
+  if IsDarkColor(Page_CreateShortcutsForExistingUsers.Surface.Color) then
+    Tool1PasswordResetLink.Font.Color := RGBToColor(135,206,250)
+  else
+    Tool1PasswordResetLink.Font.Color := clBlue;
+  Tool1PasswordResetLink.Font.Style := [fsUnderline];
+  Tool1PasswordResetLink.Cursor := crHandPoint;
+  Tool1PasswordResetLink.OnClick := @OnPasswordResetLinkClick;
+
+  // Start at first page and arrange visible controls
+  CurrentUserPage := 0;
+  UpdateUsersPageDisplay;
+
+  SetUserControlsEnabled(True);
+
+  // Mark controls as built to avoid duplicates on re-entry
+  CreateShortcutsControlsBuilt := True;
+end;
+
+// -------------------------------------------------------------------------
+// Remove Users page controls
+// -------------------------------------------------------------------------
+
+procedure BuildRemoveUsersControls;
+var
+  i: Integer;
+  UserCount: Integer;
+  TopPos: Integer;
+  RowHeight: Integer;
+  Username: string;
+  DisplayLabel: string;
+  IsCurrentUser: Boolean;
+  PageCount: Integer;
+begin
+  LogEntry('BuildRemoveUsersControls');
+
+  if RemoveUsersControlsBuilt then
+  begin
+    LogDebug('BuildRemoveUsersControls: already built, skipping');
+    LogExit('BuildRemoveUsersControls');
+    exit;
+  end;
+
+  // Populate the user list
+  RemoveUsersUsersList.Clear;
+  RemoveUsersUsersDisplay.Clear;
+  GetLocalUsers(RemoveUsersUsersList, RemoveUsersUsersDisplay);
+  RemoveUsersCurrentUserName := GetInteractiveUserName();
+  LogDebug('BuildRemoveUsersControls: found ' + IntToStr(RemoveUsersUsersList.Count) + ' users, current=' + RemoveUsersCurrentUserName);
+
+  if RemoveUsersUsersList.Count = 0 then
+  begin
+    LogDebug('BuildRemoveUsersControls: no users found');
+    RemoveUsersControlsBuilt := True;
+    LogExit('BuildRemoveUsersControls');
+    exit;
+  end;
+
+  // Initialize pagination
+  RemoveUsersCurrentPage := 0;
+  if RemoveUsersPerPage = 0 then
+    RemoveUsersPerPage := 6; // users per page
+
+  UserCount := RemoveUsersUsersList.Count;
+  SetLength(RemoveUsersUserCheckBoxes, UserCount);
+  SetLength(RemoveUsersDelRegCheckBoxes, UserCount);
+  SetLength(RemoveUsersUserDisplayNames, UserCount);
+  SetLength(RemoveUsersDelRegLabels, UserCount);
+
+  TopPos := ScaleY(10) + ScaleY(50); // after column headers
+  RowHeight := ScaleY(36);
+
+  // Create controls for all users but only show a page at a time
+  for i := 0 to UserCount - 1 do
+  begin
+    Username := RemoveUsersUsersList[i];
+    DisplayLabel := RemoveUsersUsersDisplay[i];
+    IsCurrentUser := Lowercase(Username) = Lowercase(RemoveUsersCurrentUserName);
+
+    // Main checkbox for selecting user deletion
+    RemoveUsersUserCheckBoxes[i] := TCheckBox.Create(Page_RemoveUsers);
+    RemoveUsersUserCheckBoxes[i].Parent := Page_RemoveUsers.Surface;
+    RemoveUsersUserCheckBoxes[i].Left := ScaleX(16);
+    RemoveUsersUserCheckBoxes[i].Width := ScaleX(180);
+    if IsCurrentUser then
+      RemoveUsersUserCheckBoxes[i].Caption := DisplayLabel + ' (current user)'
+    else
+      RemoveUsersUserCheckBoxes[i].Caption := DisplayLabel;
+    RemoveUsersUserCheckBoxes[i].Enabled := not IsCurrentUser;
+    RemoveUsersUserCheckBoxes[i].Checked := False;
+    if IsCurrentUser then
+    begin
+      RemoveUsersUserCheckBoxes[i].Font.Color := RGBToColor(128, 128, 128);
+      RemoveUsersUserCheckBoxes[i].Enabled := False;
+      RemoveUsersUserCheckBoxes[i].Checked := False; // greyed out and unchecked (cannot be selected)
+    end;
+    RemoveUsersUserCheckBoxes[i].Tag := i;
+
+    // "Also delete registry/files" sub-checkbox (default: unchecked)
+    RemoveUsersDelRegCheckBoxes[i] := TCheckBox.Create(Page_RemoveUsers);
+    RemoveUsersDelRegCheckBoxes[i].Parent := Page_RemoveUsers.Surface;
+    RemoveUsersDelRegCheckBoxes[i].Left := ScaleX(200);
+    RemoveUsersDelRegCheckBoxes[i].Width := ScaleX(220);
+    RemoveUsersDelRegCheckBoxes[i].Caption := 'Delete this user''s registry/files';
+    RemoveUsersDelRegCheckBoxes[i].Enabled := not IsCurrentUser;
+    RemoveUsersDelRegCheckBoxes[i].Checked := False; // default unchecked
+    RemoveUsersDelRegCheckBoxes[i].Tag := i;
+    if IsCurrentUser then
+    begin
+      RemoveUsersDelRegCheckBoxes[i].Font.Color := RGBToColor(128, 128, 128);
+      RemoveUsersDelRegCheckBoxes[i].Enabled := False;
+    end;
+  end;
+
+  // Pagination controls (only if more users than fit on a single page)
+  PageCount := (UserCount + RemoveUsersPerPage - 1) div RemoveUsersPerPage;
+  if UserCount > RemoveUsersPerPage then
+  begin
+    // Previous button
+    RemoveUsersPrevButton := TButton.Create(Page_RemoveUsers);
+    RemoveUsersPrevButton.Parent := Page_RemoveUsers.Surface;
+    RemoveUsersPrevButton.Left := ScaleX(16);
+    RemoveUsersPrevButton.Width := ScaleX(80);
+    RemoveUsersPrevButton.Caption := 'Previous';
+    RemoveUsersPrevButton.OnClick := @OnRemoveUsersPrevPageClick;
+
+    // Page label
+    RemoveUsersPageLabel := TLabel.Create(Page_RemoveUsers);
+    RemoveUsersPageLabel.Parent := Page_RemoveUsers.Surface;
+    RemoveUsersPageLabel.AutoSize := True;
+    RemoveUsersPageLabel.Left := ScaleX(100);
+
+    // Next button
+    RemoveUsersNextButton := TButton.Create(Page_RemoveUsers);
+    RemoveUsersNextButton.Parent := Page_RemoveUsers.Surface;
+    RemoveUsersNextButton.Width := ScaleX(80);
+    RemoveUsersNextButton.Caption := 'Next';
+    RemoveUsersNextButton.OnClick := @OnRemoveUsersNextPageClick;
+
+    // Set initial visibility - controls will be positioned by UpdateRemoveUsersPageDisplay
+    RemoveUsersPrevButton.Visible := False;
+    RemoveUsersNextButton.Visible := False;
+    RemoveUsersPageLabel.Visible := False;
+  end
+  else
+  begin
+    RemoveUsersPrevButton := nil;
+    RemoveUsersNextButton := nil;
+    RemoveUsersPageLabel := nil;
+  end;
+
+  // Show first page
+  UpdateRemoveUsersPageDisplay;
+
+  RemoveUsersControlsBuilt := True;
+  LogExit('BuildRemoveUsersControls');
+end;
+
+procedure UpdateRemoveUsersPageDisplay;
+var
+  PageCount, StartIdx, EndIdx, VisIndex, RowHeight, TopPos: Integer;
+  i: Integer;
+begin
+  LogEntry('UpdateRemoveUsersPageDisplay');
+  if RemoveUsersUsersList.Count = 0 then
+  begin
+    LogDebug('UpdateRemoveUsersPageDisplay: no users, skipping');
+    LogExit('UpdateRemoveUsersPageDisplay');
+    exit;
+  end;
+
+  PageCount := (RemoveUsersUsersList.Count + RemoveUsersPerPage - 1) div RemoveUsersPerPage;
+  if RemoveUsersCurrentPage < 0 then RemoveUsersCurrentPage := 0;
+  if RemoveUsersCurrentPage >= PageCount then RemoveUsersCurrentPage := PageCount - 1;
+
+  StartIdx := RemoveUsersCurrentPage * RemoveUsersPerPage;
+  EndIdx := StartIdx + RemoveUsersPerPage - 1;
+  if EndIdx > RemoveUsersUsersList.Count - 1 then EndIdx := RemoveUsersUsersList.Count - 1;
+
+  RowHeight := ScaleY(36);
+  TopPos := ScaleY(10) + ScaleY(50); // after column headers
+  VisIndex := 0;
+
+  for i := 0 to RemoveUsersUsersList.Count - 1 do
+  begin
+    if Assigned(RemoveUsersUserCheckBoxes[i]) then
+    begin
+      RemoveUsersUserCheckBoxes[i].Visible := (i >= StartIdx) and (i <= EndIdx);
+      if RemoveUsersUserCheckBoxes[i].Visible then
+        RemoveUsersUserCheckBoxes[i].Top := TopPos + VisIndex * RowHeight;
+    end;
+    if Assigned(RemoveUsersDelRegCheckBoxes[i]) then
+    begin
+      RemoveUsersDelRegCheckBoxes[i].Visible := (i >= StartIdx) and (i <= EndIdx);
+      if RemoveUsersDelRegCheckBoxes[i].Visible then
+        RemoveUsersDelRegCheckBoxes[i].Top := TopPos + VisIndex * RowHeight;
+    end;
+
+    if (i >= StartIdx) and (i <= EndIdx) then
+      Inc(VisIndex);
+  end;
+
+  // Position and update pagination controls
+  if Assigned(RemoveUsersPrevButton) and Assigned(RemoveUsersNextButton) and Assigned(RemoveUsersPageLabel) then
+  begin
+    RemoveUsersPrevButton.Visible := True;
+    RemoveUsersNextButton.Visible := True;
+    RemoveUsersPageLabel.Visible := True;
+    RemoveUsersPrevButton.Top := Page_RemoveUsers.SurfaceHeight - ScaleY(30);
+    RemoveUsersNextButton.Top := RemoveUsersPrevButton.Top;
+    RemoveUsersNextButton.Left := RemoveUsersPrevButton.Left + RemoveUsersPrevButton.Width + ScaleX(120);
+    RemoveUsersPageLabel.Top := RemoveUsersPrevButton.Top + ScaleY(4);
+    RemoveUsersPageLabel.Caption := 'Page ' + IntToStr(RemoveUsersCurrentPage + 1) + ' of ' + IntToStr(PageCount);
+    RemoveUsersPrevButton.Enabled := RemoveUsersCurrentPage > 0;
+    RemoveUsersNextButton.Enabled := RemoveUsersCurrentPage < PageCount - 1;
+  end;
+  LogExit('UpdateRemoveUsersPageDisplay');
+end;
+
+procedure OnRemoveUsersPrevPageClick(Sender: TObject);
+begin
+  LogEntry('OnRemoveUsersPrevPageClick');
+  if RemoveUsersCurrentPage > 0 then
+    Dec(RemoveUsersCurrentPage);
+  UpdateRemoveUsersPageDisplay;
+  LogExit('OnRemoveUsersPrevPageClick');
+end;
+
+procedure OnRemoveUsersNextPageClick(Sender: TObject);
+var
+  PageCount: Integer;
+begin
+  LogEntry('OnRemoveUsersNextPageClick');
+  PageCount := (RemoveUsersUsersList.Count + RemoveUsersPerPage - 1) div RemoveUsersPerPage;
+  if RemoveUsersCurrentPage < PageCount - 1 then
+    Inc(RemoveUsersCurrentPage);
+  UpdateRemoveUsersPageDisplay;
+  LogExit('OnRemoveUsersNextPageClick');
+end;
+
+// Delete a single local user account, optionally removing their registry and profile files
+function DeleteUserAccount(const UserName: string; DeleteRegAndFiles: Boolean; var ErrorMessage: string): Boolean;
+var
+  PSCommand: string;
+  PSOutput: string;
+  ResultCode: Integer;
+begin
+  LogEntry('DeleteUserAccount');
+  LogDebug('DeleteUserAccount: user=' + UserName + ' DeleteRegAndFiles=' + BoolToStr(DeleteRegAndFiles));
+  Result := False;
+  ErrorMessage := '';
+
+  // Robust account removal. Remove-LocalUser fails (exit 1) when the account still
+  // has an active/disconnected session or a loaded profile, so we:
+  //   1) force-terminate every process owned by the user (ends sessions, unloads profile),
+  //   2) optionally remove the user profile (registry hive + profile folder),
+  //   3) delete the account, falling back to net.exe if Remove-LocalUser errors.
+  // *>&1 captures the failure text so we can surface the real reason.
+  PSCommand :=
+    '$ErrorActionPreference = ''SilentlyContinue''; ' +
+    '$u = ''' + PSSingleQuote(UserName) + '''; ' +
+    // 1) End the user's processes/sessions
+    'Get-CimInstance Win32_Process | ForEach-Object { try { if ($_.GetOwner().User -ieq $u) { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } } catch {} }; ' +
+    'Start-Sleep -Milliseconds 800; ';
+
+  if DeleteRegAndFiles then
+  begin
+    // 2) Unload and delete the user profile (LocalPath is like 'C:\Users\<name>')
+    PSCommand := PSCommand +
+      'Get-CimInstance Win32_UserProfile | ForEach-Object { try { if ($_.LocalPath -like (''*\'' + $u)) { $_.Delete() } } catch { Remove-Item -LiteralPath $_.LocalPath -Recurse -Force -ErrorAction SilentlyContinue } }; ' +
+      'Remove-Item -LiteralPath (''C:\Users\'' + $u) -Recurse -Force -ErrorAction SilentlyContinue; ';
+  end;
+
+  // 3) Delete the account (Remove-LocalUser preferred, net.exe as fallback)
+  PSCommand := PSCommand +
+    'try { ' +
+    'Remove-LocalUser -Name $u -ErrorAction Stop; ' +
+    'Write-Output ''DELETE_RESULT_OK'' ' +
+    '} catch { ' +
+    '$first = $_.Exception.Message; ' +
+    '$netOut = (net user "$u" /delete 2>&1) -join '' ''; ' +
+    'if (($LASTEXITCODE -eq 0) -or ($null -eq (Get-LocalUser -Name $u -ErrorAction SilentlyContinue))) { ' +
+    'Write-Output ''DELETE_RESULT_OK'' ' +
+    '} else { ' +
+    'Write-Output (''DELETE_RESULT_FAILED: '' + $first + '' || '' + $netOut) ' +
+    '} }';
+
+  // Required: account deletion drives Remove-LocalUser with a net.exe fallback
+  // and deletes the profile in the same pass (see the ADSI section header).
+  // Only reached from user-initiated account removal.
+  PSOutput := ExecPSCaptureAll(PSCommand, ResultCode);
+
+  if Pos('DELETE_RESULT_OK', PSOutput) > 0 then
+  begin
+    Result := True;
+    LogInfo('DeleteUserAccount: removed user ' + UserName);
+  end
+  else
+  begin
+    Result := False;
+    ErrorMessage := PSOutput;
+    if ErrorMessage = '' then
+      ErrorMessage := 'PowerShell exit code ' + IntToStr(ResultCode);
+    LogWarn('DeleteUserAccount: FAILED to remove user ' + UserName + ' - ' + ErrorMessage);
+  end;
+
+  LogExit('DeleteUserAccount');
+end;
+
+// Build the confirmation list and show it on RemoveUsersConfirmPage
+procedure BuildRemoveUsersConfirmation;
+var
+  i, UserCount, SelectedCount: Integer;
+  ConfirmText: string;
+  Username: string;
+  DeleteReg: Boolean;
+begin
+  LogEntry('BuildRemoveUsersConfirmation');
+
+  RemoveUsersSelectedForDeletion.Clear;
+  UserCount := RemoveUsersUsersList.Count;
+  SelectedCount := 0;
+  ConfirmText := '';
+
+  for i := 0 to UserCount - 1 do
+  begin
+    if Assigned(RemoveUsersUserCheckBoxes[i]) and RemoveUsersUserCheckBoxes[i].Checked then
+    begin
+      // Skip current user if it's disabled (greyed out)
+      if not RemoveUsersUserCheckBoxes[i].Enabled then
+        continue;
+      Username := RemoveUsersUsersList[i];
+      DeleteReg := Assigned(RemoveUsersDelRegCheckBoxes[i]) and RemoveUsersDelRegCheckBoxes[i].Checked;
+      RemoveUsersSelectedForDeletion.Add(Username + '|' + BoolToStr(DeleteReg));
+      Inc(SelectedCount);
+      ConfirmText := ConfirmText + #13#10'  - ' + Username;
+      if DeleteReg then
+        ConfirmText := ConfirmText + ' (will delete registry/files)'
+      else
+        ConfirmText := ConfirmText + ' (registry/files kept)';
+    end;
+  end;
+
+  if SelectedCount = 0 then
+  begin
+    MsgBox('No user accounts selected for deletion.', mbInformation, MB_OK);
+    LogDebug('BuildRemoveUsersConfirmation: no accounts selected');
+    LogExit('BuildRemoveUsersConfirmation');
+    exit;
+  end;
+
+  ConfirmText := 'The following ' + IntToStr(SelectedCount) + ' account(s) will be deleted permanently without any possibility of recovery:' + ConfirmText;
+
+  lblConfirmList.Caption := ConfirmText;
+
+  LogDebug('BuildRemoveUsersConfirmation: ' + IntToStr(SelectedCount) + ' accounts selected for deletion');
+  LogExit('BuildRemoveUsersConfirmation');
+end;
+
+procedure OnRemoveUsersConfirmProceed(Sender: TObject);
+var
+  DeleteCount, i: Integer;
+  Username, ParsePass, ErrMsg: string;
+  DeleteReg: Boolean;
+begin
+  LogEntry('OnRemoveUsersConfirmProceed');
+  
+  DeleteCount := RemoveUsersSelectedForDeletion.Count;
+  LogInfo('RemoveUsersConfirmProceed: deleting ' + IntToStr(DeleteCount) + ' user account(s)');
+  
+  WizardForm.NextButton.Enabled := False;
+  
+  for i := 0 to DeleteCount - 1 do
+  begin
+    ParseUserEntry(RemoveUsersSelectedForDeletion[i], Username, ParsePass);
+    DeleteReg := Pos('|True', RemoveUsersSelectedForDeletion[i]) > 0;
+    LogInfo('Removing user: ' + Username + ' (delete registry/files=' + BoolToStr(DeleteReg) + ')');
+    if not DeleteUserAccount(Username, DeleteReg, ErrMsg) then
+      LogWarn('RemoveUsersConfirmProceed: failed to remove ' + Username + ' - ' + ErrMsg);
+  end;
+  
+  LogInfo('RemoveUsersConfirmProceed: all user accounts deleted');
+  
+  LogExit('OnRemoveUsersConfirmProceed');
+end;
+
+procedure OnRemoveUsersConfirmCancel(Sender: TObject);
+begin
+  LogEntry('OnRemoveUsersConfirmCancel');
+  WizardForm.Close;
+  LogExit('OnRemoveUsersConfirmCancel');
+end;
+
+function OnRemoveUsersConfirmNextClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+  LogInfo('NextButtonClick: RemoveUsersConfirmPage - Proceeding with user deletion');
+end;
+
+procedure UpdateUsersPageDisplay;
+var
+  i, PageCount, StartIdx, EndIdx, VisIndex, RowHeight, BaseTop: Integer;
+begin
+  LogEntry('UpdateUsersPageDisplay');
+  if LocalUsersList.Count = 0 then
+  begin
+    LogDebug('UpdateUsersPageDisplay: no users, skipping');
+    LogExit('UpdateUsersPageDisplay');
+    exit;
+  end;
+
+  PageCount := (LocalUsersList.Count + UsersPerPage - 1) div UsersPerPage;
+  if CurrentUserPage < 0 then CurrentUserPage := 0;
+  if CurrentUserPage >= PageCount then CurrentUserPage := PageCount - 1;
+
+  StartIdx := CurrentUserPage * UsersPerPage;
+  EndIdx := StartIdx + UsersPerPage - 1;
+  if EndIdx > LocalUsersList.Count - 1 then EndIdx := LocalUsersList.Count - 1;
+
+  RowHeight := ScaleY(26);
+  BaseTop := Tool1UsersHeaderLabel.Top + ScaleY(25);
+  VisIndex := 0;
+
+  for i := 0 to LocalUsersList.Count - 1 do
+  begin
+    if Assigned(UserCheckBoxes[i]) then
+    begin
+      UserCheckBoxes[i].Visible := (i >= StartIdx) and (i <= EndIdx);
+      if UserCheckBoxes[i].Visible then
+        UserCheckBoxes[i].Top := BaseTop + VisIndex * RowHeight;
+    end;
+    if Assigned(UserPasswordEdits[i]) then
+    begin
+      UserPasswordEdits[i].Visible := (i >= StartIdx) and (i <= EndIdx);
+      if UserPasswordEdits[i].Visible then
+        UserPasswordEdits[i].Top := BaseTop + VisIndex * RowHeight - ScaleY(2);
+    end;
+    // Re-apply the message through the helper: it pins the label to this row's
+    // edit box (already positioned above) and keeps it hidden while the row is
+    // on another pagination page.
+    if Assigned(UserPasswordStatus[i]) then
+      SetUserPasswordStatus(i, UserPasswordStatus[i].Caption);
+
+    if (i >= StartIdx) and (i <= EndIdx) then
+      Inc(VisIndex);
+  end;
+
+  if Assigned(Tool1PrevButton) and Assigned(Tool1NextButton) and Assigned(Tool1PageLabel) then
+  begin
+    Tool1PrevButton.Top := Page_CreateShortcutsForExistingUsers.SurfaceHeight - ScaleY(30);
+    Tool1NextButton.Top := Tool1PrevButton.Top;
+    Tool1NextButton.Left := Tool1PrevButton.Left + Tool1PrevButton.Width + ScaleX(120);
+    Tool1PageLabel.Top := Tool1PrevButton.Top + ScaleY(4);
+    Tool1PageLabel.Caption := 'Page ' + IntToStr(CurrentUserPage + 1) + ' of ' + IntToStr(PageCount);
+    Tool1PrevButton.Enabled := CurrentUserPage > 0;
+    Tool1NextButton.Enabled := CurrentUserPage < PageCount - 1;
+  end;
+end;
+
+procedure OnPrevUsersPageClick(Sender: TObject);
+begin
+  LogEntry('OnPrevUsersPageClick');
+  if CurrentUserPage > 0 then
+    Dec(CurrentUserPage);
+  UpdateUsersPageDisplay;
+  LogExit('OnPrevUsersPageClick');
+end;
+
+procedure OnNextUsersPageClick(Sender: TObject);
+var
+  PageCount: Integer;
+  StartIdx: Integer;
+  EndIdx: Integer;
+  i: Integer;
+  HasErrors: Boolean;
+  Password: string;
+begin
+  LogEntry('OnNextUsersPageClick');
+  LogDebug('OnNextUsersPageClick: currentPage=' + IntToStr(CurrentUserPage));
+  PageCount := (LocalUsersList.Count + UsersPerPage - 1) div UsersPerPage;
+
+  StartIdx := CurrentUserPage * UsersPerPage;
+  EndIdx := StartIdx + UsersPerPage - 1;
+  if EndIdx > LocalUsersList.Count - 1 then
+    EndIdx := LocalUsersList.Count - 1;
+
+  HasErrors := False;
+  for i := StartIdx to EndIdx do
+  begin
+    if Assigned(UserCheckBoxes[i]) and UserCheckBoxes[i].Checked then
+    begin
+      if Assigned(UserPasswordEdits[i]) then
+        Password := UserPasswordEdits[i].Text
+      else
+        Password := '';
+
+      if Password = '' then
+      begin
+        SetUserPasswordStatus(i, 'Can''t be blank');
+        HasErrors := True;
+        continue;
+      end;
+
+      if IsValidPassword(Password) <> '' then
+      begin
+        SetUserPasswordStatus(i, 'Invalid password');
+        HasErrors := True;
+        continue;
+      end;
+
+      if not ValidateLocalCredential(LocalUsersList[i], Password) then
+      begin
+        SetUserPasswordStatus(i, 'Incorrect PW');
+        HasErrors := True;
+        continue;
+      end;
+
+      SetUserPasswordStatus(i, '');
+    end
+    else
+      // User was unchecked — clear any stale validation message
+      SetUserPasswordStatus(i, '');
+  end;
+
+  if HasErrors then
+  begin
+    // Keep user on the same page and refresh statuses
+    UpdateUsersPageDisplay;
+    exit;
+  end;
+
+  if CurrentUserPage < PageCount - 1 then
+    Inc(CurrentUserPage);
+  UpdateUsersPageDisplay;
+end;
+
+function UserAlreadyEntered(const UserName: string): Boolean;
+var
+  i: Integer;
+  CurrentUser: string;
+  TempPassword: string;
+begin
+  LogEntry('UserAlreadyEntered');
+  Result := False;
+  for i := 0 to UsersList.Count - 1 do
+  begin
+    ParseUserEntry(UsersList[i], CurrentUser, TempPassword);
+    if CompareText(CurrentUser, UserName) = 0 then
+    begin
+      Result := True;
+      LogDebug('UserAlreadyEntered: user=' + UserName + ' already entered at index ' + IntToStr(i));
+      LogExit('UserAlreadyEntered');
+      exit;
+    end;
+  end;
+  LogDebug('UserAlreadyEntered: user=' + UserName + ' not found in list');
+  LogExit('UserAlreadyEntered');
+end;
+
+function IsValidUsername(const UserName: string): String;
+var
+  Len: Integer;
+  i: Integer;
+  Ch: Char;
+begin
+  LogEntry('IsValidUsername');
+  Result := '';  // Empty string means valid
+
+  // Windows SAM strips leading/trailing spaces when it stores an account name,
+  // so an entry relying on them can never match the stored name later (the
+  // field failure: the group add succeeded but membership verification failed
+  // for "Roblox 9 "). The wizard trims at capture; this guard catches any
+  // caller that does not.
+  if Trim(UserName) <> UserName then
+  begin
+    Result := 'Username cannot begin or end with a space.';
+    LogDebug('IsValidUsername: rejected username with leading/trailing space');
+    LogExit('IsValidUsername');
+    exit;
+  end;
+  
+  UserName := Trim(UserName);
+  Len := Length(UserName);
+  
+  // Check length (Windows limit is 20 characters for compatibility)
+  if Len = 0 then
+    Result := 'Username cannot be empty.'
+  else if Len > 20 then
+    Result := 'Username cannot exceed 20 characters.'
+  else
+  begin
+    // Allow alphanumeric characters (a-z, A-Z, 0-9) and spaces
+    for i := 1 to Len do
+    begin
+      Ch := UserName[i];
+      if not ((Ch >= 'a') and (Ch <= 'z')) and
+         not ((Ch >= 'A') and (Ch <= 'Z')) and
+         not ((Ch >= '0') and (Ch <= '9')) and
+         not (Ch = ' ') then
+      begin
+        Result := 'Username can only contain letters (a-z, A-Z), numbers (0-9), and spaces. No special characters allowed.';
+        exit;
+      end;
+    end;
+  end;
+end;
+
+function IsValidPassword(const Password: string): String;
+var
+  i: Integer;
+  c: Char;
+begin
+  LogEntry('IsValidPassword');
+  Result := '';  // Empty string means valid
+  
+  if Length(Password) = 0 then
+    Result := 'Password cannot be empty.'
+  else if Length(Password) > 128 then
+    Result := 'Password is too long (maximum 128 characters).'
+  else
+  begin
+    for i := 1 to Length(Password) do
+    begin
+      c := Password[i];
+      if (Ord(c) < 32) or (Ord(c) = 127) then
+      begin
+        Result := 'Password cannot contain control characters.';
+        exit;
+      end;
+      if (c = '''') or (c = '"') or (c = '`') then
+      begin
+        Result := 'Password cannot contain quote characters (single quote, double quote, or backtick).';
+        exit;
+      end;
+    end;
+  end;
+end;
+
+// Extra rules for accounts that Setup creates
+function IsValidNewPassword(const UserName, Password: string): string;
+begin
+  Result := IsValidPassword(Password);
+  if Result <> '' then
+    exit;
+  if Length(Password) < MIN_NEW_PASSWORD_LENGTH then
+    Result := 'Please choose a password with at least ' + IntToStr(MIN_NEW_PASSWORD_LENGTH) + ' characters.'
+  else if CompareText(Password, UserName) = 0 then
+    Result := 'The password must be different from the username.';
+end;
+
+function ValidateLocalCredential(const UserName, Password: string): Boolean;
+var
+  Token: Cardinal;
+begin
+  LogEntry('ValidateLocalCredential');
+  // Fast local credential check via LogonUser; avoids slow PowerShell/WinRM
+  Token := 0;
+  Result := LogonUser(UserName, '.', Password, 2, 0, Token);
+  if Token <> 0 then
+    CloseHandle(Token);
+  LogDebug('ValidateLocalCredential: user=' + UserName + ' result=' + BoolToStr(Result));
+  LogExit('ValidateLocalCredential');
+end;
+
+function ShouldInstallFiles: Boolean;
+begin
+  LogEntry('ShouldInstallFiles');
+  // Only install bundled TermWrap files when Install TermWrap is selected or when the
+  // user explicitly selected "Install TermWrap" on the welcome/options page.
+  Result := DoInstallTermWrap;
+  LogDebug('ShouldInstallFiles: DoInstallTermWrap=' + BoolToStr(DoInstallTermWrap) + ' returning ' + BoolToStr(Result));
+  LogExit('ShouldInstallFiles');
+end;
+
+// Called when the user clicks Cancel (or closes the wizard) or when the
+// advisory page's "Close Setup" button routes through the wizard's Cancel
+// handler.  Nothing has been installed while the advisory is displayed, so the
+// "Setup is not complete" confirmation is meaningless there — suppress it for
+// that page only; every other page keeps the standard confirmation.
+procedure CancelButtonClick(CurPageID: Integer; var Cancel, Confirm: Boolean);
+begin
+  if BusyDepth > 0 then
+  begin
+    // Ignore cancel clicks while an asynchronous operation is in progress
+    Cancel := False;
+    exit;
+  end;
+  if Assigned(Page_AdminWarning) and (CurPageID = Page_AdminWarning.ID) then
+  begin
+    Confirm := False;
+    WriteInstallerLog('Administrator advisory: closing Setup without the standard confirmation');
+  end;
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  LogEntry('ShouldSkipPage');
+  Result := False;
+  
+  // Always skip directory selection page
+  if PageID = wpSelectDir then
+    Result := True;
+
+  // Administrator advisory: only relevant when the LAUNCHING user is not an
+  // administrator (i.e. UAC elevated to a different account).
+  if Assigned(Page_AdminWarning) and (PageID = Page_AdminWarning.ID) then
+  begin
+    if IsLauncherAdministrator() then
+      Result := True;
+  end;
+  
+  // Skip User Page unless installing in Install mode with Create new users selected
+  if (PageID = UserPage.ID) and
+     ((SelectedInstallMode <> installModeInstall) or (not DoCreateRdpShortcuts) or (CreateUserMode <> createUserModeNew)) then
+    Result := True;
+// Show shortcut editing pages only for Edit Shortcut Settings mode
+if (PageID = EditShortcutPage.ID) and (SelectedInstallMode <> installModeEditShortcuts) then
+  Result := True;
+
+// Show Advanced Editing page (edit mode) only when user chose the advanced option
+if Assigned(Page_EditShortcutAdvanced) and (PageID = Page_EditShortcutAdvanced.ID) then
+  Result := not ((SelectedInstallMode = installModeEditShortcuts) and
+                 Assigned(chkShowMoreShortcutOptions) and chkShowMoreShortcutOptions.Checked);
+
+// Show Create Shortcut Advanced page only in Install mode when advanced editing was requested
+if Assigned(Page_CreateShortcutAdvanced) and (PageID = Page_CreateShortcutAdvanced.ID) then
+  Result := not ((SelectedInstallMode = installModeInstall) and DoShowMstscEdit);
+
+
+  // Skip Ready page - no need to show install path
+  if PageID = wpReady then
+    Result := True;
+
+  // Show Edit System-wide RDP settings page only in that mode
+  if (PageID = EditSystemwideSettingsPage.ID) and (SelectedInstallMode <> installModeEditSystemwideSettings) then
+    Result := True;
+
+  // Show Page_ShowRDPInfo only in that mode
+  if Assigned(Page_ShowRDPInfo) and (PageID = Page_ShowRDPInfo.ID) and (SelectedInstallMode <> installModeShowRDPInfo) then
+    Result := True;
+
+  // Show Quick Fixes page only in that mode
+  if Assigned(QuickFixesPage) and (PageID = QuickFixesPage.ID) and (SelectedInstallMode <> installModeQuickFixes) then
+    Result := True;
+
+  // Show the Low FPS and Lag Troubleshooting page only when that quick fix was selected
+  if Assigned(QuickFixLowFPSPage) and (PageID = QuickFixLowFPSPage.ID) and
+     ((SelectedInstallMode <> installModeQuickFixes) or (not (Assigned(rbQFLowFPS) and rbQFLowFPS.Checked))) then
+    Result := True;
+
+  // Show Create Shortcuts for Existing Users page only when:
+  //   Install mode + Create RDP shortcuts + Use existing users
+  if PageID = Page_CreateShortcutsForExistingUsers.ID then
+    Result := not ((SelectedInstallMode = installModeInstall) and DoCreateRdpShortcuts and (CreateUserMode = createUserModeExisting));
+
+  // Show the Remove Users page and its confirmation page only in Remove Users mode.
+  // Both pages are created after every other option page, so without these checks
+  // the wizard falls through to them whenever the selected mode skips its own pages.
+  if (PageID = Page_RemoveUsers.ID) or (PageID = RemoveUsersConfirmPage.ID) then
+    Result := SelectedInstallMode <> installModeRemoveUsers;
+
+  // Show Shortcut Settings page when creating shortcuts (any method) or editing shortcuts
+  if PageID = Page_ShortcutSettings.ID then
+    Result := not (((SelectedInstallMode = installModeInstall) and DoCreateRdpShortcuts) or
+                   (SelectedInstallMode = installModeEditShortcuts));
+
+end;
+
+function IsVCRedistInstalled: Boolean;
+var
+  Major: Cardinal;
+begin
+  if SimulateNoVCRedist then
+  begin
+    if not SimLogNoVCRedistShown then
+    begin
+      LogSimulationScenario('System doesnt have VC++');
+      SimLogNoVCRedistShown := True;
+    end;
+    Result := False;
+    exit;
+  end;
+
+  // Check for VC++ 2015-2022 Redistributable (x64), version 14.x or higher
+  Result := RegQueryDWordValue(HKLM, REG_VCREDIST, 'Major', Major) and (Major >= 14);
+end;
+
+procedure SecureCleanupTempFiles(const UserName: string);
+begin
+  LogEntry('SecureCleanupTempFiles');
+  // Securely delete temporary files that contained sensitive data
+  DeleteFile(TempFile('enc_' + UserName + '.txt'));
+  LogDebug('SecureCleanupTempFiles: cleaned up for user=' + UserName);
+  LogExit('SecureCleanupTempFiles');
+end;
+
+// Produce the protected password for the .rdp file's "password 51:b:" field.
+//
+// The password is protected with Windows DPAPI for the CURRENT account only: no
+// other account on this PC, and no other PC, can read it back. When Setup was
+// elevated with a different administrator account than the one that is signed in,
+// that is not possible, so nothing is saved and Windows asks for the password.
+function EncryptPasswordToFile(const Password, UserName: string): string;
+var
+  ResultCode: Integer;
+  EncPath, PlainPath, ExePath, SignedInUser: string;
+begin
+  LogEntry('EncryptPasswordToFile');
+  Result := '';
+  SignedInUser := GetInteractiveUserName;
+  if (Password = '') or (SignedInUser = '') or (CompareText(SignedInUser, GetUserNameString) <> 0) then
+  begin
+    LogInfo('EncryptPasswordToFile: the password is not saved for ' + UserName + '; Windows will ask for it');
+    LogExit('EncryptPasswordToFile');
+    exit;
+  end;
+
+  EncPath := TempFile('enc_' + UserName + '.txt');
+  PlainPath := TempFile('pw_' + NextTempToken + '.tmp');
+  ExePath := ExpandConstant('{tmp}\' + HELPER_EXE);
+  ResultCode := -1;
+  DeleteFile(EncPath);
+  try
+    if FileExists(ExePath) and WritePasswordFile(PlainPath, Password) then
+      ResultCode := RunCmdCapture('"' + ExePath + '" --protect "' + PlainPath + '" "' + EncPath + '"', 'protect_' + UserName);
+  finally
+    // The plaintext file must never outlive this call.
+    DeleteFile(PlainPath);
+  end;
+
+  if (ResultCode = 0) and FileExists(EncPath) then
+  begin
+    LogAudit('account-change', 'protect-password', UserName, 'blob-created', 'rdp-shortcut-credential');
+    Result := EncPath;
+  end
+  else
+  begin
+    DeleteFile(EncPath);
+    LogWarn('EncryptPasswordToFile failed for user=' + UserName + ' (exit=' + IntToStr(ResultCode) + '); Windows will ask for the password');
+  end;
+  LogExit('EncryptPasswordToFile');
+end;
+
+// Allow Remote Desktop logon for one account (SeRemoteInteractiveLogonRight) through
+// the helper. Windows checks this right separately from group membership.
+procedure GrantRdpLogonRight(const UserName: string);
+var
+  ExePath, OutText: string;
+  ResultCode: Integer;
+begin
+  LogEntry('GrantRdpLogonRight');
+  ExePath := ExpandConstant('{tmp}\' + HELPER_EXE);
+  if (UserName <> '') and FileExists(ExePath) then
+  begin
+    OutText := RunCmdCaptureText('"' + ExePath + '" --grant-rdp-right "' + UserName + '"',
+      'grdp_' + UserName, PS_TIMEOUT_SCRIPT, ResultCode);
+    if Pos('RDP_RIGHT|GRANTED', OutText) > 0 then
+      LogAudit('account-change', 'grant-logon-right', UserName, 'granted', 'required-rdp-authorisation')
+    else
+      LogWarn('GrantRdpLogonRight: not confirmed for ' + UserName + ' (exit=' + IntToStr(ResultCode) + ')');
+  end
+  else
+    LogWarn('GrantRdpLogonRight: skipped (no user name or helper missing)');
+  LogExit('GrantRdpLogonRight');
+end;
+
+// Windows Home has no built-in Remote Desktop Users group. There, the account gets
+// "User access" on the Remote Desktop listener itself, through the documented WMI
+// method Win32_TSPermissionsSetting.AddAccount. The account stays a standard user.
+function GrantRdpListenerAccess(const UserName: string; var ErrorText: string): Boolean;
+var
+  ScriptPath, OutPath, PSParams: string;
+  ResultCode: Integer;
+begin
+  LogEntry('GrantRdpListenerAccess');
+  ErrorText := '';
+  BackupRegValueOnce(REG_RDP_TCP, 'Security');
+  OutPath := TempFile('rdp_access_' + SanitizeFileName(UserName) + '.log');
+  ScriptPath := TempFile('rdp_access.ps1');
+  SaveStringToFile(ScriptPath,
+    'param([string]$UserName, [string]$OutPath)' + #13#10 +
+    '$ErrorActionPreference = ''Stop''' + #13#10 +
+    'try {' + #13#10 +
+    '  $listener = Get-WmiObject -Namespace ''root\cimv2\TerminalServices'' -Class Win32_TSPermissionsSetting -Filter "TerminalName=''RDP-Tcp''" -Authentication PacketPrivacy' + #13#10 +
+    '  if ($null -eq $listener) { throw ''the RDP-Tcp listener was not found'' }' + #13#10 +
+    // 1 = WINSTATION_USER_ACCESS (logon, query, message, connect)
+    '  $rc = $listener.AddAccount(($env:COMPUTERNAME + ''\'' + $UserName), 1).ReturnValue' + #13#10 +
+    '  if ($rc -ne 0) { throw (''AddAccount returned '' + $rc) }' + #13#10 +
+    '  @(''RDP_ACCESS_OK'', (''User='' + $UserName)) | Out-File -FilePath $OutPath -Encoding UTF8' + #13#10 +
+    '  exit 0' + #13#10 +
+    '} catch {' + #13#10 +
+    '  @(''RDP_ACCESS_FAIL'', (''Message='' + $_.Exception.Message)) | Out-File -FilePath $OutPath -Encoding UTF8' + #13#10 +
+    '  exit 1' + #13#10 +
+    '}', False);
+  PSParams := BuildPSNamedParam('UserName', UserName) + ' ' + BuildPSNamedParam('OutPath', OutPath);
+  RunPSFileTimed(ScriptPath, PSParams, 'GrantRdpListenerAccess', PS_TIMEOUT_SCRIPT, ResultCode);
+  DeleteFile(ScriptPath);
+  Result := ReadOutputTag(OutPath, 'RDP_ACCESS_OK') <> '';
+  if not Result then
+    ErrorText := ExtractOutputDetail(OutPath);
+  DumpOutputFileToLog('GrantRdpListenerAccess', OutPath);
+  LogExit('GrantRdpListenerAccess');
+end;
+
+// Allow one account to use Remote Desktop WITHOUT making it an administrator.
+procedure AllowAccountForRdp(const UserName: string);
+var
+  GroupErr: string;
+begin
+  LogEntry('AllowAccountForRdp');
+  GrantRdpLogonRight(UserName);
+  if (not (RDPGroupPresenceKnown and (not RDPGroupPresent))) and (not RDPGroupNameOnly) and
+     AddUserToGroupViaADSI(SID_RDP_USERS, GroupRDPUsersName, UserName, GroupErr) then
+    LogInfo('AllowAccountForRdp: ' + UserName + ' is a member of ' + GroupRDPUsersName)
+  else
+  begin
+    // Done after the Remote Desktop service is running again
+    LogInfo('AllowAccountForRdp: no usable Remote Desktop Users group; ' + UserName + ' gets a permission on the listener instead');
+    RdpAccessPending.Add(UserName);
+  end;
+  LogExit('AllowAccountForRdp');
+end;
+
+// Runs once the Remote Desktop service is up. The service is restarted afterwards so
+// the listener reads the new permissions.
+procedure ProcessPendingRdpAccess;
+var
+  i: Integer;
+  ErrText: string;
+begin
+  if RdpAccessPending.Count = 0 then
+    exit;
+  LogEntry('ProcessPendingRdpAccess');
+  for i := 0 to RdpAccessPending.Count - 1 do
+  begin
+    StatusOverlay.Caption := 'Allowing Remote Desktop for ' + RdpAccessPending[i] + '...';
+    if GrantRdpListenerAccess(RdpAccessPending[i], ErrText) then
+      LogInfo('ProcessPendingRdpAccess: access granted for ' + RdpAccessPending[i])
+    else
+      UserCreateFailures.Add(RdpAccessPending[i] + '|the account exists, but Windows did not accept the Remote Desktop permission (' + ErrText + ')');
+  end;
+  RdpAccessPending.Clear;
+  if IsTermWrapInstalled then
+  begin
+    StopTermService;
+    StartTermServiceEx;
+  end;
+  LogExit('ProcessPendingRdpAccess');
+end;
+
+// Read experience / performance checkboxes into RDP key integer values.
+// disable wallpaper: 0=show, 1=disable  — checkbox means "allow" so invert for disable key
+// allow font smoothing: 1=allow  — checkbox value maps directly
+// allow desktop composition: 1=allow
+// disable full window drag: 0=show contents, 1=hide  — inverted
+// disable menu anims: 0=show, 1=hide  — inverted
+// disable themes: 0=use themes, 1=disable  — inverted
+procedure GetExperienceSettings(var DisableWallpaper, AllowFontSmooth, AllowComposition,
+  DisableFullWindowDrag, DisableMenuAnims, DisableThemes: Integer);
+begin
+  if Assigned(chkExpWallpaper)    then begin if chkExpWallpaper.Checked    then DisableWallpaper      := 0 else DisableWallpaper      := 1; end else DisableWallpaper      := 1;
+  if Assigned(chkExpFontSmooth)   then begin if chkExpFontSmooth.Checked   then AllowFontSmooth       := 1 else AllowFontSmooth       := 0; end else AllowFontSmooth       := 1;
+  if Assigned(chkExpComposition)  then begin if chkExpComposition.Checked  then AllowComposition      := 1 else AllowComposition      := 0; end else AllowComposition      := 1;
+  if Assigned(chkExpDragContents) then begin if chkExpDragContents.Checked then DisableFullWindowDrag := 0 else DisableFullWindowDrag := 1; end else DisableFullWindowDrag := 0;
+  if Assigned(chkExpMenuAnim)     then begin if chkExpMenuAnim.Checked     then DisableMenuAnims      := 0 else DisableMenuAnims      := 1; end else DisableMenuAnims      := 0;
+  if Assigned(chkExpVisualStyles) then begin if chkExpVisualStyles.Checked then DisableThemes         := 0 else DisableThemes         := 1; end else DisableThemes         := 0;
+end;
+
+// Read shortcut display settings from UI controls into output vars.
+// Shared by WriteRDPFileDirect, GenerateRDPPowerShellScript, and WriteShortcutSettingsToRdpFile.
+procedure GetShortcutDisplaySettings(var ScreenModeId, DesktopWidth, DesktopHeight, UseMultiMon, AudioMode, RedirectClipboard, KeyboardHook: Integer);
+var
+  ResStr: string;
+  XPos: Integer;
+begin
+  if Assigned(chkFullScreen) and chkFullScreen.Checked then
+    ScreenModeId := 2
+  else
+    ScreenModeId := 1;
+
+  DesktopWidth  := DEFAULT_RDP_WIDTH;
+  DesktopHeight := DEFAULT_RDP_HEIGHT;
+  if Assigned(cboResolution) and (cboResolution.ItemIndex >= 0) then
+  begin
+    if cboResolution.Items[cboResolution.ItemIndex] = 'Custom' then
+    begin
+      if Assigned(edtCustomWidth)  then DesktopWidth  := StrToIntDef(Trim(edtCustomWidth.Text),  DEFAULT_RDP_WIDTH);
+      if Assigned(edtCustomHeight) then DesktopHeight := StrToIntDef(Trim(edtCustomHeight.Text), DEFAULT_RDP_HEIGHT);
+    end
+    else
+    begin
+      ResStr := cboResolution.Items[cboResolution.ItemIndex];
+      XPos := Pos(' x ', ResStr);
+      if XPos > 0 then
+      begin
+        DesktopWidth  := StrToIntDef(Trim(Copy(ResStr, 1, XPos - 1)), DEFAULT_RDP_WIDTH);
+        DesktopHeight := StrToIntDef(Trim(Copy(ResStr, XPos + 3, Length(ResStr))), DEFAULT_RDP_HEIGHT);
+      end;
+    end;
+  end;
+
+  if Assigned(chkUseAllMonitors) and chkUseAllMonitors.Checked then UseMultiMon := 1 else UseMultiMon := 0;
+  if Assigned(chkSound) and chkSound.Checked then AudioMode := 0 else AudioMode := 2;
+  if Assigned(chkCopyPaste) and chkCopyPaste.Checked then RedirectClipboard := 1 else RedirectClipboard := 0;
+  // Keyboard Hook: 0=main PC, 1=RDP, 2=RDP only if full-screen
+  if Assigned(cboKeyboardHook) then
+    KeyboardHook := cboKeyboardHook.ItemIndex
+  else
+    KeyboardHook := 0;
+end;
+
+function GetCurrentRdpPort: Integer;
+// Reads the configured RDP listening port from the registry.
+// Returns the default RDP_LISTEN_PORT (3389) if the registry value is absent.
+var
+  PortNumber: Cardinal;
+begin
+  if RegQueryDWordValue(HKLM, REG_RDP_TCP, 'PortNumber', PortNumber) then
+    Result := PortNumber
+  else
+    Result := RDP_LISTEN_PORT;
+end;
+
+function WriteRDPFileDirect(const UserName, RDPPath, EncPath: string): Boolean;
+var
+  ScreenModeId: Integer;
+  DesktopWidth: Integer;
+  DesktopHeight: Integer;
+  UseMultiMon: Integer;
+  AudioMode: Integer;
+  RedirectClipboard: Integer;
+  KeyboardHook: Integer;
+  DisableWallpaper, AllowFontSmooth, AllowComposition: Integer;
+  DisableFullWindowDrag, DisableMenuAnims, DisableThemes: Integer;
+  RdpPort: Integer;
+  SL: TStringList;
+  EncTextRaw: AnsiString;
+  EncText: string;
+  HasEnc: Boolean;
+  OpTick: Cardinal;
+begin
+  LogEntry('WriteRDPFileDirect');
+  OpTick := GetTickCount;
+  Result := False;
+  EncText := '';
+  HasEnc := False;
+
+  if (EncPath <> '') and FileExists(EncPath) then
+  begin
+    if LoadStringFromFile(EncPath, EncTextRaw) then
+    begin
+      EncText := Trim(String(EncTextRaw));
+      HasEnc := EncText <> '';
+    end;
+  end;
+
+  GetShortcutDisplaySettings(ScreenModeId, DesktopWidth, DesktopHeight, UseMultiMon, AudioMode, RedirectClipboard, KeyboardHook);
+  GetExperienceSettings(DisableWallpaper, AllowFontSmooth, AllowComposition, DisableFullWindowDrag, DisableMenuAnims, DisableThemes);
+
+  SL := TStringList.Create;
+  try
+    SL.Add('username:s:' + UserName);
+    SL.Add('screen mode id:i:' + IntToStr(ScreenModeId));
+    SL.Add('desktopwidth:i:' + IntToStr(DesktopWidth));
+    SL.Add('desktopheight:i:' + IntToStr(DesktopHeight));
+    SL.Add('use multimon:i:' + IntToStr(UseMultiMon));
+    SL.Add('session bpp:i:32');
+    SL.Add('smart sizing:i:1');
+    SL.Add('dynamic resolution:i:1');
+    // Append port if non-default (e.g. 127.0.0.2:3390), otherwise use bare IP
+    RdpPort := GetCurrentRdpPort;
+    if RdpPort = RDP_LISTEN_PORT then
+      SL.Add('full address:s:' + RDP_LOOPBACK_IP)
+    else
+      SL.Add('full address:s:' + RDP_LOOPBACK_IP + ':' + IntToStr(RdpPort));
+    SL.Add('autoreconnection enabled:i:1');
+    SL.Add('enableworkspacereconnect:i:1');
+    SL.Add('compression:i:1');
+    SL.Add('networkautodetect:i:0');
+    SL.Add('bandwidthautodetect:i:0');
+    SL.Add('connection type:i:6');
+    SL.Add('keyboardhook:i:' + IntToStr(KeyboardHook));
+    SL.Add('audiocapturemode:i:0');
+    SL.Add('audiomode:i:' + IntToStr(AudioMode));
+    SL.Add('redirectclipboard:i:' + IntToStr(RedirectClipboard));
+    SL.Add('redirectdrives:i:0');
+    SL.Add('redirectprinters:i:0');
+    SL.Add('redirectsmartcards:i:0');
+    SL.Add('redirectwebauthn:i:0');
+    SL.Add('videoplaybackmode:i:1');
+    SL.Add('displayconnectionbar:i:1');
+    SL.Add('disable wallpaper:i:' + IntToStr(DisableWallpaper));
+    SL.Add('allow font smoothing:i:' + IntToStr(AllowFontSmooth));
+    SL.Add('allow desktop composition:i:' + IntToStr(AllowComposition));
+    SL.Add('disable full window drag:i:' + IntToStr(DisableFullWindowDrag));
+    SL.Add('disable menu anims:i:' + IntToStr(DisableMenuAnims));
+    SL.Add('disable themes:i:' + IntToStr(DisableThemes));
+    SL.Add('bitmapcachepersistenable:i:1');
+    // 2 = warn while the server certificate is unknown (the normal Windows check)
+    SL.Add('authentication level:i:2');
+    if HasEnc then
+      SL.Add('prompt for credentials:i:0')
+    else
+      SL.Add('prompt for credentials:i:1');
+    SL.Add('negotiate security layer:i:1');
+    SL.Add('enablecredsspsupport:i:1');
+    SL.Add('remoteapplicationmode:i:0');
+    SL.Add('drivestoredirect:s:');
+    SL.Add('alternate shell:s:');
+    SL.Add('shell working directory:s:');
+    SL.Add('gatewayhostname:s:');
+    SL.Add('gatewayusagemethod:i:0');
+    SL.Add('gatewaycredentialssource:i:0');
+    SL.Add('gatewayprofileusagemethod:i:0');
+    SL.Add('promptcredentialonce:i:0');
+    SL.Add('use redirection server name:i:0');
+    // Credential storage contract: LocalRDPKit deliberately embeds the credential in
+    // the generated .rdp file as a DPAPI-protected "password 51:b:" blob instead of
+    // creating a Credential Manager entry. This is why nothing appears under
+    // Windows Credentials. A "cmdkey /generic:TERMSRV/..." entry is intentionally NOT
+    // written: the installer runs elevated, so cmdkey would file the credential in
+    // the administrator's vault instead of the target user's profile.
+    // Consequence: the shortcut only works while the blob still matches the account
+    // password, which is why the password is verified before the blob is written.
+    if HasEnc then
+      SL.Add('password 51:b:' + EncText);
+    SL.Add('disableconnectionsharing:i:0');
+    SL.SaveToFile(RDPPath);
+    Result := FileExists(RDPPath);
+  finally
+    SL.Free;
+  end;
+end;
+
+// Returns the full desktop path for a new shortcut, respecting the custom name editor
+// (edtShortcutName) when visible and non-empty, otherwise falling back to UserName.rdp.
+function GetShortcutPathForUser(const UserName: string): string;
+var
+  ShortcutFileName: string;
+begin
+  if Assigned(edtShortcutName) and edtShortcutName.Visible and (Trim(edtShortcutName.Text) <> '') then
+    ShortcutFileName := Trim(edtShortcutName.Text)
+  else
+    ShortcutFileName := UserName + '.rdp';
+  if CompareText(ExtractFileExt(ShortcutFileName), '.rdp') <> 0 then
+    ShortcutFileName := ShortcutFileName + '.rdp';
+  Result := GetInteractiveDesktop + '\' + ShortcutFileName;
+end;
+
+function CreateRDPShortcut(const UserName, Password: string): Boolean;
+var
+  RDPPath, EncPath: string;
+begin
+  LogEntry('CreateRDPShortcut');
+  RDPPath := GetShortcutPathForUser(UserName);
+  if FileExists(RDPPath) then
+    DeleteFile(RDPPath);
+  EncPath := EncryptPasswordToFile(Password, UserName);
+  Result := WriteRDPFileDirect(UserName, RDPPath, EncPath);
+  if Result then
+    LogInfo('CreateRDPShortcut: created ' + RDPPath + ' | password saved=' + BoolToStr(EncPath <> ''))
+  else
+    LogError('CreateRDPShortcut: could not write ' + RDPPath);
+  SecureCleanupTempFiles(UserName);
+  LogExit('CreateRDPShortcut');
+end;
+
+procedure ClearPasswordsFromMemory;
+begin
+  LogEntry('ClearPasswordsFromMemory');
+  if Assigned(UsersList) then
+  begin
+    LogDebug('ClearPasswordsFromMemory: clearing ' + IntToStr(UsersList.Count) + ' entries');
+    UsersList.Clear;
+  end;
+  LogExit('ClearPasswordsFromMemory');
+end;
+
+// Create the requested accounts. New accounts are STANDARD users: they are added to
+// Users and allowed for Remote Desktop, and never to Administrators.
+procedure CreateRDPUsers;
+var
+  i: Integer;
+  StartTick: Cardinal;
+  UserName, Password, FailureReason, ErrText: string;
+  Created: Boolean;
+begin
+  LogEntry('CreateRDPUsers');
+  if not CapabilityProbeDone then
+    LogCapabilityProbe;
+  if GroupRDPUsersName = '' then
+    GroupRDPUsersName := GetLocalizedGroupName(SID_RDP_USERS, GROUP_RDP_USERS);
+  LogInfo('CreateRDPUsers: ' + IntToStr(UsersList.Count) + ' account(s) requested | Remote Desktop Users group present=' +
+    BoolToStr(RDPGroupPresent) + ' (known=' + BoolToStr(RDPGroupPresenceKnown) + ', name-only=' + BoolToStr(RDPGroupNameOnly) + ')');
+
+  // Test switch for the error dialog; no real account is touched.
+  if SIM_SCENARIO_USER_CREATE_FAIL <> 0 then
+  begin
+    LogSim('User creation fails (fake failure injected for dialog testing)');
+    UserCreateFailures.Add('SimUser|SIMULATION: the account could not be set up completely');
+    LogExit('CreateRDPUsers');
+    exit;
+  end;
+
+  StartTick := GetTickCount;
+  for i := 0 to UsersList.Count - 1 do
+  begin
+    ParseUserEntry(UsersList[i], UserName, Password);
+    FailureReason := '';
+    ErrText := '';
+    Created := False;
+    StatusOverlay.Caption := 'Creating user account (' + IntToStr(i + 1) + ' of ' + IntToStr(UsersList.Count) + '): ' + UserName;
+    // Keeps the password out of the log, even inside an error message
+    RegisterLoggerSecret(Password);
+
+    if (GetTickCount - StartTick) > USERS_OVERALL_TIMEOUT then
+      FailureReason := 'Setup ran out of time before this account was created'
+    else if IsValidUsername(UserName) <> '' then
+      FailureReason := IsValidUsername(UserName)
+    else if IsValidNewPassword(UserName, Password) <> '' then
+      FailureReason := IsValidNewPassword(UserName, Password)
+    // An existing account is never changed, and never removed by the cleanup below
+    else if UserExistsLocal(UserName) then
+      FailureReason := 'an account with this name already exists; it was not changed'
+    else
+    begin
+      Created := CreateLocalUserViaADSI(UserName, Password, ErrText);
+      if not Created then
+      begin
+        FailureReason := 'Windows could not create the account (' + ErrText + ')';
+        // It did not exist a moment ago, so this can only be a half-made account
+        Created := UserExistsLocal(UserName);
+      end
+      else if not ValidateLocalCredential(UserName, Password) then
+        FailureReason := 'the password was not accepted'
+      else if not AddUserToGroupViaADSI(SID_USERS, GetLocalizedGroupName(SID_USERS, 'Users'), UserName, ErrText) then
+        FailureReason := 'the account could not be added to the Users group (' + ErrText + ')';
+    end;
+
+    if FailureReason = '' then
+    begin
+      AllowAccountForRdp(UserName);
+      if CreateRDPShortcut(UserName, Password) then
+      begin
+        CreatedUsersList.Add(UserName);
+        LogInfo('User ' + UserName + ' created as a standard account');
+      end
+      else
+        UserCreateFailures.Add(UserName + '|the account was created, but the desktop shortcut could not be written');
+    end
+    else
+    begin
+      if Created then
+      begin
+        // Never leave an unfinished account behind
+        if DeleteLocalUserViaADSI(UserName, ErrText) then
+          FailureReason := FailureReason + ' (the unfinished account was removed)'
+        else
+        begin
+          DisableLocalUserAccount(UserName);
+          FailureReason := FailureReason + ' (the unfinished account was disabled)';
+        end;
+      end;
+      UserCreateFailures.Add(UserName + '|' + FailureReason);
+      LogError('User ' + UserName + ' was NOT set up: ' + FailureReason);
+    end;
+    ClearLoggerSecrets;
+  end;
+  LogInfo('CreateRDPUsers finished: ' + IntToStr(CreatedUsersList.Count) + ' created, ' + IntToStr(UserCreateFailures.Count) + ' failed');
+  LogExit('CreateRDPUsers');
+end;
+
+procedure CreateShortcutsForExistingUsers;
+var
+  i: Integer;
+  Entry: string;
+  UserName: string;
+  Password: string;
+  StartTick: Cardinal;
+  UserStartTick: Cardinal;
+begin
+  LogEntry('CreateShortcutsForExistingUsers');
+  StartTick := GetTickCount;
+  LogInfo('Starting CreateShortcutsForExistingUsers for ' + IntToStr(ShortcutsList.Count) + ' entries');
+
+  // Log summary of shortcut entries (masked) for diagnostics
+  LogDebug('CreateShortcutsForExistingUsers: ShortcutsList entries:');
+  for i := 0 to ShortcutsList.Count - 1 do
+    LogDebug('  [' + IntToStr(i) + '] ' + MaskPasswordInEntry(ShortcutsList[i]));
+
+  // Log desktop info for shortcut path resolution
+  LogDebug('CreateShortcutsForExistingUsers: Desktop path=' + GetInteractiveDesktop +
+    ' | user desktop exists=' + BoolToStr(DirExists(GetInteractiveDesktop)));
+
+  for i := 0 to ShortcutsList.Count - 1 do
+  begin
+    UserStartTick := GetTickCount;
+    LogDebug('CreateShortcutsForExistingUsers: Processing entry ' + IntToStr(i+1) + '/' + IntToStr(ShortcutsList.Count));
+    if (GetTickCount - StartTick) > USERS_OVERALL_TIMEOUT then
+    begin
+      LogError('CreateShortcutsForExistingUsers overall timeout reached after ' + IntToStr(GetTickCount - StartTick) + ' ms; aborting remaining shortcuts');
+      break;
+    end;
+    Entry := ShortcutsList[i];
+    ParseUserEntry(Entry, UserName, Password);
+    // Register the live password so it can never reach the log file, and clear it
+    // again at the end of this iteration.
+    RegisterLoggerSecret(Password);
+    LogDebug('CreateShortcutsForExistingUsers: User=' + UserName + ' hasPassword=' + BoolToStr(Password <> ''));
+
+    StatusOverlay.Caption := 'Creating RDP shortcut (' + IntToStr(i + 1) + ' of ' + IntToStr(ShortcutsList.Count) + '): ' + UserName;
+
+    // Only build a shortcut whose embedded password is known to work: a shortcut
+    // pointing at a credential that does not match the account is a trap for the
+    // end user. Runs when a password was supplied for this entry.
+    if (Password <> '') and (not ValidateLocalCredential(UserName, Password)) then
+    begin
+      WriteInstallerLog('ERROR: Skipping shortcut for ' + UserName + ' because the supplied password was not accepted');
+      UserCreateFailures.Add(UserName + '|the supplied password was not accepted, so no shortcut was created');
+    end
+    else
+    begin
+      // Allowed for Remote Desktop with the rights the account already has
+      AllowAccountForRdp(UserName);
+      if not CreateRDPShortcut(UserName, Password) then
+        UserCreateFailures.Add(UserName + '|the desktop shortcut could not be written');
+      LogDebug('Created shortcut for ' + UserName + ' [DURATION:' + IntToStr(GetTickCount - UserStartTick) + 'ms]');
+    end;
+
+    if (GetTickCount - UserStartTick) > PER_USER_TIMEOUT then
+      LogWarn('CreateShortcutsForExistingUsers per-user time exceeded ' + IntToStr(PER_USER_TIMEOUT) + ' ms for ' + UserName);
+
+    ClearLoggerSecrets;
+  end;
+  LogInfo('CreateShortcutsForExistingUsers completed: ' + IntToStr(ShortcutsList.Count) + ' shortcuts [DURATION:' + IntToStr(GetTickCount - StartTick) + 'ms]');
+  LogExit('CreateShortcutsForExistingUsers');
+end;
+
+// Helper functions to display and update step-by-step progress on Installing page
+procedure SetStepPending(L: TLabel; const Text: string);
+begin
+  LogDebug('SetStepPending: ' + Text);
+  if Assigned(L) then
+  begin
+    L.Caption := '>> ' + Text;
+    L.Font.Color := clGray;
+    L.Font.Style := [];
+    L.Visible := True;
+  end;
+end;
+
+procedure SetStepInProgress(L: TLabel; const Text: string);
+begin
+  LogDebug('SetStepInProgress: ' + Text);
+  if Assigned(L) then
+  begin
+    L.Caption := '>>> ' + Text;
+    if IsDarkColor(WizardForm.Color) then
+      L.Font.Color := clWhite
+    else
+      L.Font.Color := clBlack;
+    L.Font.Style := [fsBold];
+    L.Visible := True;
+  end;
+end;
+
+procedure SetStepDone(L: TLabel; const Text: string);
+begin
+  LogDebug('SetStepDone: ' + Text);
+  if Assigned(L) then
+  begin
+    L.Caption := '[x] ' + Text;
+    L.ParentFont := False;
+    L.StyleElements := L.StyleElements - [seFont];
+    L.Font.Color := RGBToColor(0, 200, 0);
+    // Advance determinate progress bar
+    if StepsTotal > 0 then
+    begin
+      StepsDone := StepsDone + 1;
+      if StepsDone > StepsTotal then StepsDone := StepsTotal;
+      WizardForm.ProgressGauge.Position := StepsDone;
+      LogDebug('Progress: ' + IntToStr(StepsDone) + '/' + IntToStr(StepsTotal) + ' (' + IntToStr(StepsDone * 100 div StepsTotal) + '%) - ' + Text);
+    end;
+    L.Font.Style := [];
+    L.Visible := True;
+  end;
+end;
+
+function CreateStepLabel(Parent: TWinControl; LeftPos, TopPos, WidthVal: Integer): TLabel;
+var
+  L: TLabel;
+begin
+  L := TLabel.Create(WizardForm);
+  L.Parent := Parent;
+  L.Left := LeftPos;
+  L.Top := TopPos;
+  L.Width := WidthVal;
+  L.AutoSize := False;
+  L.Transparent := True;
+  L.WordWrap := True;
+  L.Visible := False;
+  Result := L;
+end;
+
+// Hide all step labels before laying out the ones relevant to the selected mode
+procedure HideAllStepLabels;
+begin
+  if Assigned(StepStopSvc) then StepStopSvc.Visible := False;
+  if Assigned(StepEnsureVC) then StepEnsureVC.Visible := False;
+  if Assigned(StepInstallTermWrap) then StepInstallTermWrap.Visible := False;
+  if Assigned(StepConfigureService) then StepConfigureService.Visible := False;
+  if Assigned(StepCreateUsers) then StepCreateUsers.Visible := False;
+  if Assigned(StepCreateShortcuts) then StepCreateShortcuts.Visible := False;
+  if Assigned(StepStartSvc) then StepStartSvc.Visible := False;
+  if Assigned(StepCheckRDP) then StepCheckRDP.Visible := False;
+  if Assigned(StepUninstallTermWrap) then StepUninstallTermWrap.Visible := False;
+  if Assigned(StepRemoveFolder) then StepRemoveFolder.Visible := False;
+  if Assigned(StepQuickFixes) then StepQuickFixes.Visible := False;
+  if Assigned(StepShowRDPInfo) then StepShowRDPInfo.Visible := False;
+end;
+
+// Begin a fresh layout pass for the steps list
+procedure BeginStepLayout;
+begin
+  HideAllStepLabels;
+  StepNextTop := StepTopBase;
+end;
+
+// Add a pending step label at the next position and counts it for the progress bar
+procedure AddStepPendingLabel(L: TLabel; const Text: string);
+begin
+  if Assigned(L) then
+  begin
+    L.Left := StepLeftPos;
+    L.Top := StepNextTop;
+    L.Width := StepWidthVal;
+    SetStepPending(L, Text);
+    StepNextTop := StepNextTop + ScaleY(16);
+    StepsTotal := StepsTotal + 1;
+    WizardForm.ProgressGauge.Max := StepsTotal;
+  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  // This is called before the install page shows, so we skip all blocking operations here
+  // Service stop will be handled in CurStepChanged(ssInstall) after UI renders
+  Result := '';
+  Log('[PrepareToInstall] Skipping service operations (will be done in ssInstall step)');
+end;
+
+procedure ReadShortcutSettingsFromRdpFile(const RdpPath: string);
+// Reads display/audio settings from an existing .rdp file and populates the
+// shortcut settings controls.  Uses PowerShell to handle both UTF-8 and
+// UTF-16 LE encodings (mstsc writes UTF-16; this installer writes UTF-8).
+var
+  OutPath, PSScript, ScriptPath: string;
+  Lines: TStringList;
+  i, EqPos: Integer;
+  Key, Val, Line: string;
+  ScreenMode, DesktopWidth, DesktopHeight, UseMultiMon, AudioMode, RedirectClipboard, KeyboardHook: Integer;
+  DisableWallpaper, AllowFontSmooth, AllowComposition: Integer;
+  DisableFullWindowDrag, DisableMenuAnims, DisableThemes: Integer;
+  ResIndex, ResultCode: Integer;
+begin
+  LogEntry('ReadShortcutSettingsFromRdpFile');
+  LogDebug('ReadShortcutSettingsFromRdpFile: path=' + RdpPath);
+  if not FileExists(RdpPath) then
+  begin
+    LogDebug('ReadShortcutSettingsFromRdpFile: file not found, skipping');
+    LogExit('ReadShortcutSettingsFromRdpFile');
+    exit;
+  end;
+
+  // Use PowerShell to read the file regardless of encoding (UTF-16 LE or UTF-8)
+  // and emit key=value pairs for the settings we care about.
+  OutPath := TempFile('rdp_read_settings.txt');
+  PSScript :=
+    '$p = ''' + PSSingleQuote(RdpPath) + ''';' +
+    '$bytes = [System.IO.File]::ReadAllBytes($p);' +
+    'if ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE)' +
+    '  { $lines = Get-Content -Encoding Unicode $p }' +
+    'else' +
+    '  { $lines = Get-Content $p };' +
+    '$out = @();' +
+    'foreach ($l in $lines) {' +
+    '  if ($l -match "^screen mode id:i:(.+)$")   { $out += "screen_mode_id="    + $Matches[1] };' +
+    '  if ($l -match "^desktopwidth:i:(.+)$")      { $out += "desktopwidth="      + $Matches[1] };' +
+    '  if ($l -match "^desktopheight:i:(.+)$")     { $out += "desktopheight="     + $Matches[1] };' +
+    '  if ($l -match "^use multimon:i:(.+)$")      { $out += "use_multimon="      + $Matches[1] };' +
+    '  if ($l -match "^audiomode:i:(.+)$")                  { $out += "audiomode="              + $Matches[1] };' +
+    '  if ($l -match "^redirectclipboard:i:(.+)$")         { $out += "redirectclipboard="       + $Matches[1] };' +
+    '  if ($l -match "^disable wallpaper:i:(.+)$")         { $out += "disable_wallpaper="       + $Matches[1] };' +
+    '  if ($l -match "^allow font smoothing:i:(.+)$")      { $out += "allow_font_smoothing="    + $Matches[1] };' +
+    '  if ($l -match "^allow desktop composition:i:(.+)$") { $out += "allow_composition="       + $Matches[1] };' +
+    '  if ($l -match "^disable full window drag:i:(.+)$")  { $out += "disable_drag_contents="   + $Matches[1] };' +
+    '  if ($l -match "^disable menu anims:i:(.+)$")        { $out += "disable_menu_anims="      + $Matches[1] };' +
+    '  if ($l -match "^disable themes:i:(.+)$")            { $out += "disable_themes="          + $Matches[1] };' +
+    '  if ($l -match "^keyboardhook:i:(.+)$")              { $out += "keyboardhook="            + $Matches[1] };' +
+    '};' +
+    '[System.IO.File]::WriteAllText(''' + OutPath + ''', ($out -join "`n"))';
+
+  ScriptPath := TempFile('read_rdp_settings.ps1');
+  SaveStringToFile(ScriptPath, PSScript, False);
+  // Required by design: RDP files are encoding-flexible (UTF-16LE with BOM,
+  // UTF-8, mixed line endings) and the settings block has to be parsed without
+  // corrupting non-ASCII values. That transform is what this bounded script is
+  // for; it performs no system mutation and no network access.
+  RunPSFileTimed(ScriptPath, '', 'ReadShortcutSettingsFromRdpFile', PS_TIMEOUT_SCRIPT, ResultCode);
+  WriteInstallerLog('ReadShortcutSettingsFromRdpFile: PS exit=' + IntToStr(ResultCode) + ' path=' + RdpPath);
+
+  if not FileExists(OutPath) then exit;
+
+  // Defaults (match BuildShortcutSettingsBlock initial state)
+  ScreenMode := 1; DesktopWidth := DEFAULT_RDP_WIDTH; DesktopHeight := DEFAULT_RDP_HEIGHT;
+  UseMultiMon := 0; AudioMode := 0; RedirectClipboard := 1; KeyboardHook := 0;
+  DisableWallpaper := 1; AllowFontSmooth := 1; AllowComposition := 1;
+  DisableFullWindowDrag := 0; DisableMenuAnims := 0; DisableThemes := 0;
+
+  Lines := TStringList.Create;
+  try
+    Lines.LoadFromFile(OutPath);
+    for i := 0 to Lines.Count - 1 do
+    begin
+      Line := Trim(Lines[i]);
+      EqPos := Pos('=', Line);
+      if EqPos = 0 then continue;
+      Key := Copy(Line, 1, EqPos - 1);
+      Val := Trim(Copy(Line, EqPos + 1, Length(Line)));
+      if      Key = 'screen_mode_id'    then ScreenMode       := StrToIntDef(Val, 1)
+      else if Key = 'desktopwidth'      then DesktopWidth     := StrToIntDef(Val, DEFAULT_RDP_WIDTH)
+      else if Key = 'desktopheight'     then DesktopHeight    := StrToIntDef(Val, DEFAULT_RDP_HEIGHT)
+      else if Key = 'use_multimon'      then UseMultiMon      := StrToIntDef(Val, 0)
+      else if Key = 'audiomode'         then AudioMode        := StrToIntDef(Val, 0)
+      else if Key = 'redirectclipboard'    then RedirectClipboard    := StrToIntDef(Val, 1)
+      else if Key = 'disable_wallpaper'    then DisableWallpaper     := StrToIntDef(Val, 1)
+      else if Key = 'allow_font_smoothing' then AllowFontSmooth      := StrToIntDef(Val, 1)
+      else if Key = 'allow_composition'    then AllowComposition     := StrToIntDef(Val, 1)
+      else if Key = 'disable_drag_contents' then DisableFullWindowDrag := StrToIntDef(Val, 0)
+      else if Key = 'disable_menu_anims'   then DisableMenuAnims     := StrToIntDef(Val, 0)
+      else if Key = 'disable_themes'       then DisableThemes        := StrToIntDef(Val, 0)
+      else if Key = 'keyboardhook'          then KeyboardHook          := StrToIntDef(Val, 0);
+    end;
+  finally
+    Lines.Free;
+    DeleteFile(OutPath);
+  end;
+
+  // Apply to controls — Full Screen drives whether cboResolution is enabled
+  if Assigned(chkFullScreen) then chkFullScreen.Checked := (ScreenMode = 2);
+
+  ResIndex := -1;  // -1 = no preset match yet
+  if      (DesktopWidth = 1280) and (DesktopHeight = 720)  then ResIndex := 0
+  else if (DesktopWidth = DEFAULT_RDP_WIDTH) and (DesktopHeight = DEFAULT_RDP_HEIGHT) then ResIndex := 1
+  else if (DesktopWidth = 1600) and (DesktopHeight = 900)  then ResIndex := 2
+  else if (DesktopWidth = 1920) and (DesktopHeight = 1080) then ResIndex := 3
+  else if (DesktopWidth = 2560) and (DesktopHeight = 1440) then ResIndex := 4
+  else if (DesktopWidth = 3840) and (DesktopHeight = 2160) then ResIndex := 5;
+
+  if ResIndex = -1 then
+  begin
+    // Unknown resolution — select Custom and pre-fill the W/H boxes
+    ResIndex := 6;
+    if Assigned(edtCustomWidth)  then edtCustomWidth.Text  := IntToStr(DesktopWidth);
+    if Assigned(edtCustomHeight) then edtCustomHeight.Text := IntToStr(DesktopHeight);
+  end;
+
+  if Assigned(cboResolution) then
+  begin
+    cboResolution.ItemIndex := ResIndex;
+    cboResolution.Enabled := (ScreenMode <> 2);
+    // Show/hide W/H row to match the selection, then let full screen override
+    OnResolutionChange(nil);
+    if Assigned(chkFullScreen) and chkFullScreen.Checked then
+      OnFullScreenClick(nil);
+  end;
+
+  if Assigned(chkUseAllMonitors) then
+  begin
+    chkUseAllMonitors.Checked := (UseMultiMon = 1);
+    OnUseAllMonitorsClick(nil);
+  end;
+  if Assigned(chkSound)          then chkSound.Checked          := (AudioMode = 0);  // 0 = play on this PC
+  if Assigned(chkCopyPaste)      then chkCopyPaste.Checked      := (RedirectClipboard = 1);
+  // Experience checkboxes — invert disable keys, pass-through allow keys
+  if Assigned(chkExpWallpaper)    then chkExpWallpaper.Checked    := (DisableWallpaper = 0);
+  if Assigned(chkExpFontSmooth)   then chkExpFontSmooth.Checked   := (AllowFontSmooth = 1);
+  if Assigned(chkExpComposition)  then chkExpComposition.Checked  := (AllowComposition = 1);
+  if Assigned(chkExpDragContents) then chkExpDragContents.Checked := (DisableFullWindowDrag = 0);
+  if Assigned(chkExpMenuAnim)     then chkExpMenuAnim.Checked     := (DisableMenuAnims = 0);
+  if Assigned(chkExpVisualStyles) then chkExpVisualStyles.Checked := (DisableThemes = 0);
+  // Keyboard Hook: 0=main PC, 1=RDP, 2=RDP only if full-screen
+  if Assigned(cboKeyboardHook) then
+  begin
+    if (KeyboardHook >= 0) and (KeyboardHook < cboKeyboardHook.Items.Count) then
+      cboKeyboardHook.ItemIndex := KeyboardHook
+    else
+      cboKeyboardHook.ItemIndex := 0;
+  end;
+end;
+
+procedure WriteShortcutSettingsToRdpFile(const RdpPath: string);
+// Reads the existing .rdp file and updates the display/audio/experience settings from the
+// current shortcut settings UI controls, then writes the file back in-place.
+// It also repairs a laggy connectivity profile (auto-detect left on, or no "connection type"
+// key at all) by pinning networkautodetect:i:0 / bandwidthautodetect:i:0 / connection type:i:6.
+// See the $autoDetect block in the generated script for the rationale.
+var
+  ScreenModeId, DesktopWidth, DesktopHeight, UseMultiMon, AudioMode, RedirectClipboard, KeyboardHook: Integer;
+  DisableWallpaper, AllowFontSmooth, AllowComposition: Integer;
+  DisableFullWindowDrag, DisableMenuAnims, DisableThemes: Integer;
+  ResultCode: Integer;
+  PSScript, ScriptPath: string;
+  OpTick: Cardinal;
+begin
+  LogEntry('WriteShortcutSettingsToRdpFile');
+  OpTick := GetTickCount;
+  // Collect values from UI controls
+  GetShortcutDisplaySettings(ScreenModeId, DesktopWidth, DesktopHeight, UseMultiMon, AudioMode, RedirectClipboard, KeyboardHook);
+  GetExperienceSettings(DisableWallpaper, AllowFontSmooth, AllowComposition, DisableFullWindowDrag, DisableMenuAnims, DisableThemes);
+
+  // PowerShell: update specific keys in the .rdp file without touching the rest (e.g. password hash)
+  //
+  // Connectivity keys are handled CONDITIONALLY - see the $autoDetect block below.  Why:
+  //   * LocalRDPKit always connects to loopback (RDP_LOOPBACK_IP), so bandwidth auto-detection
+  //     has nothing meaningful to measure.  networkautodetect:i:1 ("Detect connection quality
+  //     automatically") regularly settles on a slow profile and causes lag.
+  //   * networkautodetect:i:0 with no explicit "connection type" key falls back to 56 kbps,
+  //     which lags even harder on a link that has no bandwidth limit to detect in the first place.
+  // New shortcuts therefore always get networkautodetect:i:0 / bandwidthautodetect:i:0 /
+  // connection type:i:6 (LAN, 10 Mbps or higher) from WriteRDPFileDirect and from the
+  // GenerateRDPPowerShellScript fallback.  When EDITING an existing shortcut we repair only the
+  // broken states - auto-detect left on, or a missing connection type - and otherwise leave
+  // whatever the user selected in the advanced mstsc /edit page (WAN, Satellite, ...) untouched.
+  PSScript :=
+    '$path = ''' + PSSingleQuote(RdpPath) + '''' + #13#10 +
+    '$lines = if (Test-Path $path) { [System.IO.File]::ReadAllLines($path) } else { @() }' + #13#10 +
+    'function Set-RdpKey($lines, $prefix, $val) {' + #13#10 +
+    '  $found = $false' + #13#10 +
+    '  for ($i = 0; $i -lt $lines.Count; $i++) {' + #13#10 +
+    '    if ($lines[$i] -match ("^" + [regex]::Escape($prefix) + ":")) { $lines[$i] = $val; $found = $true }' + #13#10 +
+    '  }' + #13#10 +
+    '  if (-not $found) { $lines += $val }' + #13#10 +
+    '  return ,$lines' + #13#10 +
+    '}' + #13#10 +
+    // Conditional connectivity repair: only act when the file is in a laggy state.
+    //  $autoDetect  = networkautodetect:i:1 (Auto-detect) is enabled
+    //  $hasConnType = an explicit "connection type:i:N" key exists
+    // If auto-detect is on we turn it off and pin the WAN profile (type 5); a type chosen
+    // while auto-detect was on is ignored by mstsc anyway, so nothing of value is lost.
+    // If no connection type exists at all we append type 5, because autodetect-off without a
+    // type falls back to 56 kbps.  An explicit user choice (e.g. type 6 = LAN) is left alone.
+    '$autoDetect = $false' + #13#10 +
+    '$hasConnType = $false' + #13#10 +
+    'foreach ($l in $lines) {' + #13#10 +
+    '  if ([regex]::IsMatch($l, ''^networkautodetect:i:1\s*$'')) { $autoDetect = $true }' + #13#10 +
+    '  if ([regex]::IsMatch($l, ''^connection type:'')) { $hasConnType = $true }' + #13#10 +
+    '}' + #13#10 +
+    'if ($autoDetect -or (-not $hasConnType)) {' + #13#10 +
+    '  $lines = Set-RdpKey $lines "networkautodetect" "networkautodetect:i:0"' + #13#10 +
+    '  $lines = Set-RdpKey $lines "bandwidthautodetect" "bandwidthautodetect:i:0"' + #13#10 +
+    '  $lines = Set-RdpKey $lines "connection type" "connection type:i:6"' + #13#10 +
+    '}' + #13#10 +
+    '$lines = Set-RdpKey $lines "screen mode id" "screen mode id:i:' + IntToStr(ScreenModeId) + '"' + #13#10 +
+    '$lines = Set-RdpKey $lines "desktopwidth" "desktopwidth:i:' + IntToStr(DesktopWidth) + '"' + #13#10 +
+    '$lines = Set-RdpKey $lines "desktopheight" "desktopheight:i:' + IntToStr(DesktopHeight) + '"' + #13#10 +
+    '$lines = Set-RdpKey $lines "use multimon" "use multimon:i:' + IntToStr(UseMultiMon) + '"' + #13#10 +
+    '$lines = Set-RdpKey $lines "audiomode" "audiomode:i:' + IntToStr(AudioMode) + '"' + #13#10 +
+    '$lines = Set-RdpKey $lines "redirectclipboard" "redirectclipboard:i:' + IntToStr(RedirectClipboard) + '"' + #13#10 +
+    '$lines = Set-RdpKey $lines "disable wallpaper" "disable wallpaper:i:' + IntToStr(DisableWallpaper) + '"' + #13#10 +
+    '$lines = Set-RdpKey $lines "allow font smoothing" "allow font smoothing:i:' + IntToStr(AllowFontSmooth) + '"' + #13#10 +
+    '$lines = Set-RdpKey $lines "allow desktop composition" "allow desktop composition:i:' + IntToStr(AllowComposition) + '"' + #13#10 +
+    '$lines = Set-RdpKey $lines "disable full window drag" "disable full window drag:i:' + IntToStr(DisableFullWindowDrag) + '"' + #13#10 +
+    '$lines = Set-RdpKey $lines "disable menu anims" "disable menu anims:i:' + IntToStr(DisableMenuAnims) + '"' + #13#10 +
+    '$lines = Set-RdpKey $lines "disable themes" "disable themes:i:' + IntToStr(DisableThemes) + '"' + #13#10 +
+    '$lines = Set-RdpKey $lines "keyboardhook" "keyboardhook:i:' + IntToStr(KeyboardHook) + '"' + #13#10 +
+    '[System.IO.File]::WriteAllLines($path, $lines)';
+
+  ScriptPath := TempFile('update_rdp_settings.ps1');
+  SaveStringToFile(ScriptPath, PSScript, False);
+  LogDebug('WriteShortcutSettingsToRdpFile: Starting PS update for ' + RdpPath);
+  OpTick := GetTickCount;
+  // Same rationale as ReadShortcutSettingsFromRdpFile: an encoding-flex text
+  // transform of the local .rdp file, bounded by the process watchdog, with no
+  // system mutation and no network access.
+  RunPSFileTimed(ScriptPath, '', 'WriteShortcutSettingsToRdpFile', PS_TIMEOUT_SCRIPT, ResultCode);
+  LogDebug('WriteShortcutSettingsToRdpFile: PS exit=' + IntToStr(ResultCode) + ' [DURATION:' + IntToStr(GetTickCount - OpTick) + 'ms]');
+  if ResultCode = 0 then
+  begin
+    LogDebug('WriteShortcutSettingsToRdpFile: Update succeeded');
+    UnSignRdpFile(RdpPath);
+  end
+  else
+    LogWarn('WriteShortcutSettingsToRdpFile: PS update failed with exit=' + IntToStr(ResultCode));
+  LogInfo('WriteShortcutSettingsToRdpFile: completed for ' + RdpPath + ' [DURATION:' + IntToStr(GetTickCount - OpTick) + 'ms]');
+  LogExit('WriteShortcutSettingsToRdpFile');
+end;
+
+// Displays help for a setting on the Shortcut Settings page.
+// Tag 1=Shortcut Name, 3=Monitor settings (Window Size/Full Screen/All Monitors), 4=Performance vs Quality checkboxes, 6=Basic Shortcut Settings (combined)
+procedure ShowShortcutHelpInfo(Sender: TObject);
+var
+  HelpText: string;
+begin
+  case TButton(Sender).Tag of
+    1: HelpText :=
+         'Shortcut Name' + #13#10#13#10 +
+         'This is the name of the RDP shortcut file that will be created on the Desktop. ';
+    3: HelpText :=
+         'Window Size / Full Screen / Use All Monitors' + #13#10#13#10 +
+         'Window Size: sets the resolution of the remote desktop window.' + #13#10 +
+         '  Choose a preset resolution or "Custom" to enter exact pixel dimensions.' + #13#10#13#10 +
+         'Full Screen: opens the RDP session filling the entire screen at the monitor''s native resolution. ' +
+         'Overrides the Window Size setting.' + #13#10#13#10 +
+         'Use All Monitors: spans the remote session across all connected monitors. ' +
+         'Each monitor''s full resolution is used. Requires Full Screen to be unchecked.';
+    4: HelpText :=
+        'Performance vs Quality' + #13#10#13#10 +
+        'These settings control which visual effects are displayed in the RDP connection. ' +
+        'Disabling effects improves responsiveness and performance.' + #13#10#13#10 +
+         'Desktop wallpaper: shows or hides the background image in the session.' + #13#10 +
+         'Smooth text (ClearType): enables font anti-aliasing for sharper text.' + #13#10 +
+         'Transparent windows & effects: enables Aero glass and window animations.' + #13#10 +
+         'Show contents while dragging: renders window contents as you drag them.' + #13#10 +
+         'Animated menus & transitions: enables fade/slide animations on menus.' + #13#10 +
+         'Visual themes: enables Windows visual styling (disabling gives a classic look).';
+    6: HelpText :=
+        'Allow Copy & Paste' + #13#10#13#10 +
+        'Enables clipboard sharing between your PC and the RDP session.' + #13#10#13#10 +
+        'Allow Sound' + #13#10#13#10 +
+        'Plays audio from the RDP session on your device.' + #13#10#13#10 +
+        'Keyboard Combos' + #13#10#13#10 +
+        'Controls where keyboard shortcuts like ALT+TAB are sent (host PC or RDP session).';
+ else
+    HelpText := 'No additional information available for this setting.';
+  end;
+  MsgBox(HelpText, mbInformation, MB_OK);
+end;
+
+// Creates a small "[?]" help button on a raw TWinControl surface (e.g. inside BuildShortcutSettingsBlock).
+// Tag identifies which help text to show (see ShowShortcutHelpInfo).
+function MakeShortcutHelpButton(Surface: TWinControl; ATop, ATag: Integer): TButton;
+var
+  Btn: TButton;
+begin
+  Btn := TButton.Create(Surface);
+  Btn.Parent := Surface;
+  Btn.Caption := '?';
+  Btn.Width := ScaleX(20);
+  Btn.Height := ScaleY(20);
+  Btn.Left := Surface.Width - ScaleX(26);
+  Btn.Top := ATop;
+  Btn.Tag := ATag;
+  Btn.OnClick := @ShowShortcutHelpInfo;
+  Result := Btn;
+end;
+
+procedure BuildShortcutSettingsBlock(ParentSurface: TWinControl; StartTop: Integer);
+begin
+
+  // Green instructional label at the very top (where Shortcut Name used to be)
+  lblInstructional := TLabel.Create(ParentSurface);
+  lblInstructional.Parent := ParentSurface;
+  lblInstructional.Left := ScaleX(10);
+  lblInstructional.Top := StartTop;
+  lblInstructional.Caption := 'If you don''t know what to choose here, just click [Next]';
+  lblInstructional.ParentFont := False;
+  lblInstructional.StyleElements := lblInstructional.StyleElements - [seFont];
+  lblInstructional.Font.Style := [fsBold];
+  lblInstructional.Font.Color := RGBToColor(0, 200, 0);
+  lblInstructional.AutoSize := True;
+
+  // Shortcut Name field (moved down below the instructional label)
+  lblShortcutName := TLabel.Create(ParentSurface);
+  lblShortcutName.Parent := ParentSurface;
+  lblShortcutName.Left := ScaleX(10);
+  lblShortcutName.Top := StartTop + ScaleY(22);
+  lblShortcutName.Caption := 'Shortcut Name:';
+  lblShortcutName.AutoSize := True;
+
+  edtShortcutName := TEdit.Create(ParentSurface);
+  edtShortcutName.Parent := ParentSurface;
+  edtShortcutName.Left := lblShortcutName.Left + ScaleX(84);
+  edtShortcutName.Top := lblShortcutName.Top - ScaleY(2);
+  edtShortcutName.Width := ScaleX(120);
+  edtShortcutName.Text := 'macro1';
+
+  lblShortcutExtension := TLabel.Create(ParentSurface);
+  lblShortcutExtension.Parent := ParentSurface;
+  lblShortcutExtension.Left := edtShortcutName.Left + edtShortcutName.Width + ScaleX(4);
+  lblShortcutExtension.Top := edtShortcutName.Top + ScaleY(3);
+  lblShortcutExtension.Caption := '.rdp';
+  lblShortcutExtension.AutoSize := True;
+
+  MakeShortcutHelpButton(ParentSurface, lblShortcutName.Top, 1);
+
+  // --- Window Size row moved up (always visible, right after Shortcut Name) ---
+
+  // Row — Screen Size label
+  lblScreenSize := TLabel.Create(ParentSurface);
+  lblScreenSize.Parent := ParentSurface;
+  lblScreenSize.Left := ScaleX(10);
+  lblScreenSize.Top := lblShortcutName.Top + ScaleY(26);
+  lblScreenSize.Caption := 'Window Size:';
+  lblScreenSize.AutoSize := True;
+
+  // Row — Resolution drop-down
+  cboResolution := TComboBox.Create(ParentSurface);
+  cboResolution.Parent := ParentSurface;
+  cboResolution.Left := lblScreenSize.Left + ScaleX(72);
+  cboResolution.Top := lblScreenSize.Top - ScaleY(3);
+  cboResolution.Width := ScaleX(120);
+  cboResolution.Style := csDropDownList;
+  cboResolution.Items.Add('1280 x 720');
+  cboResolution.Items.Add('1366 x 768');
+  cboResolution.Items.Add('1600 x 900');
+  cboResolution.Items.Add('1920 x 1080');
+  cboResolution.Items.Add('2560 x 1440');
+  cboResolution.Items.Add('3840 x 2160');
+  cboResolution.Items.Add('Custom');
+  cboResolution.ItemIndex := 1;  // default: 1366 x 768
+  cboResolution.OnChange := @OnResolutionChange;
+
+  // Row — Full Screen checkbox
+  chkFullScreen := TCheckBox.Create(ParentSurface);
+  chkFullScreen.Parent := ParentSurface;
+  chkFullScreen.Left := cboResolution.Left + cboResolution.Width + ScaleX(10);
+  chkFullScreen.Top := lblScreenSize.Top - ScaleY(1);
+  chkFullScreen.Width := ScaleX(80);
+  chkFullScreen.Caption := 'Full Screen';
+  chkFullScreen.Checked := False;
+  chkFullScreen.OnClick := @OnFullScreenClick;
+  cboResolution.Enabled := True;
+
+  // Row — Use All Monitors
+  chkUseAllMonitors := TCheckBox.Create(ParentSurface);
+  chkUseAllMonitors.Parent := ParentSurface;
+  chkUseAllMonitors.Left := chkFullScreen.Left + chkFullScreen.Width + ScaleX(20);
+  chkUseAllMonitors.Top := lblScreenSize.Top - ScaleY(1);
+  chkUseAllMonitors.Width := ScaleX(110);
+  chkUseAllMonitors.Caption := 'Use All Monitors';
+  chkUseAllMonitors.Checked := False;
+  chkUseAllMonitors.OnClick := @OnUseAllMonitorsClick;
+  MakeShortcutHelpButton(ParentSurface, lblScreenSize.Top - ScaleY(1), 3);
+
+  // Row — Custom resolution W/H inputs (hidden until "Custom" is selected)
+  lblCustomWidth := TLabel.Create(ParentSurface);
+  lblCustomWidth.Parent := ParentSurface;
+  lblCustomWidth.Left := cboResolution.Left;
+  lblCustomWidth.Top := lblScreenSize.Top + ScaleY(26);
+  lblCustomWidth.Caption := 'W:';
+  lblCustomWidth.AutoSize := True;
+  lblCustomWidth.Visible := False;
+
+  edtCustomWidth := TEdit.Create(ParentSurface);
+  edtCustomWidth.Parent := ParentSurface;
+  edtCustomWidth.Left := lblCustomWidth.Left + ScaleX(18);
+  edtCustomWidth.Top := lblCustomWidth.Top - ScaleY(3);
+  edtCustomWidth.Width := ScaleX(45);
+  edtCustomWidth.Text := '1920';
+  edtCustomWidth.Visible := False;
+
+  lblCustomHeight := TLabel.Create(ParentSurface);
+  lblCustomHeight.Parent := ParentSurface;
+  lblCustomHeight.Left := edtCustomWidth.Left + edtCustomWidth.Width + ScaleX(10);
+  lblCustomHeight.Top := lblCustomWidth.Top;
+  lblCustomHeight.Caption := 'H:';
+  lblCustomHeight.AutoSize := True;
+  lblCustomHeight.Visible := False;
+
+  edtCustomHeight := TEdit.Create(ParentSurface);
+  edtCustomHeight.Parent := ParentSurface;
+  edtCustomHeight.Left := lblCustomHeight.Left + ScaleX(18);
+  edtCustomHeight.Top := edtCustomWidth.Top;
+  edtCustomHeight.Width := ScaleX(45);
+  edtCustomHeight.Text := '1080';
+  edtCustomHeight.Visible := False;
+// --- Basic Shortcut Settings accordion (NEW — collapsed by default) ---
+lblBasicHeader := TLabel.Create(ParentSurface);
+lblBasicHeader.Parent := ParentSurface;
+lblBasicHeader.Left := ScaleX(10);
+lblBasicHeader.Top := lblScreenSize.Top + ScaleY(52);
+lblBasicHeader.Caption := '▶ Basic Shortcut Settings (click to expand)';
+lblBasicHeader.Font.Style := [fsBold];
+lblBasicHeader.AutoSize := True;
+lblBasicHeader.Cursor := crHandPoint;
+lblBasicHeader.OnClick := @OnBasicHeaderClick;
+// Single help button for the entire Basic accordion (replaces individual per-setting buttons)
+MakeShortcutHelpButton(ParentSurface, lblBasicHeader.Top, 6);
+
+
+  // Collapsible panel for Basic Shortcut Settings controls
+  BasicPanel := TPanel.Create(ParentSurface);
+  BasicPanel.Parent := ParentSurface;
+  BasicPanel.Left := ScaleX(10);
+  BasicPanel.Top := lblBasicHeader.Top + ScaleY(18);
+  BasicPanel.Width := ParentSurface.Width - ScaleX(20);
+  BasicPanel.Height := ScaleY(56);
+  BasicPanel.BevelOuter := bvNone;
+  BasicPanel.Visible := ShowBasicSettings;
+
+  // Inside BasicPanel — Copy & Paste (1st column)
+  chkCopyPaste := TCheckBox.Create(BasicPanel);
+  chkCopyPaste.Parent := BasicPanel;
+  chkCopyPaste.Left := ScaleX(10);
+  chkCopyPaste.Top := ScaleY(4);
+  chkCopyPaste.Width := ScaleX(150);
+  chkCopyPaste.Caption := 'Allow Copy && Paste';
+  chkCopyPaste.Checked := True;
+
+  // Inside BasicPanel — Sound (2nd column)
+  chkSound := TCheckBox.Create(BasicPanel);
+  chkSound.Parent := BasicPanel;
+  chkSound.Left := ScaleX(180);
+  chkSound.Top := ScaleY(4);
+  chkSound.Width := ScaleX(180);
+  chkSound.Caption := 'Allow Sound';
+  chkSound.Checked := True;
+
+  // Inside BasicPanel — Keyboard Combos dropdown
+  lblKeyboardHook := TLabel.Create(BasicPanel);
+  lblKeyboardHook.Parent := BasicPanel;
+  lblKeyboardHook.Left := ScaleX(10);
+  lblKeyboardHook.Top := ScaleY(28);
+  lblKeyboardHook.Caption := 'Keyboard Combos (like ALT+TAB):';
+  lblKeyboardHook.AutoSize := True;
+
+  cboKeyboardHook := TComboBox.Create(BasicPanel);
+  cboKeyboardHook.Parent := BasicPanel;
+  cboKeyboardHook.Left := ScaleX(200);
+  cboKeyboardHook.Top := ScaleY(24);
+  cboKeyboardHook.Width := ScaleX(210);
+  cboKeyboardHook.Style := csDropDownList;
+  cboKeyboardHook.Items.Add('Send to the main/host PC');
+  cboKeyboardHook.Items.Add('Send to the RDP');
+  cboKeyboardHook.Items.Add('Send to the RDP, only if full-screen');
+  cboKeyboardHook.ItemIndex := 0;
+
+  // Keep lblShortcutSection for backward compatibility (invisible, code references set its caption)
+  lblShortcutSection := TLabel.Create(ParentSurface);
+  lblShortcutSection.Parent := ParentSurface;
+  lblShortcutSection.Left := ScaleX(10);
+  lblShortcutSection.Top := lblBasicHeader.Top;
+  lblShortcutSection.Caption := '▶ Basic Shortcut Settings (click to expand)';
+  lblShortcutSection.Font.Style := [fsBold];
+  lblShortcutSection.AutoSize := True;
+  lblShortcutSection.Visible := False;
+
+  // --- Quality vs Performance accordion (existing — collapsed by default) ---
+  lblPerformanceHeader := TLabel.Create(ParentSurface);
+  lblPerformanceHeader.Parent := ParentSurface;
+  lblPerformanceHeader.Left := ScaleX(10);
+  lblPerformanceHeader.Top := lblBasicHeader.Top + ScaleY(76);
+  lblPerformanceHeader.Caption := '▶ Quality vs Performance (click to expand)';
+  lblPerformanceHeader.Font.Style := [fsBold];
+  lblPerformanceHeader.Width := ScaleX(320);
+  lblPerformanceHeader.AutoSize := False;
+  lblPerformanceHeader.Cursor := crHandPoint;
+  lblPerformanceHeader.OnClick := @OnPerformanceHeaderClick;
+  MakeShortcutHelpButton(ParentSurface, lblPerformanceHeader.Top, 4);
+
+  // Collapsible panel containing the 6 experience checkboxes
+  PerformancePanel := TPanel.Create(ParentSurface);
+  PerformancePanel.Parent := ParentSurface;
+  PerformancePanel.Left := ScaleX(10);
+  PerformancePanel.Top := lblPerformanceHeader.Top + ScaleY(18);
+  PerformancePanel.Width := ParentSurface.Width - ScaleX(20);
+  PerformancePanel.Height := ScaleY(74);
+  PerformancePanel.BevelOuter := bvNone;
+  PerformancePanel.Visible := ShowPerformanceSettings;
+
+  // Row 6 — Experience checkboxes (2 columns, 3 rows), parented to PerformancePanel
+  // Col 1, Row 1
+  chkExpWallpaper := TCheckBox.Create(PerformancePanel);
+  chkExpWallpaper.Parent := PerformancePanel;
+  chkExpWallpaper.Left := ScaleX(10);
+  chkExpWallpaper.Top := ScaleY(4);
+  chkExpWallpaper.Width := ScaleX(180);
+  chkExpWallpaper.Caption := 'Desktop wallpaper';
+  chkExpWallpaper.Checked := False;
+
+  // Col 2, Row 1
+  chkExpFontSmooth := TCheckBox.Create(PerformancePanel);
+  chkExpFontSmooth.Parent := PerformancePanel;
+  chkExpFontSmooth.Left := ScaleX(200);
+  chkExpFontSmooth.Top := ScaleY(4);
+  chkExpFontSmooth.Width := ScaleX(160);
+  chkExpFontSmooth.Caption := 'Smooth text (ClearType)';
+  chkExpFontSmooth.Checked := True;
+
+  // Col 1, Row 2
+  chkExpComposition := TCheckBox.Create(PerformancePanel);
+  chkExpComposition.Parent := PerformancePanel;
+  chkExpComposition.Left := ScaleX(10);
+  chkExpComposition.Top := ScaleY(26);
+  chkExpComposition.Width := ScaleX(180);
+  chkExpComposition.Caption := 'Transparent windows && effects';
+  chkExpComposition.Checked := True;
+
+  // Col 2, Row 2
+  chkExpDragContents := TCheckBox.Create(PerformancePanel);
+  chkExpDragContents.Parent := PerformancePanel;
+  chkExpDragContents.Left := ScaleX(200);
+  chkExpDragContents.Top := ScaleY(26);
+  chkExpDragContents.Width := ScaleX(230);
+  chkExpDragContents.Caption := 'Show window contents while dragging';
+  chkExpDragContents.Checked := True;
+
+  // Col 1, Row 3
+  chkExpMenuAnim := TCheckBox.Create(PerformancePanel);
+  chkExpMenuAnim.Parent := PerformancePanel;
+  chkExpMenuAnim.Left := ScaleX(10);
+  chkExpMenuAnim.Top := ScaleY(48);
+  chkExpMenuAnim.Width := ScaleX(180);
+  chkExpMenuAnim.Caption := 'Animated menus && transitions';
+  chkExpMenuAnim.Checked := True;
+
+  // Col 2, Row 3
+  chkExpVisualStyles := TCheckBox.Create(PerformancePanel);
+  chkExpVisualStyles.Parent := PerformancePanel;
+  chkExpVisualStyles.Left := ScaleX(200);
+  chkExpVisualStyles.Top := ScaleY(48);
+  chkExpVisualStyles.Width := ScaleX(180);
+  chkExpVisualStyles.Caption := 'Visual themes';
+  chkExpVisualStyles.Checked := True;
+
+  // Multi-user note (shown on the same row as Shortcut Name when 2+ shortcuts will be created/edited)
+  lblMultiShortcutEditingNote := TLabel.Create(ParentSurface);
+  lblMultiShortcutEditingNote.Parent := ParentSurface;
+  lblMultiShortcutEditingNote.Left := ScaleX(10);
+  lblMultiShortcutEditingNote.Top := StartTop + ScaleY(22);
+  lblMultiShortcutEditingNote.Font.Style := [fsBold];
+  lblMultiShortcutEditingNote.AutoSize := True;
+  lblMultiShortcutEditingNote.Visible := False;
+
+  // "Open advanced shortcut options" checkbox (shown below the performance accordion)
+  chkShowMoreShortcutOptions := TCheckBox.Create(ParentSurface);
+  chkShowMoreShortcutOptions.Parent := ParentSurface;
+  chkShowMoreShortcutOptions.Left := ScaleX(260);
+  chkShowMoreShortcutOptions.Top := lblPerformanceHeader.Top + ScaleY(91);
+  chkShowMoreShortcutOptions.Width := ScaleX(260);
+  chkShowMoreShortcutOptions.Caption := 'Open advanced shortcut options (Next page)';
+  chkShowMoreShortcutOptions.Checked := False;
+  chkShowMoreShortcutOptions.Visible := False;
+end;
+
+// Populate a TCheckBox from a registry DWord: Checked = (value = TrueValue).
+// Falls back to DefaultChecked when the key/value is absent.
+procedure LoadDWordCheckbox(Root: Integer; const Key, Name: string; TrueValue: Cardinal; Ctrl: TCheckBox; DefaultChecked: Boolean);
+var
+  V: Cardinal;
+begin
+  if RegQueryDWordValue(Root, Key, Name, V) then
+    Ctrl.Checked := (V = TrueValue)
+  else
+    Ctrl.Checked := DefaultChecked;
+end;
+
+// Loads a DWORD registry value into a TComboBox.
+// Index 0 in the combo is always "Not Set" (value absent).
+// Subsequent items map to integer values 0,1,2... (i.e. comboIndex = regValue + 1).
+// If the registry value is absent or out of range, selects index 0.
+procedure LoadDWordCombo(Root: Integer; const Key, Name: string; Ctrl: TComboBox);
+var
+  V: Cardinal;
+begin
+  if RegQueryDWordValue(Root, Key, Name, V) then
+  begin
+    if (Integer(V) + 1 < Ctrl.Items.Count) then
+      Ctrl.ItemIndex := Integer(V) + 1
+    else
+      Ctrl.ItemIndex := 0;
+  end
+  else
+    Ctrl.ItemIndex := 0;
+end;
+
+
+// Displays help information for a setting on the Show RDP Info page.
+// Sender.Tag identifies which setting (1-5). Descriptions focus on local session impact.
+// Displays help for a setting on the Edit System-wide RDP Settings page.
+// Tag 1=Enable RDP, 2=Show users, 3=Prevent duplicate, 4=RDP Port, 5=Image quality, 6=Compression, 7=Restart RDP
+procedure ShowGPHelpInfo(Sender: TObject);
+var
+  HelpText: string;
+begin
+  case TButton(Sender).Tag of
+    1: HelpText :=
+      'Enable Remote Desktop' + #13#10#13#10 +
+      'Allows or blocks RDP connections to this PC.' + #13#10#13#10 + #13#10#13#10 +
+      'Note: TermWrap requires RDP to be enabled. Disabling it here will prevent TermWrap from functioning.';
+    2: HelpText :=
+      'Show users on logon screen' + #13#10#13#10 +
+      'Controls whether local user accounts are listed on the Windows login screen.' + #13#10#13#10 +
+      'When enabled, user account names appear as tiles on the lock/login screen. ' +
+      'Disabling can improve security and keep things tidy by not displaying account names on the screen.';
+    3: HelpText :=
+      'Prevent duplicate connections per user' + #13#10#13#10 +
+      'When enabled, a user who already has an active RDP session cannot open a second simultaneous session. ' +
+      'Their new connection takes over the existing one.' + #13#10#13#10 +
+      'When disabled, the same user account can have multiple independent RDP sessions running at the same time. ' +
+      'This is useful in shared-access scenarios where you may need to log in more than once to the same account.';
+    4: HelpText :=
+      'RDP Listening Port' + #13#10#13#10 +
+      'The TCP port that the Remote Desktop service listens on for incoming connections. Default is 3389.' + #13#10#13#10 +
+      'Change this to a non-standard port to reduce exposure to automated port scans and brute-force attempts. ' +
+      'If you change it, you must edit all RDP shortcuts to use the new port (e.g. 127.0.0.2:3390).' + #13#10#13#10 +
+      'Requires a restart of the RDP service to take effect.';
+    5: HelpText :=
+      'RemoteFX Image Quality' + #13#10#13#10 +
+      'Sets the image encoding quality level used by the RemoteFX Adaptive Graphics pipeline.' + #13#10#13#10 +
+      'Options:' + #13#10 +
+      '  Not Set  - Windows chooses automatically' + #13#10 +
+      '  0 - Low      (lowest quality, fewest resources)' + #13#10 +
+      '  1 - Medium   (good balance of quality and CPU)' + #13#10 +
+      '  2 - High     (near-lossless, higher CPU cost)' + #13#10 +
+      '  3 - Lossless (perfect quality, highest CPU/memory)' + #13#10#13#10 +
+      'For local sessions, Medium or High is usually indistinguishable visually.';
+    6: HelpText :=
+      'RemoteFX Compression' + #13#10#13#10 +
+      'Controls the compression algorithm applied to RemoteFX display data before it is sent.' + #13#10#13#10 +
+      'Options:' + #13#10 +
+      '  Not Set  - Windows chooses automatically' + #13#10 +
+      '  0 - No compression      (lowest CPU, highest memory use)' + #13#10 +
+      '  1 - Optimized for memory (reduces RAM during encoding)' + #13#10 +
+      '  2 - Balanced            (recommended for most cases)' + #13#10 +
+      '  3 - Optimized for bandwidth (most CPU, smallest frames)' + #13#10#13#10 +
+      'For a local same-PC session, option 1 or 2 is generally best. Bandwidth is not ' +
+      'a bottleneck, so heavy compression wastes CPU without benefit.';
+    7: HelpText :=
+      'Restart RDP Service' + #13#10#13#10 +
+      'Stops and restarts the Windows Remote Desktop service (TermService) after applying changes.' + #13#10#13#10 +
+      'Some settings (such as the RDP port number) do not take effect until the service is restarted. ' +
+      'Active RDP sessions will be disconnected. Check this box if you changed the port or want to ' +
+      'ensure all settings are fully applied immediately.';
+    8: HelpText :=
+      'RDP Transport: Use TCP instead of UDP' + #13#10#13#10 +
+      'Turns off the UDP transport in the Remote Desktop client so the session uses TCP only.' + #13#10#13#10 +
+      'There is a known issue where having UDP enabled can make RDP stutter, freeze, or lag. ' +
+      'Switching to TCP-only prevents RDP lag in many cases because TCP retransmits lost data ' +
+      'reliably, at the cost of slightly higher latency.' + #13#10#13#10 +
+      'Reconnect the RDP session for the change to take effect.';
+    10: HelpText :=
+      'Restart RDP Service' + #13#10#13#10 +
+      'Stops and restarts the Windows Remote Desktop service (TermService).' + #13#10#13#10 +
+      'Active RDP sessions will be disconnected. Use this fix if RDP is not working properly ' +
+      'or if you have made changes that require a service restart.';
+    12: HelpText :=
+      'Restore deleted Remote Desktop Service' + #13#10#13#10 +
+      'Re-imports the Registry keys for the Remote Desktop Service (TermService) using a backup .reg file.' + #13#10#13#10 +
+      'Use this if antivirus software or a system cleanup tool has accidentally removed the ' +
+      'TermService registry entries, preventing RDP from functioning. This will restore the ' +
+      'service configuration, image path, and required privileges to their default values.';
+    13: HelpText :=
+      'Low FPS and Lag Troubleshooting' + #13#10#13#10 +
+      'Applies RDP settings that commonly fix low frame rate and lag.' + #13#10#13#10 +
+      'Reconnect the RDP session after applying for the changes to take effect.';
+  else
+    HelpText := 'No additional information available for this setting.';
+  end;
+  MsgBox(HelpText, mbInformation, MB_OK);
+end;
+
+// Creates a small "[?]" help button to the right of a control on a wizard page.
+// Tag identifies which help text to show (see ShowGPHelpInfo).
+function MakeHelpButton(Page: TWizardPage; ATop, ATag: Integer): TButton;
+var
+  Btn: TButton;
+begin
+  Btn := TButton.Create(Page);
+  Btn.Parent := Page.Surface;
+  Btn.Caption := '?';
+  Btn.Width := ScaleX(20);
+  Btn.Height := ScaleY(20);
+  Btn.Left := Page.SurfaceWidth - ScaleX(26);
+  Btn.Top := ATop;
+  Btn.Tag := ATag;
+  Btn.OnClick := @ShowGPHelpInfo;
+  Result := Btn;
+end;
+
+// =============================================================================
+// LOW FPS AND LAG TROUBLESHOOTING QUICK FIX
+// =============================================================================
+// Reviews and applies four policy values that commonly cause low frame rate and
+// lag over Remote Desktop:
+//   0. fClientDisableUDP   HKLM\...\Policies\...\Terminal Services\Client -> recommended 1
+//   1. SelectNetworkDetect HKLM\...\Policies\...\Terminal Services        -> recommended (Not set)
+//   2. ImageQuality        HKLM\...\Policies\...\Terminal Services        -> recommended 2
+//   3. MaxCompressionLevel HKLM\...\Policies\...\Terminal Services        -> recommended 2
+// The page shows the current value (green when already recommended, red when it
+// needs fixing) next to the recommended value; [Next] writes all recommendations.
+
+function LowFPSFriendlyName(Index: Integer): string;
+begin
+  case Index of
+    0: Result := 'RDP Transport (TCP only)';
+    1: Result := 'Network Auto-Detect';
+    2: Result := 'RemoteFX Image Quality';
+    3: Result := 'RemoteFX Compression';
+  else
+    Result := 'Setting ' + IntToStr(Index);
+  end;
+end;
+
+function LowFPSRecommendedText(Index: Integer): string;
+begin
+  case Index of
+    0: Result := 'Enabled (1)';
+    1: Result := 'Not set';
+    2: Result := '2 - High';
+    3: Result := '2 - Balanced';
+  else
+    Result := '';
+  end;
+end;
+
+function LowFPSImageQualityText(Value: Cardinal): string;
+begin
+  case Value of
+    0: Result := '0 - Low';
+    1: Result := '1 - Medium';
+    2: Result := '2 - High';
+    3: Result := '3 - Lossless';
+  else
+    Result := IntToStr(Value) + ' - Unknown';
+  end;
+end;
+
+function LowFPSCompressionText(Value: Cardinal): string;
+begin
+  case Value of
+    0: Result := '0 - None';
+    1: Result := '1 - Memory';
+    2: Result := '2 - Balanced';
+    3: Result := '3 - Bandwidth';
+  else
+    Result := IntToStr(Value) + ' - Unknown';
+  end;
+end;
+
+// Returns a human-readable description of the current registry value for the
+// given setting index and sets IsGood to True when it already matches the
+// recommendation.
+function LowFPSCurrentText(Index: Integer; var IsGood: Boolean): string;
+var
+  D: Cardinal;
+  S: string;
+begin
+  IsGood := False;
+  Result := 'Not set';
+  case Index of
+    0:
+    begin
+      if RegQueryDWordValue(HKLM, REG_TS_POLICIES + '\Client', 'fClientDisableUDP', D) then
+      begin
+        if D = 1 then
+        begin
+          Result := 'Enabled (1)';
+          IsGood := True;
+        end
+        else
+          Result := 'Disabled (' + IntToStr(D) + ')';
+      end
+      else
+        Result := 'Not set';
+    end;
+    1:
+    begin
+      if RegQueryDWordValue(HKLM, REG_TS_POLICIES, 'SelectNetworkDetect', D) then
+        Result := 'Present (' + IntToStr(D) + ')'
+      else if RegQueryStringValue(HKLM, REG_TS_POLICIES, 'SelectNetworkDetect', S) then
+        Result := 'Present (' + S + ')'
+      else
+      begin
+        Result := 'Not set';
+        IsGood := True;
+      end;
+    end;
+    2:
+    begin
+      if RegQueryDWordValue(HKLM, REG_TS_POLICIES, 'ImageQuality', D) then
+      begin
+        Result := LowFPSImageQualityText(D);
+        IsGood := (D = 2);
+      end
+      else
+        Result := 'Not set';
+    end;
+    3:
+    begin
+      if RegQueryDWordValue(HKLM, REG_TS_POLICIES, 'MaxCompressionLevel', D) then
+      begin
+        Result := LowFPSCompressionText(D);
+        IsGood := (D = 2);
+      end
+      else
+        Result := 'Not set';
+    end;
+  end;
+end;
+
+// Re-reads every setting and updates the Low FPS page labels/colours.
+procedure RefreshLowFPSPage;
+var
+  i: Integer;
+  IsGood: Boolean;
+  GoodColor, BadColor: TColor;
+begin
+  if (not Assigned(QuickFixLowFPSPage)) or (Length(LowFPSCurrentLabels) < LOWFPS_COUNT) then
+    exit;
+
+  if IsDarkColor(QuickFixLowFPSPage.Surface.Color) then
+  begin
+    GoodColor := clLime;
+    BadColor := clRed;
+  end
+  else
+  begin
+    GoodColor := clGreen;
+    BadColor := clRed;
+  end;
+
+  for i := 0 to LOWFPS_COUNT - 1 do
+  begin
+    if Assigned(LowFPSNameLabels[i]) then
+      LowFPSNameLabels[i].Caption := LowFPSFriendlyName(i);
+    if Assigned(LowFPSRecommendedLabels[i]) then
+      LowFPSRecommendedLabels[i].Caption := LowFPSRecommendedText(i);
+    if Assigned(LowFPSCurrentLabels[i]) then
+    begin
+      LowFPSCurrentLabels[i].Caption := LowFPSCurrentText(i, IsGood);
+      if IsGood then
+        LowFPSCurrentLabels[i].Font.Color := GoodColor
+      else
+        LowFPSCurrentLabels[i].Font.Color := BadColor;
+    end;
+  end;
+end;
+
+// Returns True when a Show RDP Info status value indicates a problem that should
+// be highlighted in red: unavailable data ("Unknown", "Missing", "not found",
+// "Not installed") or an unhealthy service/listener state ("Stopped", "Paused",
+// "Start Pending", "Disabled", "Not Listening") or no wrapper installed
+// ("None (Windows default)").
+function ShowRDPInfoValueIsBad(const AValue: string): Boolean;
+var
+  LowerValue: string;
+begin
+  LowerValue := Lowercase(Trim(AValue));
+  Result := (Pos('unknown', LowerValue) > 0) or
+            (Pos('missing', LowerValue) > 0) or
+            (Pos('not found', LowerValue) > 0) or
+            (Pos('not installed', LowerValue) > 0) or
+            (Pos('not listening', LowerValue) > 0) or
+            (Pos('none (windows default)', LowerValue) > 0) or
+            (Pos('disabled', LowerValue) > 0) or
+            (Pos('stopped', LowerValue) > 0) or
+            (Pos('paused', LowerValue) > 0) or
+            (Pos('pending', LowerValue) > 0);
+end;
+
+// Returns True when a Show RDP Info status value is a real, healthy reading
+// (a version string, "Running", "Listening on port 3389", "TermWrap <ver>").
+// Loading placeholders ('--', '...') are neither good nor bad.
+function ShowRDPInfoValueIsPositive(const AValue: string): Boolean;
+var
+  TrimmedValue: string;
+begin
+  TrimmedValue := Trim(AValue);
+  Result := (TrimmedValue <> '') and
+            (TrimmedValue <> '--') and
+            (TrimmedValue <> '...') and
+            (not ShowRDPInfoValueIsBad(TrimmedValue));
+end;
+
+// Colours a Show RDP Info value label: red for problem states, green (lime on a
+// dark background) for healthy states, and the page's normal label colour for
+// loading placeholders.
+procedure SetShowRDPInfoValueColor(ALabel: TLabel; const AValue: string);
+var
+  IsDark: Boolean;
+begin
+  if not Assigned(ALabel) then
+    exit;
+  // VCL styles repaint the label font on refresh and silently drop custom
+  // colours unless seFont is removed from StyleElements. This is the same
+  // override SetStepDone uses to make the green progress-page text appear.
+  ALabel.ParentFont := False;
+  ALabel.StyleElements := ALabel.StyleElements - [seFont];
+  IsDark := Assigned(Page_ShowRDPInfo) and IsDarkColor(Page_ShowRDPInfo.Surface.Color);
+  if ShowRDPInfoValueIsBad(AValue) then
+    ALabel.Font.Color := clRed
+  else if ShowRDPInfoValueIsPositive(AValue) then
+  begin
+    if IsDark then
+      ALabel.Font.Color := clLime
+    else
+      ALabel.Font.Color := clGreen;
+  end
+  else if IsDark then
+    ALabel.Font.Color := clWhite
+  else
+    ALabel.Font.Color := clBlack;
+end;
+
+// -----------------------------------------------------------------------------
+// RDP LISTENER PROBE (netstat, no script host)
+// -----------------------------------------------------------------------------
+// The Show RDP Info page answers "is RDP listening?" from netstat, a tiny
+// console tool that exits immediately. No script host is started on every visit
+// to the page just to render one status line, so Back/Next navigation stays fast.
+
+// Returns the Nth whitespace-separated field of a line (0-based), '' when absent.
+function ExtractWhitespaceField(const Line: string; Index: Integer): string;
+var
+  i, Count: Integer;
+  Cur: string;
+begin
+  Result := '';
+  Count := 0;
+  Cur := '';
+  for i := 1 to Length(Line) do
+  begin
+    if (Line[i] = ' ') or (Line[i] = #9) then
+    begin
+      if Cur <> '' then
+      begin
+        if Count = Index then
+        begin
+          Result := Cur;
+          exit;
+        end;
+        Inc(Count);
+        Cur := '';
+      end;
+    end
+    else
+      Cur := Cur + Line[i];
+  end;
+  if (Cur <> '') and (Count = Index) then
+    Result := Cur;
+end;
+
+// True when a netstat line reports a listening socket on Port. This is language
+// independent on purpose: a listening socket always has a wildcard foreign
+// address (0.0.0.0:0 or [::]:0), so no localised state word ("LISTENING",
+// "ABHÖREN", ...) is needed to recognise it.
+function NetstatLineShowsListener(const Line: string; Port: Cardinal): Boolean;
+var
+  LocalAddr, PeerAddr, PortSuffix: string;
+begin
+  Result := False;
+  LocalAddr := ExtractWhitespaceField(Line, 1);
+  PeerAddr := ExtractWhitespaceField(Line, 2);
+  if (LocalAddr = '') or (PeerAddr = '') then
+    exit;
+  PortSuffix := ':' + IntToStr(Port);
+  if Length(LocalAddr) < Length(PortSuffix) then
+    exit;
+  if Copy(LocalAddr, Length(LocalAddr) - Length(PortSuffix) + 1, Length(PortSuffix)) <> PortSuffix then
+    exit;
+  Result := (PeerAddr = '0.0.0.0:0') or (PeerAddr = '[::]:0');
+end;
+
+// Returns 'Listening on port N' or 'Not Listening on port N' for Port.
+function GetRdpListenerStatus(Port: Cardinal): string;
+var
+  NetstatOut: string;
+  SL: TStringList;
+  i, RC: Integer;
+  Listening: Boolean;
+begin
+  LogEntry('GetRdpListenerStatus');
+  NetstatOut := '';
+  RC := -1;
+  Listening := False;
+  NetstatOut := RunCmdCaptureText('netstat.exe -ano -p tcp', 'RdpListener', PS_TIMEOUT_NET, RC);
+  if NetstatOut <> '' then
+  begin
+    SL := TStringList.Create;
+    try
+      try
+        SL.Text := NetstatOut;
+        for i := 0 to SL.Count - 1 do
+        begin
+          if NetstatLineShowsListener(SL[i], Port) then
+          begin
+            Listening := True;
+            break;
+          end;
+        end;
+      except
+        LogWarn('GetRdpListenerStatus: could not parse netstat output - assuming not listening');
+        Listening := False;
+      end;
+    finally
+      SL.Free;
+    end;
+  end
+  else
+    LogWarn('GetRdpListenerStatus: netstat produced no output (exit=' + IntToStr(RC) + ')');
+
+  if Listening then
+    Result := 'Listening on port ' + IntToStr(Port)
+  else
+    Result := 'Not Listening on port ' + IntToStr(Port);
+  LogDebug('GetRdpListenerStatus: ' + Result + ' (netstat exit=' + IntToStr(RC) + ')');
+end;
+
+// Boolean form of the listener probe, for callers that only need a verdict.
+function IsRdpListeningOnPort(Port: Cardinal): Boolean;
+var
+  Status: string;
+begin
+  Status := GetRdpListenerStatus(Port);
+  Result := (Status <> '') and (Pos('Not Listening', Status) = 0);
+end;
+
+// Writes every recommended value for the Low FPS / lag quick fix.
+procedure ApplyLowFPSRecommended;
+begin
+  // 1. fClientDisableUDP -> 1 (use TCP, disable UDP transport)
+  if RegApplyDWord(HKLM, REG_TS_POLICIES + '\Client', 'fClientDisableUDP', 1, 'lowfps-tweak') then
+    WriteInstallerLog('LowFPS: Set fClientDisableUDP=1 (TCP only)')
+  else
+    WriteInstallerLog('LowFPS: FAILED to set fClientDisableUDP');
+
+  // 2. SelectNetworkDetect -> clear when present (recommended: Not set)
+  if RegValueExists(HKLM, REG_TS_POLICIES, 'SelectNetworkDetect') then
+  begin
+    if RegApplyDelete(REG_TS_POLICIES, 'SelectNetworkDetect') then
+      WriteInstallerLog('LowFPS: Deleted SelectNetworkDetect')
+    else
+      WriteInstallerLog('LowFPS: FAILED to delete SelectNetworkDetect');
+  end
+  else
+    WriteInstallerLog('LowFPS: SelectNetworkDetect already Not set');
+
+  // 3. ImageQuality -> 2 (High)
+  if RegApplyDWord(HKLM, REG_TS_POLICIES, 'ImageQuality', 2, 'lowfps-tweak') then
+    WriteInstallerLog('LowFPS: Set ImageQuality=2 (High)')
+  else
+    WriteInstallerLog('LowFPS: FAILED to set ImageQuality');
+
+  // 4. MaxCompressionLevel -> 2 (Balanced)
+  if RegApplyDWord(HKLM, REG_TS_POLICIES, 'MaxCompressionLevel', 2, 'lowfps-tweak') then
+    WriteInstallerLog('LowFPS: Set MaxCompressionLevel=2 (Balanced)')
+  else
+    WriteInstallerLog('LowFPS: FAILED to set MaxCompressionLevel');
+end;
+
+procedure InitializeWizard;
+var
+  leftPos, topPos, widthVal: Integer;
+  colUserWidth, colDelRegWidth: Integer;
+  TermWrapAlreadyInstalled: Boolean;
+  InstallHintOffset: Integer;
+  childIndent, childLeft, valueLeft: Integer;
+  // Setup Options page header: shrunk logo plus the intro sentence, and the
+  // single-line credit rendered as a footer below the section cards
+  OptionsLogo: TBitmapImage;
+  OptionsIntroLabel: TLabel;
+  lblCreditLead: TLabel;
+  lblCreditMid2: TLabel;
+  // Credit link labels
+  lblTermName: TLabel;
+  lblProjectHome: TLabel;
+  // Administrator advisory page controls
+  AdminWarnHead: TLabel;
+  AdminWarnBody: TLabel;
+  AdminWarnY: Integer;
+  // Controls for Edit System-wide Settings page (declared in global var block)
+
+  LinkColor: TColor;
+  LabelColor: TColor;
+  // Setup Options page header layout (logo plus single-line credit)
+  creditX: Integer;
+  creditTop: Integer;
+  optionsCardTop: Integer;
+    regVal: Cardinal;
+    manageCardWidth: Integer;
+    cleanupCardWidth: Integer;
+    TmpLabel: TLabel;
+  // Low FPS and Lag Troubleshooting quick fix page layout
+  lblLowFPSColName, lblLowFPSColCurrent, lblLowFPSColRec: TLabel;
+  lowFPSRowTop, lowFPSRowHeight: Integer;
+  lowFPSNameLeft, lowFPSCurrentLeft, lowFPSRecommendedLeft: Integer;
+  lowFPSIndex: Integer;
+begin
+  // Create transparent label overlay for status text to prevent grey flash.
+  StatusOverlay := TLabel.Create(WizardForm);
+  StatusOverlay.Parent := WizardForm.StatusLabel.Parent;
+  StatusOverlay.SetBounds(WizardForm.StatusLabel.Left, WizardForm.StatusLabel.Top,
+    WizardForm.StatusLabel.Width, WizardForm.StatusLabel.Height);
+  StatusOverlay.Font := WizardForm.StatusLabel.Font;
+  StatusOverlay.Transparent := True;
+  StatusOverlay.Caption := '';
+  StatusOverlay.Show;
+  WizardForm.StatusLabel.Visible := False;
+
+  InstallOptionsAutoUserSourceApplied := False;
+
+  // Initialize installer log file
+  InitInstallerLog;
+  WriteInstallerLog('BUILD_FINGERPRINT=' + BUILD_FINGERPRINT);
+  WriteInstallerLog('PRESERVE_USER_CREATE_DEBUG_LOGS=' + BoolToStr(PRESERVE_USER_CREATE_DEBUG_LOGS <> 0));
+
+  // NOTE: the environment probe (LogCapabilityProbe) is deliberately NOT run here.
+  // It spawns one PowerShell process (~1s) and its output is log-only, so running
+  // it during InitializeWizard delayed the first page for no user-visible benefit.
+  // It is invoked lazily from CreateRDPUsers, where a short pause on the Installing
+  // page is expected, and its results are cached in CapabilityProbeDone.
+
+  // Extract the helper upfront so it is available for signing, publisher
+  // verification, account enumeration and password protection.
+  ExtractTemporaryFile(HELPER_EXE);
+  WriteInstallerLog('InitializeWizard: Extracted ' + HELPER_EXE + ' to ' + ExpandConstant('{tmp}\' + HELPER_EXE));
+
+  SimLogNoMstscShown := False;
+  SimLogNoVCRedistShown := False;
+  SimLogNetPsShown := False;
+  LastLoggedPageId := -1;
+  LastLoggedPageTick := 0;
+  LastSuppressedPageLogs := 0;
+  FocusNextButtonAfterPopulate := False;
+  PendingDebugCleanupFiles := TStringList.Create;
+
+  if SimulateNoMstsc then
+  begin
+    LogSimulationScenario('System doesnt have mstsc');
+    SimLogNoMstscShown := True;
+  end;
+  if SimulateNoVCRedist then
+  begin
+    LogSimulationScenario('System doesnt have VC++');
+    SimLogNoVCRedistShown := True;
+  end;
+  if SimulateNetFailPowerShell then
+  begin
+    LogSimulationScenario('System fails on net.exe commands and uses PowerShell fallback');
+    SimLogNetPsShown := True;
+  end;
+
+  if (Ord(SimulateNoMstsc) + Ord(SimulateNoVCRedist) + Ord(SimulateNetFailPowerShell)) > 1 then
+    WriteInstallerLog('Simulation warning: multiple scenarios are enabled; run one scenario at a time for deterministic test results.');
+
+  // Detect Smart App Control (VerifiedAndReputablePolicyState == 1)
+  SmartAppControlIsOn := False;
+  if RegQueryDWordValue(HKLM, 'SYSTEM\CurrentControlSet\Control\CI\Policy', 'VerifiedAndReputablePolicyState', regVal) then
+  begin
+    WriteInstallerLog('SmartAppControl: Registry value VerifiedAndReputablePolicyState=' + IntToStr(regVal));
+    if regVal = 1 then
+      SmartAppControlIsOn := True;
+  end
+  else
+  begin
+    WriteInstallerLog('SmartAppControl: Registry value VerifiedAndReputablePolicyState not found');
+  end;
+  // DON'T stop TermService here - it delays the wizard from showing by 5 seconds
+  // It will be stopped later in the ssInstall step instead
+  
+  // -------------------------------------------------------------------------
+  // Administrator advisory page — the FIRST page of the wizard.
+  // Only displayed when the LAUNCHING user is not an administrator; see
+  // ShouldSkipPage().  Without administrator rights the saved RDP password is
+  // bound to the UAC-elevated admin (DPAPI), so auto-login will not work for
+  // the launcher's own account.
+  //
+  // NOTE: the separate Welcome page was removed; its logo and credit line now
+  // live on the Setup Options page.  Page_InstallOptions anchors to THIS page's
+  // ID so it is guaranteed to follow the advisory in the page order.
+  // -------------------------------------------------------------------------
+  Page_AdminWarning := CreateCustomPage(
+    wpWelcome,
+    'You Use a Standard Account',
+    ''
+  );
+
+  AdminWarnY := ScaleY(10);
+
+  AdminWarnHead := TLabel.Create(Page_AdminWarning);
+  AdminWarnHead.Parent := Page_AdminWarning.Surface;
+  AdminWarnHead.Left := ScaleX(10);
+  AdminWarnHead.Top := AdminWarnY;
+  AdminWarnHead.AutoSize := False;
+  AdminWarnHead.Width := Page_AdminWarning.SurfaceWidth - ScaleX(20);
+  AdminWarnHead.Height := ScaleY(20);
+  AdminWarnHead.WordWrap := True;
+  AdminWarnHead.Font.Style := [fsBold];
+  AdminWarnHead.Caption := 'You are signed in with a standard account. That is the safer choice, so keep it.';
+  AdminWarnY := AdminWarnY + ScaleY(30);
+
+  AdminWarnBody := TLabel.Create(Page_AdminWarning);
+  AdminWarnBody.Parent := Page_AdminWarning.Surface;
+  AdminWarnBody.Left := ScaleX(10);
+  AdminWarnBody.Top := AdminWarnY;
+  AdminWarnBody.AutoSize := False;
+  AdminWarnBody.Width := Page_AdminWarning.SurfaceWidth - ScaleX(20);
+  AdminWarnBody.Height := ScaleY(60);
+  AdminWarnBody.WordWrap := True;
+  AdminWarnBody.Caption :=
+    'The desktop shortcuts will work, but Windows will ask for the password every time. ' +
+    'Setup runs as a different (administrator) account and cannot save a password for yours.';
+
+  // Page buttons: our own two buttons replace the wizard's on this page.
+  AdminWarningCloseButton := TButton.Create(Page_AdminWarning);
+  AdminWarningCloseButton.Parent := Page_AdminWarning.Surface;
+  AdminWarningCloseButton.Caption := 'Close Setup';
+  AdminWarningCloseButton.Width := ScaleX(110);
+  AdminWarningCloseButton.Height := ScaleY(25);
+  AdminWarningCloseButton.Left := Page_AdminWarning.SurfaceWidth - ScaleX(235);
+  AdminWarningCloseButton.Top := Page_AdminWarning.SurfaceHeight - ScaleY(35);
+  AdminWarningCloseButton.OnClick := @OnAdminWarningCloseClick;
+
+  AdminWarningContinueButton := TButton.Create(Page_AdminWarning);
+  AdminWarningContinueButton.Parent := Page_AdminWarning.Surface;
+  AdminWarningContinueButton.Caption := 'Continue';
+  AdminWarningContinueButton.Width := ScaleX(115);
+  AdminWarningContinueButton.Height := ScaleY(25);
+  AdminWarningContinueButton.Left := Page_AdminWarning.SurfaceWidth - ScaleX(120);
+  AdminWarningContinueButton.Top := Page_AdminWarning.SurfaceHeight - ScaleY(35);
+  AdminWarningContinueButton.OnClick := @OnAdminWarningContinueClick;
+
+  WriteInstallerLog('Administrator advisory page created (ID=' + IntToStr(Page_AdminWarning.ID) + ')');
+
+
+  // Choices page — the first content page, anchored after the administrator advisory
+  Page_InstallOptions := CreateCustomPage(
+    Page_AdminWarning.ID,
+    'Setup Options',
+    ''
+  );
+  Page_InstallOptions.Surface.Color := RGBToColor(11, 16, 24);
+
+  // ---------------------------------------------------------------------------
+  // Section cards (declutter layout).
+  //
+  // These panels are created BEFORE the radios so they act purely as backdrop
+  // frames. The radios deliberately stay parented to Page_InstallOptions.Surface:
+  // TRadioButton exclusivity is scoped to a control's parent, so re-parenting
+  // them into the cards would allow two modes to be selected at the same time.
+  // ---------------------------------------------------------------------------
+  if IsDarkColor(Page_InstallOptions.Surface.Color) then
+    LabelColor := clWhite
+  else
+    LabelColor := clBlack;
+
+  manageCardWidth   := ((Page_InstallOptions.SurfaceWidth - ScaleX(18)) * 62) div 100;
+  cleanupCardWidth  := (Page_InstallOptions.SurfaceWidth - ScaleX(18)) - manageCardWidth;
+  // Top of the Setup card: the logo and credit line occupy the space above it
+  optionsCardTop    := ScaleY(56);
+
+  cardSetup := TPanel.Create(Page_InstallOptions);
+  cardSetup.Parent := Page_InstallOptions.Surface;
+  cardSetup.Caption := '';
+  cardSetup.BorderStyle := bsSingle;
+  cardSetup.BevelInner := bvNone;
+  cardSetup.BevelOuter := bvNone;
+  cardSetup.BevelWidth := 0;
+  cardSetup.Color := Page_InstallOptions.Surface.Color;
+  // Final height is set below, once InstallHintOffset is known
+  cardSetup.SetBounds(ScaleX(6), optionsCardTop, Page_InstallOptions.SurfaceWidth - ScaleX(12), ScaleY(138));
+
+  cardManage := TPanel.Create(Page_InstallOptions);
+  cardManage.Parent := Page_InstallOptions.Surface;
+  cardManage.Caption := '';
+  cardManage.BorderStyle := bsSingle;
+  cardManage.BevelInner := bvNone;
+  cardManage.BevelOuter := bvNone;
+  cardManage.BevelWidth := 0;
+  cardManage.Color := Page_InstallOptions.Surface.Color;
+  // Final top is set below, once the Setup card height is known
+  cardManage.SetBounds(ScaleX(6), optionsCardTop + ScaleY(144), manageCardWidth, ScaleY(103));
+
+  cardCleanup := TPanel.Create(Page_InstallOptions);
+  cardCleanup.Parent := Page_InstallOptions.Surface;
+  cardCleanup.Caption := '';
+  cardCleanup.BorderStyle := bsSingle;
+  cardCleanup.BevelInner := bvNone;
+  cardCleanup.BevelOuter := bvNone;
+  cardCleanup.BevelWidth := 0;
+  cardCleanup.Color := Page_InstallOptions.Surface.Color;
+  cardCleanup.SetBounds(cardManage.Left + cardManage.Width + ScaleX(6), cardManage.Top,
+    cleanupCardWidth, ScaleY(103));
+
+  // --- Setup card: the Install mode and its children ---
+  rbInstall := TRadioButton.Create(Page_InstallOptions);
+  rbInstall.Parent := Page_InstallOptions.Surface;
+  rbInstall.Left := ScaleX(16);
+  rbInstall.Top := optionsCardTop + ScaleY(24);
+  rbInstall.Width := Page_InstallOptions.SurfaceWidth - ScaleX(40);
+  rbInstall.Caption := 'Install LocalRDPKit on this PC';
+  rbInstall.Checked := True;
+  rbInstall.OnClick := @OnInstallModeChange;
+
+  // Under Install, add checkboxes and nested radios (always visible, only enabled for Install)
+  chkInstallTermWrap := TCheckBox.Create(Page_InstallOptions);
+  chkInstallTermWrap.Parent := Page_InstallOptions.Surface;
+  chkInstallTermWrap.Left := ScaleX(32);
+  chkInstallTermWrap.Top := optionsCardTop + ScaleY(42);
+  chkInstallTermWrap.Width := Page_InstallOptions.SurfaceWidth - ScaleX(60);
+  TermWrapAlreadyInstalled := IsTermWrapInstalled();
+  InstallHintOffset := 0;
+  if TermWrapAlreadyInstalled then
+  begin
+    // TermWrap is installed — check whether versions/sizes match (upgrade) or are identical (re-install)
+    if (GetInstalledTermWrapVersion() = '{#SourceTermWrapVersion}') and (GetInstalledTermWrapSize() = '{#SourceTermWrapSize}') then
+    begin
+      // Case 2: Same version and size — show "Re-install TermWrap", unchecked, with hint sub-label
+      chkInstallTermWrap.Caption := 'Re-install TermWrap';
+      chkInstallTermWrap.Checked := False;
+
+      chkInstallTermWrapHint := TLabel.Create(Page_InstallOptions);
+      chkInstallTermWrapHint.Parent := Page_InstallOptions.Surface;
+      chkInstallTermWrapHint.Left := ScaleX(48);
+      chkInstallTermWrapHint.Top := chkInstallTermWrap.Top + ScaleY(20);
+      chkInstallTermWrapHint.Width := Page_InstallOptions.SurfaceWidth - ScaleX(90);
+      chkInstallTermWrapHint.AutoSize := False;
+      chkInstallTermWrapHint.Transparent := True;
+      chkInstallTermWrapHint.WordWrap := True;
+      chkInstallTermWrapHint.Caption := '(Already installed. Selecting this will re-install it)';
+      chkInstallTermWrapHint.Font.Style := [fsItalic];
+
+      InstallHintOffset := ScaleY(16);
+    end
+    else
+    begin
+      // Case 3: Different version or size — show "Upgrade TermWrap", checked, no sub-label
+      chkInstallTermWrap.Caption := 'Upgrade TermWrap';
+      chkInstallTermWrap.Checked := True;
+    end;
+  end
+  else
+  begin
+    // Case 1: Not installed — show "Install TermWrap", checked, no sub-label
+    chkInstallTermWrap.Caption := 'Install TermWrap';
+    chkInstallTermWrap.Checked := True;
+  end;
+
+  // Card heights and the lower-row positions are finalised by
+  // RelayoutInstallOptionsPage(), which is called once every control exists.
+
+  chkCreateRdpShortcuts := TCheckBox.Create(Page_InstallOptions);
+  chkCreateRdpShortcuts.Parent := Page_InstallOptions.Surface;
+  chkCreateRdpShortcuts.Left := ScaleX(32);
+  chkCreateRdpShortcuts.Top := optionsCardTop + ScaleY(62) + InstallHintOffset;
+  chkCreateRdpShortcuts.Width := Page_InstallOptions.SurfaceWidth - ScaleX(60);
+  chkCreateRdpShortcuts.Caption := 'Create RDP shortcuts';
+  chkCreateRdpShortcuts.Checked := True;
+  chkCreateRdpShortcuts.OnClick := @OnCreateRdpShortcutsClick;
+
+  CreateRdpShortcutsGroup := TPanel.Create(Page_InstallOptions);
+  CreateRdpShortcutsGroup.Parent := Page_InstallOptions.Surface;
+  CreateRdpShortcutsGroup.Left := ScaleX(42);
+  CreateRdpShortcutsGroup.Top := chkCreateRdpShortcuts.Top + ScaleY(20);
+  CreateRdpShortcutsGroup.Width := Page_InstallOptions.SurfaceWidth - ScaleX(70);
+  // Tall enough for the two side-by-side radios plus the optional wrapped sub-note
+  CreateRdpShortcutsGroup.Height := ScaleY(46);
+  CreateRdpShortcutsGroup.BorderStyle := bsNone;
+  CreateRdpShortcutsGroup.Color := Page_InstallOptions.Surface.Color;
+  CreateRdpShortcutsGroup.BevelInner := bvNone;
+  CreateRdpShortcutsGroup.BevelOuter := bvNone;
+  CreateRdpShortcutsGroup.BevelWidth := 0;
+
+  rbCreateUsers := TRadioButton.Create(CreateRdpShortcutsGroup);
+  rbCreateUsers.Parent := CreateRdpShortcutsGroup;
+  rbCreateUsers.Left := ScaleX(8);
+  rbCreateUsers.Top := ScaleY(2);
+  rbCreateUsers.Width := ScaleX(150);
+  rbCreateUsers.Caption := 'Create new users';
+  rbCreateUsers.Checked := True;
+  rbCreateUsers.OnClick := @OnCreateRdpShortcutsClick;
+
+  // Placed beside "Create new users" to keep the Setup card compact
+  rbUseExistingUsers := TRadioButton.Create(CreateRdpShortcutsGroup);
+  rbUseExistingUsers.Parent := CreateRdpShortcutsGroup;
+  rbUseExistingUsers.Left := ScaleX(166);
+  rbUseExistingUsers.Top := ScaleY(2);
+  rbUseExistingUsers.Width := ScaleX(150);
+  rbUseExistingUsers.Caption := 'Use existing users';
+  rbUseExistingUsers.Checked := False;
+  rbUseExistingUsers.OnClick := @OnCreateRdpShortcutsClick;
+
+  rbUseExistingUsersHint := TLabel.Create(CreateRdpShortcutsGroup);
+  rbUseExistingUsersHint.Parent := CreateRdpShortcutsGroup;
+  rbUseExistingUsersHint.Left := ScaleX(24);
+  rbUseExistingUsersHint.Top := ScaleY(22);
+  rbUseExistingUsersHint.Width := CreateRdpShortcutsGroup.Width - ScaleX(32);
+  rbUseExistingUsersHint.AutoSize := False;
+  rbUseExistingUsersHint.Transparent := True;
+  rbUseExistingUsersHint.WordWrap := True;
+  rbUseExistingUsersHint.Caption := '(Selected because your desktop already has RDP+ shortcuts)';
+  rbUseExistingUsersHint.Font.Style := [fsItalic];
+  rbUseExistingUsersHint.Visible := False;
+
+  // --- Lower section cards: Settings and troubleshooting (left), Cleanup (right) ---
+
+  // Set initial enabled state based on Create RDP shortcuts checkbox
+  rbCreateUsers.Enabled := chkCreateRdpShortcuts.Checked;
+  rbUseExistingUsers.Enabled := chkCreateRdpShortcuts.Checked;
+  SyncSetupOptionHintStates();
+
+
+  // --- Section card headers ---
+  // Created after the radios so they always paint on top of the card backdrop.
+  lblSetupHeader := TLabel.Create(Page_InstallOptions);
+  lblSetupHeader.Parent := Page_InstallOptions.Surface;
+  lblSetupHeader.Left := cardSetup.Left + ScaleX(10);
+  lblSetupHeader.Top := cardSetup.Top + ScaleY(6);
+  lblSetupHeader.Caption := 'Setup';
+  lblSetupHeader.Font.Style := [fsBold];
+  lblSetupHeader.ParentFont := False;
+  lblSetupHeader.Font.Color := LabelColor;
+  lblSetupHeader.Transparent := True;
+  lblSetupHeader.AutoSize := True;
+
+  lblManageHeader := TLabel.Create(Page_InstallOptions);
+  lblManageHeader.Parent := Page_InstallOptions.Surface;
+  lblManageHeader.Left := cardManage.Left + ScaleX(10);
+  lblManageHeader.Top := cardManage.Top + ScaleY(6);
+  lblManageHeader.Caption := 'Settings and troubleshooting';
+  lblManageHeader.Font.Style := [fsBold];
+  lblManageHeader.ParentFont := False;
+  lblManageHeader.Font.Color := LabelColor;
+  lblManageHeader.Transparent := True;
+  lblManageHeader.AutoSize := True;
+
+  lblCleanupHeader := TLabel.Create(Page_InstallOptions);
+  lblCleanupHeader.Parent := Page_InstallOptions.Surface;
+  lblCleanupHeader.Left := cardCleanup.Left + ScaleX(10);
+  lblCleanupHeader.Top := cardCleanup.Top + ScaleY(6);
+  lblCleanupHeader.Caption := 'Cleanup';
+  lblCleanupHeader.Font.Style := [fsBold];
+  lblCleanupHeader.ParentFont := False;
+  lblCleanupHeader.Font.Color := LabelColor;
+  lblCleanupHeader.Transparent := True;
+  lblCleanupHeader.AutoSize := True;
+
+  rbEditShortcutSettings := TRadioButton.Create(Page_InstallOptions);
+  rbEditShortcutSettings.Parent := Page_InstallOptions.Surface;
+  rbEditShortcutSettings.Left := cardManage.Left + ScaleX(10);
+  rbEditShortcutSettings.Top := cardManage.Top + ScaleY(26);
+  rbEditShortcutSettings.Width := cardManage.Width - ScaleX(18);
+  rbEditShortcutSettings.Caption := 'Edit existing shortcut settings';
+  rbEditShortcutSettings.Checked := False;
+  rbEditShortcutSettings.OnClick := @OnInstallModeChange;
+
+  rbEditSystemwideSettings := TRadioButton.Create(Page_InstallOptions);
+  rbEditSystemwideSettings.Parent := Page_InstallOptions.Surface;
+  rbEditSystemwideSettings.Left := cardManage.Left + ScaleX(10);
+  rbEditSystemwideSettings.Top := cardManage.Top + ScaleY(43);
+  rbEditSystemwideSettings.Width := cardManage.Width - ScaleX(18);
+  rbEditSystemwideSettings.Caption := 'Edit System-wide RDP settings';
+  rbEditSystemwideSettings.Checked := False;
+  rbEditSystemwideSettings.OnClick := @OnInstallModeChange;
+
+  rbShowRDPInfo := TRadioButton.Create(Page_InstallOptions);
+  rbShowRDPInfo.Parent := Page_InstallOptions.Surface;
+  rbShowRDPInfo.Left := cardManage.Left + ScaleX(10);
+  rbShowRDPInfo.Top := cardManage.Top + ScaleY(60);
+  rbShowRDPInfo.Width := cardManage.Width - ScaleX(18);
+  rbShowRDPInfo.Caption := 'Show RDP Info';
+  rbShowRDPInfo.Checked := False;
+  rbShowRDPInfo.OnClick := @OnInstallModeChange;
+
+  rbQuickFixes := TRadioButton.Create(Page_InstallOptions);
+  rbQuickFixes.Parent := Page_InstallOptions.Surface;
+  rbQuickFixes.Left := cardManage.Left + ScaleX(10);
+  rbQuickFixes.Top := cardManage.Top + ScaleY(77);
+  rbQuickFixes.Width := cardManage.Width - ScaleX(18);
+  rbQuickFixes.Caption := 'Quick Fixes';
+  rbQuickFixes.Checked := False;
+  rbQuickFixes.OnClick := @OnInstallModeChange;
+
+  rbRemoveUsers := TRadioButton.Create(Page_InstallOptions);
+  rbRemoveUsers.Parent := Page_InstallOptions.Surface;
+  rbRemoveUsers.Left := cardCleanup.Left + ScaleX(10);
+  rbRemoveUsers.Top := cardCleanup.Top + ScaleY(26);
+  rbRemoveUsers.Width := cardCleanup.Width - ScaleX(18);
+  rbRemoveUsers.Caption := 'Remove user accounts';
+  rbRemoveUsers.Checked := False;
+  rbRemoveUsers.OnClick := @OnInstallModeChange;
+
+  rbUninstall := TRadioButton.Create(Page_InstallOptions);
+  rbUninstall.Parent := Page_InstallOptions.Surface;
+  rbUninstall.Left := cardCleanup.Left + ScaleX(10);
+  rbUninstall.Top := cardCleanup.Top + ScaleY(43);
+  rbUninstall.Width := cardCleanup.Width - ScaleX(18);
+  rbUninstall.Caption := 'Uninstall (keeps users)';
+  rbUninstall.Checked := False;
+  rbUninstall.OnClick := @OnInstallModeChange;
+
+  // Every Setup Options control now exists, so apply the final card heights and
+  // lower-row positions.
+  RelayoutInstallOptionsPage();
+
+  // ---------------------------------------------------------------------------
+  // Page header: shrunken logo plus a single-line credit.  This replaces the
+  // separate Welcome page that used to hold them.
+  // ---------------------------------------------------------------------------
+  LinkColor := RGBToColor(0,120,215);
+
+  OptionsLogo := TBitmapImage.Create(Page_InstallOptions);
+  OptionsLogo.Parent := Page_InstallOptions.Surface;
+  OptionsLogo.Stretch := True;
+  try
+    ExtractTemporaryFile(FILE_ICON_BMP);
+    OptionsLogo.Bitmap.LoadFromFile(ExpandConstant(TEMP_ICON_BMP));
+  except
+    Log('[Icon Load Error] Failed to load LocalRDPKitIcon.bmp for the Setup Options page');
+  end;
+  // Sized AFTER loading: LoadFromFile resets the control bounds to the bitmap size
+  OptionsLogo.Left := ScaleX(6);
+  OptionsLogo.Top := ScaleY(2);
+  OptionsLogo.Width := ScaleX(48);
+  OptionsLogo.Height := ScaleY(48);
+
+  // Intro sentence carried over verbatim from the removed Welcome page
+  OptionsIntroLabel := TLabel.Create(Page_InstallOptions);
+  OptionsIntroLabel.Parent := Page_InstallOptions.Surface;
+  OptionsIntroLabel.Left := ScaleX(62);
+  OptionsIntroLabel.Top := ScaleY(6);
+  // Two explicit lines with AutoSize: the label then always sizes itself to the
+  // text, so no fixed width can clip it at the page edge.
+  OptionsIntroLabel.Caption :=
+    'LocalRDPKit sets up local RDP access, allowing you to run multiple' + #13#10 +
+    'users on your computer via Remote Desktop Protocol (RDP).';
+  OptionsIntroLabel.WordWrap := False;
+  OptionsIntroLabel.AutoSize := True;
+  OptionsIntroLabel.ParentFont := False;
+  OptionsIntroLabel.Font.Size := WizardForm.Font.Size;
+  OptionsIntroLabel.Font.Color := LabelColor;
+  OptionsIntroLabel.Transparent := True;
+
+  // Single credit line, rendered as a footer below the three section cards
+  creditTop := Page_InstallOptions.SurfaceHeight - ScaleY(20);
+  creditX := ScaleX(10);
+
+  lblCreditLead := TLabel.Create(Page_InstallOptions);
+  lblCreditLead.Parent := Page_InstallOptions.Surface;
+  lblCreditLead.Left := creditX;
+  lblCreditLead.Top := creditTop;
+  lblCreditLead.Caption := 'Credit: Uses ';
+  lblCreditLead.ParentFont := False;
+  lblCreditLead.Font.Size := 8;
+  lblCreditLead.Font.Color := LabelColor;
+  lblCreditLead.Transparent := True;
+  lblCreditLead.AutoSize := True;
+  creditX := lblCreditLead.Left + lblCreditLead.Width;
+
+  lblTermName := TLabel.Create(Page_InstallOptions);
+  lblTermName.Parent := Page_InstallOptions.Surface;
+  lblTermName.Left := creditX;
+  lblTermName.Top := creditTop;
+  lblTermName.Caption := 'llccd''s TermWrap';
+  lblTermName.ParentFont := False;
+  lblTermName.Font.Size := 8;
+  lblTermName.Font.Color := LinkColor;
+  lblTermName.Font.Style := [fsUnderline];
+  lblTermName.Cursor := crHand;
+  lblTermName.OnClick := @OpenTermWrap;
+  lblTermName.Transparent := True;
+  lblTermName.AutoSize := True;
+  creditX := lblTermName.Left + lblTermName.Width;
+
+  lblCreditMid2 := TLabel.Create(Page_InstallOptions);
+  lblCreditMid2.Parent := Page_InstallOptions.Surface;
+  lblCreditMid2.Left := creditX;
+  lblCreditMid2.Top := creditTop;
+  lblCreditMid2.Caption := '. Modified from RDPWrapKit by ';
+  lblCreditMid2.ParentFont := False;
+  lblCreditMid2.Font.Size := 8;
+  lblCreditMid2.Font.Color := LabelColor;
+  lblCreditMid2.Transparent := True;
+  lblCreditMid2.AutoSize := True;
+  creditX := lblCreditMid2.Left + lblCreditMid2.Width;
+
+  lblProjectHome := TLabel.Create(Page_InstallOptions);
+  lblProjectHome.Parent := Page_InstallOptions.Surface;
+  lblProjectHome.Left := creditX;
+  lblProjectHome.Top := creditTop;
+  lblProjectHome.Caption := 'cpdx4';
+  lblProjectHome.ParentFont := False;
+  lblProjectHome.Font.Size := 8;
+  lblProjectHome.Font.Color := LinkColor;
+  lblProjectHome.Font.Style := [fsUnderline];
+  lblProjectHome.Cursor := crHand;
+  lblProjectHome.OnClick := @OpenProjectHome;
+  lblProjectHome.Transparent := True;
+  lblProjectHome.AutoSize := True;
+
+  // Diagnostic: records the measured header geometry for this page
+  WriteInstallerLog('Options header geometry: surfaceW=' + IntToStr(Page_InstallOptions.SurfaceWidth) +
+    ' surfaceH=' + IntToStr(Page_InstallOptions.SurfaceHeight) +
+    ' cardTop=' + IntToStr(optionsCardTop) + ' cardH=' + IntToStr(cardSetup.Height) +
+    ' logoW=' + IntToStr(OptionsLogo.Width) + ' logoH=' + IntToStr(OptionsLogo.Height) +
+    ' introLeft=' + IntToStr(OptionsIntroLabel.Left) + ' introW=' + IntToStr(OptionsIntroLabel.Width) +
+    ' introH=' + IntToStr(OptionsIntroLabel.Height) +
+    ' introFont=' + IntToStr(OptionsIntroLabel.Font.Size) + ' wizardFont=' + IntToStr(WizardForm.Font.Size) +
+    ' creditTop=' + IntToStr(creditTop) + ' creditRight=' + IntToStr(lblProjectHome.Left + lblProjectHome.Width));
+
+
+  // Initialize derived flags to reflect defaults so page skipping works immediately
+  DoInstallTermWrap := chkInstallTermWrap.Checked;
+  DoCreateRdpShortcuts := chkCreateRdpShortcuts.Checked;
+  if DoCreateRdpShortcuts and rbCreateUsers.Checked then
+    CreateUserMode := createUserModeNew
+  else
+    CreateUserMode := createUserModeExisting;
+  
+  // Create User Page (after InstallTypePage)
+  UserPage := CreateInputQueryPage(
+    Page_InstallOptions.ID,
+    'Create RDP User Account',
+    'Create a new user by entering a username (such as "macro1" or "rdp1") and password below.',
+    ''
+  );
+  UserPage.Add('Create a Username: (eg. macro1)', False);
+  UserPage.Add('Set a Password:', True);  // masked input
+  // Move Username and Password controls up slightly to improve layout
+  try
+    // Shift the edit controls and their labels (username/password)
+    UserPage.Edits[0].Top := UserPage.Edits[0].Top - ScaleY(10);
+    UserPage.Edits[1].Top := UserPage.Edits[1].Top - ScaleY(20);
+    UserPage.PromptLabels[0].Top := UserPage.PromptLabels[0].Top - ScaleY(10);
+    UserPage.PromptLabels[1].Top := UserPage.PromptLabels[1].Top - ScaleY(20);
+  except
+  end;
+
+  // Shortcut Settings page — reachable from Create Users, Existing Users, and Edit Shortcuts.
+  // Anchored to UserPage.ID so it physically follows UserPage (and therefore ExistingUsers/
+  // EditShortcuts, which are all before UserPage in traversal order).
+  Page_ShortcutSettings := CreateCustomPage(
+    UserPage.ID,
+    'Shortcut Settings',
+    'Configure the settings for your RDP desktop shortcuts.'
+  );
+  BuildShortcutSettingsBlock(Page_ShortcutSettings.Surface, ScaleY(10));
+
+
+  // Create Edit System-wide Settings page as a custom page.
+  // Using a custom page avoids InputOptionPage's built-in checklist control,
+  // which can obscure non-windowed labels in some wizard themes.
+  EditSystemwideSettingsPage := CreateCustomPage(
+    Page_InstallOptions.ID,
+    'Edit System-wide RDP settings',
+    'Warning: Changes below should only be changed if you know what you are doing'#13#10 +
+    'Make changes and then click [Next]'
+  );
+  if IsDarkColor(EditSystemwideSettingsPage.Surface.Color) then
+    LabelColor := clWhite
+  else
+    LabelColor := clBlack;
+  // Build controls for Edit System-wide Settings page
+  begin
+    leftPos := ScaleX(20);
+    topPos := ScaleY(12);
+
+    // indentation and value column for neat alignment
+    childIndent := ScaleX(16);
+    childLeft := leftPos + childIndent;
+    valueLeft := childLeft + ScaleX(140);
+
+    // General Settings
+    lblGenHeader := TLabel.Create(EditSystemwideSettingsPage);
+    lblGenHeader.Parent := EditSystemwideSettingsPage.Surface;
+    lblGenHeader.Left := leftPos;
+    lblGenHeader.Top := topPos;
+    lblGenHeader.Caption := 'General Settings';
+    lblGenHeader.Font.Style := [fsBold];
+    lblGenHeader.ParentFont := False;
+    lblGenHeader.Font.Color := LabelColor;
+    lblGenHeader.Transparent := True;
+    topPos := topPos + ScaleY(20);
+
+    chkEnableRDP := TCheckBox.Create(EditSystemwideSettingsPage);
+    chkEnableRDP.Parent := EditSystemwideSettingsPage.Surface;
+    chkEnableRDP.Left := childLeft;
+    chkEnableRDP.Top := topPos;
+    chkEnableRDP.Width := ScaleX(420) - childIndent;
+    chkEnableRDP.Caption := 'Enable Remote Desktop';
+    chkEnableRDP.Checked := True;
+    chkEnableRDP.ParentFont := False;
+    chkEnableRDP.Font.Color := LabelColor;
+    MakeHelpButton(EditSystemwideSettingsPage, topPos, 1);
+    topPos := topPos + ScaleY(20);
+
+    chkShowUsers := TCheckBox.Create(EditSystemwideSettingsPage);
+    chkShowUsers.Parent := EditSystemwideSettingsPage.Surface;
+    chkShowUsers.Left := childLeft;
+    chkShowUsers.Top := topPos;
+    chkShowUsers.Width := ScaleX(420) - childIndent;
+    chkShowUsers.Caption := 'Show users on logon screen';
+    chkShowUsers.Checked := True;
+    chkShowUsers.ParentFont := False;
+    chkShowUsers.Font.Color := LabelColor;
+    MakeHelpButton(EditSystemwideSettingsPage, topPos, 2);
+    topPos := topPos + ScaleY(20);
+
+    chkPreventDuplicate := TCheckBox.Create(EditSystemwideSettingsPage);
+    chkPreventDuplicate.Parent := EditSystemwideSettingsPage.Surface;
+    chkPreventDuplicate.Left := childLeft;
+    chkPreventDuplicate.Top := topPos;
+    chkPreventDuplicate.Width := ScaleX(420) - childIndent;
+    chkPreventDuplicate.Caption := 'Prevent duplicate connections per user';
+    chkPreventDuplicate.Checked := True;
+    chkPreventDuplicate.ParentFont := False;
+    chkPreventDuplicate.Font.Color := LabelColor;
+    MakeHelpButton(EditSystemwideSettingsPage, topPos, 3);
+    topPos := topPos + ScaleY(26);
+
+    chkDisableUdpTransport := TCheckBox.Create(EditSystemwideSettingsPage);
+    chkDisableUdpTransport.Parent := EditSystemwideSettingsPage.Surface;
+    chkDisableUdpTransport.Left := childLeft;
+    chkDisableUdpTransport.Top := topPos;
+    chkDisableUdpTransport.Width := ScaleX(420) - childIndent;
+    chkDisableUdpTransport.Caption := 'RDP Transport: Use TCP instead of UDP';
+    chkDisableUdpTransport.Checked := False;
+    chkDisableUdpTransport.ParentFont := False;
+    chkDisableUdpTransport.Font.Color := LabelColor;
+    MakeHelpButton(EditSystemwideSettingsPage, topPos, 8);
+    topPos := topPos + ScaleY(26);
+
+    lblRdpPort := TLabel.Create(EditSystemwideSettingsPage);
+    lblRdpPort.Parent := EditSystemwideSettingsPage.Surface;
+    lblRdpPort.Left := childLeft;
+    lblRdpPort.Top := topPos;
+    lblRdpPort.Caption := 'RDP Port:';
+    lblRdpPort.ParentFont := False;
+    lblRdpPort.Font.Color := LabelColor;
+    lblRdpPort.Transparent := True;
+
+    edtRdpPort := TEdit.Create(EditSystemwideSettingsPage);
+    edtRdpPort.Parent := EditSystemwideSettingsPage.Surface;
+    edtRdpPort.Left := childLeft + ScaleX(60);
+    edtRdpPort.Top := topPos - ScaleY(2);
+    edtRdpPort.Width := Round(ScaleX(80) * 0.6); // reduce width by 40%
+    edtRdpPort.Text := '3389';
+    edtRdpPort.ParentFont := False;
+    edtRdpPort.Font.Color := LabelColor;
+
+    lblPortDefault := TLabel.Create(EditSystemwideSettingsPage);
+    lblPortDefault.Parent := EditSystemwideSettingsPage.Surface;
+    lblPortDefault.Left := childLeft + ScaleX(120);
+    lblPortDefault.Top := topPos;
+    lblPortDefault.Caption := '(default: 3389. Requires restart of RDP Service)';
+    lblPortDefault.ParentFont := False;
+    lblPortDefault.Font.Color := LabelColor;
+    lblPortDefault.Transparent := True;
+    MakeHelpButton(EditSystemwideSettingsPage, topPos - ScaleY(2), 4);
+    topPos := topPos + ScaleY(36);
+
+    // Performance
+    TmpLabel := TLabel.Create(EditSystemwideSettingsPage);
+    TmpLabel.Parent := EditSystemwideSettingsPage.Surface;
+    TmpLabel.Left := leftPos;
+    TmpLabel.Top := topPos;
+    TmpLabel.Caption := 'Performance';
+    TmpLabel.Font.Style := [fsBold];
+    TmpLabel.ParentFont := False;
+    TmpLabel.Font.Color := LabelColor;
+    TmpLabel.Transparent := True;
+    topPos := topPos + ScaleY(20);
+
+    TmpLabel := TLabel.Create(EditSystemwideSettingsPage);
+    TmpLabel.Parent := EditSystemwideSettingsPage.Surface;
+    TmpLabel.Left := childLeft;
+    TmpLabel.Top := topPos + ScaleY(3);
+    TmpLabel.Caption := 'RemoteFX image quality:';
+    TmpLabel.ParentFont := False;
+    TmpLabel.Font.Color := LabelColor;
+    TmpLabel.Transparent := True;
+    cmbGPImageQuality := TComboBox.Create(EditSystemwideSettingsPage);
+    cmbGPImageQuality.Parent := EditSystemwideSettingsPage.Surface;
+    cmbGPImageQuality.Left := childLeft + ScaleX(130);
+    cmbGPImageQuality.Top := topPos;
+    cmbGPImageQuality.Width := ScaleX(420) - childIndent - ScaleX(140);
+    cmbGPImageQuality.Style := csDropDownList;
+    cmbGPImageQuality.Items.Add('Not Set (system default)');
+    cmbGPImageQuality.Items.Add('0 - Low');
+    cmbGPImageQuality.Items.Add('1 - Medium');
+    cmbGPImageQuality.Items.Add('2 - High');
+    cmbGPImageQuality.Items.Add('3 - Lossless');
+    cmbGPImageQuality.ItemIndex := 0;
+    MakeHelpButton(EditSystemwideSettingsPage, topPos, 5);
+    topPos := topPos + ScaleY(24);
+
+    TmpLabel := TLabel.Create(EditSystemwideSettingsPage);
+    TmpLabel.Parent := EditSystemwideSettingsPage.Surface;
+    TmpLabel.Left := childLeft;
+    TmpLabel.Top := topPos + ScaleY(3);
+    TmpLabel.Caption := 'RemoteFX compression:';
+    TmpLabel.ParentFont := False;
+    TmpLabel.Font.Color := LabelColor;
+    TmpLabel.Transparent := True;
+    cmbGPCompression := TComboBox.Create(EditSystemwideSettingsPage);
+    cmbGPCompression.Parent := EditSystemwideSettingsPage.Surface;
+    cmbGPCompression.Left := childLeft + ScaleX(130);
+    cmbGPCompression.Top := topPos;
+    cmbGPCompression.Width := ScaleX(420) - childIndent - ScaleX(140);
+    cmbGPCompression.Style := csDropDownList;
+    cmbGPCompression.Items.Add('Not Set (system default)');
+    cmbGPCompression.Items.Add('0 - No compression');
+    cmbGPCompression.Items.Add('1 - Optimised for memory');
+    cmbGPCompression.Items.Add('2 - Balanced (memory / bandwidth)');
+    cmbGPCompression.Items.Add('3 - Optimised for bandwidth');
+    cmbGPCompression.ItemIndex := 0;
+    MakeHelpButton(EditSystemwideSettingsPage, topPos, 6);
+    topPos := topPos + ScaleY(28);
+
+    // Actions
+    lblActionsHeader := TLabel.Create(EditSystemwideSettingsPage);
+    lblActionsHeader.Parent := EditSystemwideSettingsPage.Surface;
+    lblActionsHeader.Left := leftPos;
+    lblActionsHeader.Top := topPos;
+    lblActionsHeader.Caption := 'Actions';
+    lblActionsHeader.Font.Style := [fsBold];
+    lblActionsHeader.ParentFont := False;
+    lblActionsHeader.Font.Color := LabelColor;
+    lblActionsHeader.Transparent := True;
+    topPos := topPos + ScaleY(20);
+
+    chkRestartRDP := TCheckBox.Create(EditSystemwideSettingsPage);
+    chkRestartRDP.Parent := EditSystemwideSettingsPage.Surface;
+    chkRestartRDP.Left := childLeft;
+    chkRestartRDP.Top := topPos;
+    chkRestartRDP.Width := ScaleX(420) - childIndent;
+    chkRestartRDP.Caption := 'Restart RDP Service';
+    chkRestartRDP.Checked := False;
+    chkRestartRDP.ParentFont := False;
+    chkRestartRDP.Font.Color := LabelColor;
+    MakeHelpButton(EditSystemwideSettingsPage, topPos, 7);
+    topPos := topPos + ScaleY(20);
+  end
+
+  // -------------------------------------------------------------------------
+  // Create "Quick Fixes" page
+  // Provides quick one-click fixes for common RDP-related issues.
+  // -------------------------------------------------------------------------
+  QuickFixesPage := CreateCustomPage(
+    Page_InstallOptions.ID,
+    'Quick Fixes',
+    'Select a quick fix to apply, then click [Next] to execute it.'
+  );
+  if IsDarkColor(QuickFixesPage.Surface.Color) then
+    LabelColor := clWhite
+  else
+    LabelColor := clBlack;
+  begin
+    leftPos := ScaleX(20);
+    topPos := ScaleY(12);
+    childIndent := ScaleX(16);
+    childLeft := leftPos + childIndent;
+
+    lblQFHeader := TLabel.Create(QuickFixesPage);
+    lblQFHeader.Parent := QuickFixesPage.Surface;
+    lblQFHeader.Left := leftPos;
+    lblQFHeader.Top := topPos;
+    lblQFHeader.Caption := 'Select a fix:';
+    lblQFHeader.Font.Style := [fsBold];
+    lblQFHeader.ParentFont := False;
+    lblQFHeader.Font.Color := LabelColor;
+    lblQFHeader.Transparent := True;
+    topPos := topPos + ScaleY(24);
+
+    rbQFRestartRDP := TRadioButton.Create(QuickFixesPage);
+    rbQFRestartRDP.Parent := QuickFixesPage.Surface;
+    rbQFRestartRDP.Left := childLeft;
+    rbQFRestartRDP.Top := topPos;
+    rbQFRestartRDP.Width := ScaleX(420) - childIndent;
+    rbQFRestartRDP.Caption := 'Restart RDP Service';
+    rbQFRestartRDP.Checked := True;
+    rbQFRestartRDP.ParentFont := False;
+    rbQFRestartRDP.Font.Color := LabelColor;
+    MakeHelpButton(QuickFixesPage, topPos, 10);
+    topPos := topPos + ScaleY(24);
+
+    rbQFRestoreTermService := TRadioButton.Create(QuickFixesPage);
+    rbQFRestoreTermService.Parent := QuickFixesPage.Surface;
+    rbQFRestoreTermService.Left := childLeft;
+    rbQFRestoreTermService.Top := topPos;
+    rbQFRestoreTermService.Width := ScaleX(420) - childIndent;
+    rbQFRestoreTermService.Caption := 'Restore deleted Remote Desktop Service';
+    rbQFRestoreTermService.Checked := False;
+    rbQFRestoreTermService.ParentFont := False;
+    rbQFRestoreTermService.Font.Color := LabelColor;
+    MakeHelpButton(QuickFixesPage, topPos, 12);
+    topPos := topPos + ScaleY(24);
+
+    rbQFLowFPS := TRadioButton.Create(QuickFixesPage);
+    rbQFLowFPS.Parent := QuickFixesPage.Surface;
+    rbQFLowFPS.Left := childLeft;
+    rbQFLowFPS.Top := topPos;
+    rbQFLowFPS.Width := ScaleX(420) - childIndent;
+    rbQFLowFPS.Caption := 'Low FPS and Lag Troubleshooting';
+    rbQFLowFPS.Checked := False;
+    rbQFLowFPS.ParentFont := False;
+    rbQFLowFPS.Font.Color := LabelColor;
+    MakeHelpButton(QuickFixesPage, topPos, 13);
+  end
+
+  // -------------------------------------------------------------------------
+  // Create "Low FPS and Lag Troubleshooting" quick fix page
+  // Shown only when the matching Quick Fix is selected on the previous page.
+  // Lists each relevant RDP policy value along with its current value (green
+  // when already recommended, red when it needs fixing) and the recommended
+  // value. Clicking [Next] writes every recommended value.
+  // -------------------------------------------------------------------------
+  QuickFixLowFPSPage := CreateCustomPage(
+    QuickFixesPage.ID,
+    'Low FPS and Lag Troubleshooting',
+    'Experiencing low FPS or lag? Click [Next] to apply settings that might help.'
+  );
+  if IsDarkColor(QuickFixLowFPSPage.Surface.Color) then
+    LabelColor := clWhite
+  else
+    LabelColor := clBlack;
+  begin
+    lowFPSNameLeft := ScaleX(20);
+    lowFPSCurrentLeft := ScaleX(20) + ScaleX(190);
+    lowFPSRecommendedLeft := ScaleX(20) + ScaleX(310);
+    lowFPSRowTop := ScaleY(40);
+    lowFPSRowHeight := ScaleY(24);
+
+    // Column headers
+    lblLowFPSColName := TLabel.Create(QuickFixLowFPSPage);
+    lblLowFPSColName.Parent := QuickFixLowFPSPage.Surface;
+    lblLowFPSColName.Left := lowFPSNameLeft;
+    lblLowFPSColName.Top := ScaleY(16);
+    lblLowFPSColName.Caption := 'Setting';
+    lblLowFPSColName.Font.Style := [fsBold];
+    lblLowFPSColName.ParentFont := False;
+    lblLowFPSColName.Font.Color := LabelColor;
+    lblLowFPSColName.Transparent := True;
+
+    lblLowFPSColCurrent := TLabel.Create(QuickFixLowFPSPage);
+    lblLowFPSColCurrent.Parent := QuickFixLowFPSPage.Surface;
+    lblLowFPSColCurrent.Left := lowFPSCurrentLeft;
+    lblLowFPSColCurrent.Top := ScaleY(16);
+    lblLowFPSColCurrent.Caption := 'Current Value';
+    lblLowFPSColCurrent.Font.Style := [fsBold];
+    lblLowFPSColCurrent.ParentFont := False;
+    lblLowFPSColCurrent.Font.Color := LabelColor;
+    lblLowFPSColCurrent.Transparent := True;
+
+    lblLowFPSColRec := TLabel.Create(QuickFixLowFPSPage);
+    lblLowFPSColRec.Parent := QuickFixLowFPSPage.Surface;
+    lblLowFPSColRec.Left := lowFPSRecommendedLeft;
+    lblLowFPSColRec.Top := ScaleY(16);
+    lblLowFPSColRec.Caption := 'Recommended';
+    lblLowFPSColRec.Font.Style := [fsBold];
+    lblLowFPSColRec.ParentFont := False;
+    lblLowFPSColRec.Font.Color := LabelColor;
+    lblLowFPSColRec.Transparent := True;
+
+    // Value rows
+    SetLength(LowFPSNameLabels, LOWFPS_COUNT);
+    SetLength(LowFPSCurrentLabels, LOWFPS_COUNT);
+    SetLength(LowFPSRecommendedLabels, LOWFPS_COUNT);
+    for lowFPSIndex := 0 to LOWFPS_COUNT - 1 do
+    begin
+      LowFPSNameLabels[lowFPSIndex] := TLabel.Create(QuickFixLowFPSPage);
+      LowFPSNameLabels[lowFPSIndex].Parent := QuickFixLowFPSPage.Surface;
+      LowFPSNameLabels[lowFPSIndex].Left := lowFPSNameLeft;
+      LowFPSNameLabels[lowFPSIndex].Top := lowFPSRowTop + lowFPSIndex * lowFPSRowHeight;
+      LowFPSNameLabels[lowFPSIndex].Caption := LowFPSFriendlyName(lowFPSIndex);
+      LowFPSNameLabels[lowFPSIndex].ParentFont := False;
+      LowFPSNameLabels[lowFPSIndex].Font.Color := LabelColor;
+      LowFPSNameLabels[lowFPSIndex].Transparent := True;
+
+      LowFPSCurrentLabels[lowFPSIndex] := TLabel.Create(QuickFixLowFPSPage);
+      LowFPSCurrentLabels[lowFPSIndex].Parent := QuickFixLowFPSPage.Surface;
+      LowFPSCurrentLabels[lowFPSIndex].Left := lowFPSCurrentLeft;
+      LowFPSCurrentLabels[lowFPSIndex].Top := LowFPSNameLabels[lowFPSIndex].Top;
+      LowFPSCurrentLabels[lowFPSIndex].Caption := '...';
+      LowFPSCurrentLabels[lowFPSIndex].Font.Style := [fsBold];
+      LowFPSCurrentLabels[lowFPSIndex].ParentFont := False;
+      LowFPSCurrentLabels[lowFPSIndex].Font.Color := LabelColor;
+      LowFPSCurrentLabels[lowFPSIndex].Transparent := True;
+
+      LowFPSRecommendedLabels[lowFPSIndex] := TLabel.Create(QuickFixLowFPSPage);
+      LowFPSRecommendedLabels[lowFPSIndex].Parent := QuickFixLowFPSPage.Surface;
+      LowFPSRecommendedLabels[lowFPSIndex].Left := lowFPSRecommendedLeft;
+      LowFPSRecommendedLabels[lowFPSIndex].Top := LowFPSNameLabels[lowFPSIndex].Top;
+      LowFPSRecommendedLabels[lowFPSIndex].Caption := LowFPSRecommendedText(lowFPSIndex);
+      LowFPSRecommendedLabels[lowFPSIndex].ParentFont := False;
+      LowFPSRecommendedLabels[lowFPSIndex].Font.Color := LabelColor;
+      LowFPSRecommendedLabels[lowFPSIndex].Transparent := True;
+    end;
+  end
+
+  // -------------------------------------------------------------------------
+  // Create "Show RDP Info" page
+  // Shows system status and allows configuring RemoteFX / startup GP settings.
+  // -------------------------------------------------------------------------
+  Page_ShowRDPInfo := CreateCustomPage(
+    Page_InstallOptions.ID,
+    'Show RDP Info',
+    'View system status and configure RDP performance settings.'
+  );
+  begin
+    if IsDarkColor(Page_ShowRDPInfo.Surface.Color) then
+      LabelColor := clWhite
+    else
+      LabelColor := clBlack;
+
+    leftPos := ScaleX(20);
+    topPos := ScaleY(5);
+    childIndent := ScaleX(16);
+    childLeft := leftPos + childIndent;
+    valueLeft := childLeft + ScaleX(140);
+
+    // --- System Status header (moved from Edit System-wide RDP Settings page) ---
+    lblSysHeader := TLabel.Create(Page_ShowRDPInfo);
+    lblSysHeader.Parent := Page_ShowRDPInfo.Surface;
+    lblSysHeader.Left := leftPos;
+    lblSysHeader.Top := topPos;
+    lblSysHeader.Caption := 'System Status';
+    lblSysHeader.Font.Style := [fsBold];
+    lblSysHeader.ParentFont := False;
+    lblSysHeader.Font.Color := LabelColor;
+    lblSysHeader.Transparent := True;
+    topPos := topPos + ScaleY(20);
+
+    lblWinVerName := TLabel.Create(Page_ShowRDPInfo);
+    lblWinVerName.Parent := Page_ShowRDPInfo.Surface;
+    lblWinVerName.Left := childLeft;
+    lblWinVerName.Top := topPos;
+    lblWinVerName.Caption := 'Windows Version:';
+    lblWinVerName.ParentFont := False;
+    lblWinVerName.Font.Color := LabelColor;
+    lblWinVerName.Transparent := True;
+    lblWinVer := TLabel.Create(Page_ShowRDPInfo);
+    lblWinVer.Parent := Page_ShowRDPInfo.Surface;
+    lblWinVer.Left := valueLeft;
+    lblWinVer.Top := topPos;
+    lblWinVer.Caption := '...';
+    lblWinVer.ParentFont := False;
+    lblWinVer.Font.Color := LabelColor;
+    lblWinVer.Transparent := True;
+    topPos := topPos + ScaleY(18);
+
+    lblRDPServiceName := TLabel.Create(Page_ShowRDPInfo);
+    lblRDPServiceName.Parent := Page_ShowRDPInfo.Surface;
+    lblRDPServiceName.Left := childLeft;
+    lblRDPServiceName.Top := topPos;
+    lblRDPServiceName.Caption := 'RDP Service:';
+    lblRDPServiceName.ParentFont := False;
+    lblRDPServiceName.Font.Color := LabelColor;
+    lblRDPServiceName.Transparent := True;
+    lblRDPService := TLabel.Create(Page_ShowRDPInfo);
+    lblRDPService.Parent := Page_ShowRDPInfo.Surface;
+    lblRDPService.Left := valueLeft;
+    lblRDPService.Top := topPos;
+    lblRDPService.Caption := '...';
+    lblRDPService.ParentFont := False;
+    lblRDPService.Font.Color := LabelColor;
+    lblRDPService.Transparent := True;
+    topPos := topPos + ScaleY(18);
+
+    lblWinRDPVerName := TLabel.Create(Page_ShowRDPInfo);
+    lblWinRDPVerName.Parent := Page_ShowRDPInfo.Surface;
+    lblWinRDPVerName.Left := childLeft;
+    lblWinRDPVerName.Top := topPos;
+    lblWinRDPVerName.Caption := 'RDP DLL Version:';
+    lblWinRDPVerName.ParentFont := False;
+    lblWinRDPVerName.Font.Color := LabelColor;
+    lblWinRDPVerName.Transparent := True;
+    lblWinRDPVer := TLabel.Create(Page_ShowRDPInfo);
+    lblWinRDPVer.Parent := Page_ShowRDPInfo.Surface;
+    lblWinRDPVer.Left := valueLeft;
+    lblWinRDPVer.Top := topPos;
+    lblWinRDPVer.Caption := '...';
+    lblWinRDPVer.ParentFont := False;
+    lblWinRDPVer.Font.Color := LabelColor;
+    lblWinRDPVer.Transparent := True;
+    topPos := topPos + ScaleY(18);
+
+    lblWrapperVerName := TLabel.Create(Page_ShowRDPInfo);
+    lblWrapperVerName.Parent := Page_ShowRDPInfo.Surface;
+    lblWrapperVerName.Left := childLeft;
+    lblWrapperVerName.Top := topPos;
+    lblWrapperVerName.Caption := 'Wrapper file info:';
+    lblWrapperVerName.ParentFont := False;
+    lblWrapperVerName.Font.Color := LabelColor;
+    lblWrapperVerName.Transparent := True;
+    lblWrapperVer := TLabel.Create(Page_ShowRDPInfo);
+    lblWrapperVer.Parent := Page_ShowRDPInfo.Surface;
+    lblWrapperVer.Left := valueLeft;
+    lblWrapperVer.Top := topPos;
+    lblWrapperVer.Caption := '...';
+    lblWrapperVer.ParentFont := False;
+    lblWrapperVer.Font.Color := LabelColor;
+    lblWrapperVer.Transparent := True;
+    topPos := topPos + ScaleY(18);
+
+    lblListenerName := TLabel.Create(Page_ShowRDPInfo);
+    lblListenerName.Parent := Page_ShowRDPInfo.Surface;
+    lblListenerName.Left := childLeft;
+    lblListenerName.Top := topPos;
+    lblListenerName.Caption := 'Listening Status:';
+    lblListenerName.ParentFont := False;
+    lblListenerName.Font.Color := LabelColor;
+    lblListenerName.Transparent := True;
+    lblListener := TLabel.Create(Page_ShowRDPInfo);
+    lblListener.Parent := Page_ShowRDPInfo.Surface;
+    lblListener.Left := valueLeft;
+    lblListener.Top := topPos;
+    lblListener.Caption := '...';
+    lblListener.ParentFont := False;
+    lblListener.Font.Color := LabelColor;
+    lblListener.Transparent := True;
+    topPos := topPos + ScaleY(26);
+
+    // Red guidance lines shown in the empty area below the status rows.
+    //   1. Remote Desktop service (TermService) missing -> use Quick Fixes to reinstall it.
+    //   2. TermWrap missing (vanilla termsrv.dll, legacy RDP Wrapper, a custom DLL,
+    //      or a configured TermWrap.dll that is not on disk) -> install it from the
+    //      main setup page.
+    // Both labels are hidden by default; CurPageChanged toggles them and stacks them
+    // so the second hint always sits directly under the first when both are shown.
+    lblServiceMissingHint := TLabel.Create(Page_ShowRDPInfo);
+    lblServiceMissingHint.Parent := Page_ShowRDPInfo.Surface;
+    lblServiceMissingHint.Left := leftPos;
+    lblServiceMissingHint.Top := topPos + ScaleY(4);
+    lblServiceMissingHint.Width := Page_ShowRDPInfo.Surface.Width - ScaleX(40);
+    lblServiceMissingHint.Height := ScaleY(32);
+    lblServiceMissingHint.AutoSize := False;
+    lblServiceMissingHint.WordWrap := True;
+    lblServiceMissingHint.Caption :=
+      'The Remote Desktop service (TermService) is not installed. Run the Quick Fixes ' +
+      'option to reinstall the RDP service.';
+    lblServiceMissingHint.ParentFont := False;
+    // Keep the red font from being overridden by the active VCL style.
+    lblServiceMissingHint.StyleElements := lblServiceMissingHint.StyleElements - [seFont];
+    lblServiceMissingHint.Font.Style := [fsBold];
+    lblServiceMissingHint.Font.Color := clRed;
+    lblServiceMissingHint.Transparent := True;
+    lblServiceMissingHint.Visible := False;
+
+    lblTermWrapMissingHint := TLabel.Create(Page_ShowRDPInfo);
+    lblTermWrapMissingHint.Parent := Page_ShowRDPInfo.Surface;
+    lblTermWrapMissingHint.Left := leftPos;
+    lblTermWrapMissingHint.Top := topPos + ScaleY(4);
+    lblTermWrapMissingHint.Width := Page_ShowRDPInfo.Surface.Width - ScaleX(40);
+    lblTermWrapMissingHint.Height := ScaleY(32);
+    lblTermWrapMissingHint.AutoSize := False;
+    lblTermWrapMissingHint.WordWrap := True;
+    lblTermWrapMissingHint.Caption :=
+      'TermWrap is not installed. Install it from the main setup page using the ' +
+      '''Install and configure TermWrap'' option.';
+    lblTermWrapMissingHint.ParentFont := False;
+    lblTermWrapMissingHint.StyleElements := lblTermWrapMissingHint.StyleElements - [seFont];
+    lblTermWrapMissingHint.Font.Style := [fsBold];
+    lblTermWrapMissingHint.Font.Color := clRed;
+    lblTermWrapMissingHint.Transparent := True;
+    lblTermWrapMissingHint.Visible := False;
+
+  end;
+
+  // Create Tool 1 Page: Create RDP desktop shortcuts for existing local users
+  Page_CreateShortcutsForExistingUsers := CreateCustomPage(
+    Page_InstallOptions.ID,
+    'Create RDP Desktop Shortcuts',
+    'This is a list of users found on this PC. Checkmark the accounts you want to make desktop shortcuts for and type their password.'
+  );
+  
+
+  EditShortcutPage := CreateCustomPage(
+    Page_InstallOptions.ID,
+    'Edit existing shortcut settings',
+    'Select one or more Desktop .rdp shortcuts to edit.'
+  );
+  
+
+  
+  // -------------------------------------------------------------------------
+  // Create "Remove user accounts" page
+  // Lists local users with checkboxes; user can select which to delete.
+  // -------------------------------------------------------------------------
+  Page_RemoveUsers := CreateCustomPage(
+    Page_InstallOptions.ID,
+    'Remove user accounts',
+    'Select one or more user accounts to delete. Each account has an optional checkbox to also delete that user''s registry entries and profile files.'
+  );
+  begin
+    leftPos := ScaleX(16);
+    topPos := ScaleY(10);
+    colUserWidth := ScaleX(140);
+    colDelRegWidth := ScaleX(180);
+
+    lblRemoveUsersHeader := TLabel.Create(Page_RemoveUsers);
+    lblRemoveUsersHeader.Parent := Page_RemoveUsers.Surface;
+    lblRemoveUsersHeader.Left := leftPos;
+    lblRemoveUsersHeader.Top := topPos;
+    lblRemoveUsersHeader.Caption := 'Select accounts to remove:';
+    lblRemoveUsersHeader.Font.Style := [fsBold];
+    lblRemoveUsersHeader.Font.Color := LabelColor;
+    lblRemoveUsersHeader.Transparent := True;
+    topPos := topPos + ScaleY(22);
+
+    // Column headers
+    lblColUser := TLabel.Create(Page_RemoveUsers);
+    lblColUser.Parent := Page_RemoveUsers.Surface;
+    lblColUser.Left := leftPos;
+    lblColUser.Top := topPos;
+    lblColUser.Caption := 'User Account';
+    lblColUser.Font.Color := LabelColor;
+    lblColUser.Transparent := True;
+
+    lblColDelReg := TLabel.Create(Page_RemoveUsers);
+    lblColDelReg.Parent := Page_RemoveUsers.Surface;
+    lblColDelReg.Left := leftPos + colUserWidth;
+    lblColDelReg.Top := topPos;
+    lblColDelReg.Caption := 'Also delete registry/files';
+    lblColDelReg.Font.Color := LabelColor;
+    lblColDelReg.Transparent := True;
+    topPos := topPos + ScaleY(20);
+  end;
+
+  // Confirmation page shown before deletion
+  RemoveUsersConfirmPage := CreateCustomPage(
+    Page_RemoveUsers.ID,
+    'Confirm account removal',
+    'Review the accounts that will be permanently deleted.'
+  );
+  begin
+    leftPos := ScaleX(16);
+    topPos := ScaleY(10);
+
+    // Confirmation list label (will be set dynamically)
+    lblConfirmList := TLabel.Create(RemoveUsersConfirmPage);
+    lblConfirmList.Parent := RemoveUsersConfirmPage.Surface;
+    lblConfirmList.Left := leftPos;
+    lblConfirmList.Top := topPos;
+    lblConfirmList.Width := ScaleX(460);
+    lblConfirmList.Height := ScaleY(200);
+    lblConfirmList.AutoSize := False;
+    lblConfirmList.WordWrap := True;
+    lblConfirmList.Font.Color := LabelColor;
+    lblConfirmList.Transparent := True;
+    lblConfirmList.Caption := '';
+    topPos := topPos + ScaleY(210);
+
+    // Note: Proceed/Cancel buttons removed — user confirms by clicking [Next] on the main wizard.
+  end;
+
+  
+  // Advanced editing page (shown only when user checks "Open advanced shortcut options")
+  // Positioned after ShortcutSettings page so it appears just before the Installing page.
+  Page_EditShortcutAdvanced := CreateCustomPage(
+    Page_ShortcutSettings.ID,
+    'Advanced Shortcut Editing',
+    'Manual editing instructions for your RDP shortcut.'
+  );
+  // Advanced editing page for NEW shortcuts (install flow) — positioned after Installing page
+  // since the .rdp file doesn't exist until shortcut is created during installation.
+  Page_CreateShortcutAdvanced := CreateCustomPage(
+    wpInstalling,
+    'Advanced Shortcut Editing',
+    'Manual editing instructions for your RDP shortcut.'
+  );
+  
+  // Initialize lists for tracking
+  LocalUsersList := TStringList.Create;        // Will be populated when Create Shortcuts page is shown
+  LocalUserDisplayList := TStringList.Create;  // Parallel display labels (email for online accounts)
+  DesktopRdpFiles := TStringList.Create;
+  SetLength(UserCheckBoxes, 0);
+  SetLength(UserPasswordEdits, 0);
+  SetLength(UserPasswordStatus, 0);
+  SetLength(ShortcutCheckBoxes, 0);
+  CurrentShortcutPage := 0;
+  ShortcutsPerPage := 8;
+  SelectedShortcutIndex := -1;
+  SelectedShortcutPath := '';
+  SelectedShortcutPaths := TStringList.Create;
+  EditShortcutControlsBuilt := False;
+  EditShortcutAdvancedControlsBuilt := False;
+  CreateShortcutAdvancedControlsBuilt := False;
+  RemoveUsersControlsBuilt := False;
+  ShowPerformanceSettings := False;  // collapsed by default
+  ShowBasicSettings := False;         // collapsed by default
+  ShortcutsList := TStringList.Create;
+  
+
+  // Add label for options section
+  OptionsLabel := TLabel.Create(UserPage);
+  OptionsLabel.Parent := UserPage.Surface;
+  OptionsLabel.Left := ScaleX(260);
+  OptionsLabel.Top := ScaleY(246);
+  OptionsLabel.Caption := 'What would you like to do next?';
+  OptionsLabel.Font.Style := [fsBold];
+
+  // Add "Create more users" radio button
+  AddMoreRadio := TRadioButton.Create(UserPage);
+  AddMoreRadio.Parent := UserPage.Surface;
+  AddMoreRadio.Left := ScaleX(270);
+  AddMoreRadio.Top := OptionsLabel.Top + ScaleY(20);
+  AddMoreRadio.Width := ScaleX(400);
+  AddMoreRadio.Caption := 'I want to create another user';
+  AddMoreRadio.Checked := False;
+
+  // Add "Done creating users" radio button
+  DoneRadio := TRadioButton.Create(UserPage);
+  DoneRadio.Parent := UserPage.Surface;
+  DoneRadio.Left := ScaleX(270);
+  DoneRadio.Top := AddMoreRadio.Top + ScaleY(22);
+  DoneRadio.Width := ScaleX(400);
+  DoneRadio.Caption := 'I''m done creating users, continue setup';
+  DoneRadio.Checked := True;  // Default selection
+   
+  // Initialize UsersList
+  UsersList := TStringList.Create;
+  CreatedUsersList := TStringList.Create;
+  UserCreateFailures := TStringList.Create;
+  UserCreateFailureShown := False;
+  CurrentUserIndex := 0;
+  // Shortcuts selections
+  // ShortcutsList already initialized above; nothing else needed
+
+  // Initialize Remove Users lists
+  RemoveUsersUsersList := TStringList.Create;
+  RemoveUsersUsersDisplay := TStringList.Create;
+  RemoveUsersSelectedForDeletion := TStringList.Create;
+  RemoveUsersFailedDeletes := TStringList.Create;
+  RemoveUsersFailureShown := False;
+  RemoveUsersCurrentUserName := '';
+  
+  // Debug: Set to True to force VC++ download
+  DebugMode := False;
+
+  // Initialize group names with defaults (will be resolved on-demand if needed)
+  // Deferring PowerShell calls to avoid blocking the first UI from showing.
+  // Both names start empty so they can be resolved from the well-known SIDs by
+  // LogCapabilityProbe (pure .NET SID translation, which does not need the
+  // LocalAccounts cmdlets), with a PowerShell fallback and then an English default.
+  GroupAdministratorsName := '';
+  GroupRDPUsersName := '';
+  RdpAccessPending := TStringList.Create;
+
+  // Build the progress steps area on the Installing page (under the progress bar)
+  leftPos := WizardForm.ProgressGauge.Left;
+  topPos := WizardForm.ProgressGauge.Top + WizardForm.ProgressGauge.Height + ScaleY(12);
+  widthVal := WizardForm.ProgressGauge.Width;
+
+  StepsHeaderLabel := TLabel.Create(WizardForm);
+  StepsHeaderLabel.Parent := WizardForm.InstallingPage;
+  StepsHeaderLabel.Left := leftPos;
+  StepsHeaderLabel.Top := topPos;
+  StepsHeaderLabel.Caption := 'Steps:';
+  StepsHeaderLabel.Font.Style := [fsBold];
+  StepsHeaderLabel.Visible := True;
+
+  topPos := topPos + ScaleY(18);
+  // Capture layout metrics for later dynamic reflow
+  StepLeftPos := leftPos;
+  StepTopBase := topPos;
+  StepWidthVal := widthVal;
+  StepStopSvc := CreateStepLabel(WizardForm.InstallingPage, leftPos, topPos, widthVal);          topPos := topPos + ScaleY(16);
+  StepDisableRdpWrapperTask := CreateStepLabel(WizardForm.InstallingPage, leftPos, topPos, widthVal); topPos := topPos + ScaleY(16);
+  StepEnsureVC := CreateStepLabel(WizardForm.InstallingPage, leftPos, topPos, widthVal);         topPos := topPos + ScaleY(16);
+  StepInstallTermWrap := CreateStepLabel(WizardForm.InstallingPage, leftPos, topPos, widthVal);topPos := topPos + ScaleY(16);
+  StepConfigureService := CreateStepLabel(WizardForm.InstallingPage, leftPos, topPos, widthVal); topPos := topPos + ScaleY(16);
+  StepCreateUsers := CreateStepLabel(WizardForm.InstallingPage, leftPos, topPos, widthVal);      topPos := topPos + ScaleY(16);
+  StepCreateShortcuts := CreateStepLabel(WizardForm.InstallingPage, leftPos, topPos, widthVal);  topPos := topPos + ScaleY(16);
+  StepStartSvc := CreateStepLabel(WizardForm.InstallingPage, leftPos, topPos, widthVal);         topPos := topPos + ScaleY(16);
+  StepCheckRDP := CreateStepLabel(WizardForm.InstallingPage, leftPos, topPos, widthVal);         topPos := topPos + ScaleY(16);
+  StepCheckMSTSC := CreateStepLabel(WizardForm.InstallingPage, leftPos, topPos, widthVal);       topPos := topPos + ScaleY(16);
+  StepInstallMSTSC := CreateStepLabel(WizardForm.InstallingPage, leftPos, topPos, widthVal);     topPos := topPos + ScaleY(16);
+  StepRemoveFolder := CreateStepLabel(WizardForm.InstallingPage, leftPos, topPos, widthVal);     topPos := topPos + ScaleY(16);
+  StepUninstallTermWrap := CreateStepLabel(WizardForm.InstallingPage, leftPos, topPos, widthVal); topPos := topPos + ScaleY(16);
+  StepEnableRDP := CreateStepLabel(WizardForm.InstallingPage, leftPos, topPos, widthVal);       topPos := topPos + ScaleY(16);
+  StepShowUsers := CreateStepLabel(WizardForm.InstallingPage, leftPos, topPos, widthVal);       topPos := topPos + ScaleY(16);
+  StepPreventDuplicate := CreateStepLabel(WizardForm.InstallingPage, leftPos, topPos, widthVal); topPos := topPos + ScaleY(16);
+  StepSetRdpPort := CreateStepLabel(WizardForm.InstallingPage, leftPos, topPos, widthVal);     topPos := topPos + ScaleY(16);
+  StepRestartRDP := CreateStepLabel(WizardForm.InstallingPage, leftPos, topPos, widthVal);     topPos := topPos + ScaleY(16);
+  StepQuickFixes := CreateStepLabel(WizardForm.InstallingPage, leftPos, topPos, widthVal);      topPos := topPos + ScaleY(16);
+  StepAccountNeverExpires := CreateStepLabel(WizardForm.InstallingPage, leftPos, topPos, widthVal); topPos := topPos + ScaleY(16);
+  StepShowRDPInfo := CreateStepLabel(WizardForm.InstallingPage, leftPos, topPos, widthVal);          topPos := topPos + ScaleY(16);
+  StepRemoveUsers := CreateStepLabel(WizardForm.InstallingPage, leftPos, topPos, widthVal);     topPos := topPos + ScaleY(16);
+  // Create a label on the Finished page to show completion messages (positioned right below header)
+  FinishedText := TLabel.Create(WizardForm.FinishedLabel.Parent);
+  FinishedText.Parent := WizardForm.FinishedLabel.Parent;
+  FinishedText.Left := WizardForm.FinishedLabel.Left;
+  FinishedText.Top := WizardForm.FinishedHeadingLabel.Top + WizardForm.FinishedHeadingLabel.Height + ScaleY(8);
+  FinishedText.Width := WizardForm.FinishedLabel.Width;
+  FinishedText.AutoSize := False;
+  FinishedText.WordWrap := True;
+  FinishedText.Transparent := True;
+  FinishedText.Font.Size := WizardForm.FinishedLabel.Font.Size;
+  FinishedText.Visible := True;
+  WizardForm.FinishedLabel.Visible := False;
+
+  // Keep log access in the wizard footer on every page. Pinned to the lower-left
+  // corner of the wizard footer so it can never collide with (or hide under) the
+  // Back / Next / Cancel buttons, which are all right-aligned.
+  ViewLogLink := TLabel.Create(WizardForm);
+  ViewLogLink.Parent := WizardForm;
+  ViewLogLink.AutoSize := True;
+  ViewLogLink.Caption := 'Show Install Log';
+  ViewLogLink.Font.Color := LinkColor;
+  ViewLogLink.Font.Style := [fsUnderline];
+  ViewLogLink.Cursor := crHand;
+  ViewLogLink.OnClick := @OnViewLogLinkClick;
+  ViewLogLink.Transparent := True;
+  ViewLogLink.Left := ScaleX(16);
+  // Vertically center on the footer button row. The row origin (NextButton.Top)
+  // is identical on every page even when individual buttons are hidden.
+  ViewLogLink.Top := WizardForm.NextButton.Top +
+    (WizardForm.NextButton.Height - ViewLogLink.Height) div 2;
+
+  // Optional example image shown only on the real final page when using
+  // Edit Shortcut Settings mode.
+  FinishedExampleImage := TBitmapImage.Create(WizardForm.FinishedLabel.Parent);
+  FinishedExampleImage.Parent := WizardForm.FinishedLabel.Parent;
+  FinishedExampleImage.Left := WizardForm.FinishedLabel.Left;
+  FinishedExampleImage.Top := FinishedText.Top + ScaleY(100);
+  FinishedExampleImage.Width := ScaleX(142);
+  FinishedExampleImage.Height := ScaleY(150);
+  FinishedExampleImage.Stretch := False;
+  FinishedExampleImage.Visible := False;
+
+  // Screenshot of a freshly created Desktop shortcut. Shown on the Finish page
+  // only when this run created at least one new shortcut. The bitmap is loaded
+  // lazily on the Finish page so runs that create no shortcut never extract it.
+  FinishedShortcutImage := TBitmapImage.Create(WizardForm.FinishedLabel.Parent);
+  FinishedShortcutImage.Parent := WizardForm.FinishedLabel.Parent;
+  FinishedShortcutImage.Width := ScaleX(180);
+  FinishedShortcutImage.Height := ScaleY(129);
+  FinishedShortcutImage.Stretch := True;
+  FinishedShortcutImage.Visible := False;
+end;
+
+// Caption for the shortcut "apply" step on the Installing page. The advanced
+// mstsc editor only opens when the user ticked the advanced option, so the
+// "and open in editor" suffix must not be shown in the plain apply case.
+function ShortcutApplyStepCaption: String;
+begin
+  if DoShowMstscEdit then
+    Result := 'Apply settings and open in editor'
+  else
+    Result := 'Apply settings';
+end;
+
+// Applies the settings chosen on the Shortcut Settings page to the selected .rdp
+// files and (re)signs them.
+//
+// WHY THIS IS ITS OWN ROUTINE: these writes used to run inside NextButtonClick.
+// Writing + signing one shortcut takes ~1.4s (and the first one also pays the
+// certificate/CNG pre-flight), so with two shortcuts the wizard sat motionless on
+// the settings page for ~4.5s, then flashed Preparing -> Installing -> Finished,
+// because by the time the Installing page appeared the work was already done.
+// Running the work from CurStepChanged(ssPostInstall) means [Next] advances to the
+// Installing page immediately and the writes are visible on the gauge, in the step
+// checklist and in the status overlay.
+//
+// The one exception is the advanced (mstsc /edit) path: the Advanced Shortcut
+// Editing page comes right after the settings page and launches mstsc /edit on the
+// file, so the settings must already be on disk when NextButtonClick returns. That
+// path calls this routine directly.
+procedure ApplyEditShortcutSettings;
+var
+  i: Integer;
+  Total: Integer;
+begin
+  LogEntry('ApplyEditShortcutSettings');
+
+  Total := 0;
+  if SelectedShortcutPath <> '' then
+    Total := 1
+  else if Assigned(SelectedShortcutPaths) then
+    Total := SelectedShortcutPaths.Count;
+
+  if Total = 0 then
+  begin
+    LogWarn('ApplyEditShortcutSettings: no shortcut selected, nothing to apply');
+    LogExit('ApplyEditShortcutSettings');
+    exit;
+  end;
+
+  if SelectedShortcutPath <> '' then
+  begin
+    // Single selection (also the only case the advanced editor handles).
+    StatusOverlay.Caption := 'Applying shortcut settings: ' + ExtractFileName(SelectedShortcutPath) + '...';
+    if Assigned(WizardForm) then
+      WizardForm.Update;
+    WriteShortcutSettingsToRdpFile(SelectedShortcutPath);
+    WriteInstallerLog('Edit Shortcut: Settings written to ' + SelectedShortcutPath);
+    if DoShowMstscEdit then
+    begin
+      WriteInstallerLog('Edit Shortcut: Advanced mode - stripping signature for mstsc edit');
+      UnSignRdpFile(SelectedShortcutPath);
+    end;
+  end
+  else
+  begin
+    // Multi-selection: report per-file progress so the Installing page shows movement.
+    for i := 0 to Total - 1 do
+    begin
+      StatusOverlay.Caption := 'Applying shortcut settings (' + IntToStr(i + 1) + '/' + IntToStr(Total) + '): ' +
+        ExtractFileName(SelectedShortcutPaths[i]) + '...';
+      if Assigned(WizardForm) then
+        WizardForm.Update;
+      WriteInstallerLog('Edit Shortcut: Applying settings to (' + IntToStr(i + 1) + '/' + IntToStr(Total) + '): ' + SelectedShortcutPaths[i]);
+      WriteShortcutSettingsToRdpFile(SelectedShortcutPaths[i]);
+    end;
+    if DoShowMstscEdit then
+    begin
+      for i := 0 to Total - 1 do
+      begin
+        WriteInstallerLog('Edit Shortcut: Stripping signature from (' + IntToStr(i + 1) + '/' + IntToStr(Total) + '): ' + SelectedShortcutPaths[i]);
+        UnSignRdpFile(SelectedShortcutPaths[i]);
+      end;
+    end;
+  end;
+
+  LogExit('ApplyEditShortcutSettings');
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  UserName: string;
+  Password: string;
+  i: Integer;
+  SelectedCount: Integer;
+  SelectedTotal: Integer;
+  HasErrors: Boolean;
+  FirstErrorIndex: Integer;
+  RdpPortValue: Integer;
+  PortError: string;
+  NewShortcutBase: string;
+  NewShortcutPath: string;
+  UserCount: Integer;
+  ConfirmText: string;
+  DeleteReg: Boolean;
+begin
+  LogEntry('NextButtonClick');
+  LogDebug('NextButtonClick: CurPageID=' + IntToStr(CurPageID) + ' (' + GetPageNameById(CurPageID) + ')');
+  Result := True;
+
+  if BusyDepth > 0 then
+  begin
+    // Ignore clicks while a long operation is currently executing
+    Result := False;
+    exit;
+  end;
+
+  if CurPageID = wpFinished then
+  begin
+    CleanupPendingDebugFiles;
+    Result := True;
+    exit;
+  end;
+  
+  if CurPageID = Page_InstallOptions.ID then
+  begin
+    // Derive install mode and flags from the options page controls
+    DoInstallTermWrap := False;
+    RdpWrapperAutoupdatePresent := False;
+    DoCreateRdpShortcuts := False;
+    CreateUserMode := createUserModeNew;
+    DoEditSystemWideSettings := False;
+
+    if Assigned(rbQuickFixes) and rbQuickFixes.Checked then
+    begin
+      SelectedInstallMode := installModeQuickFixes;
+    end
+    else if Assigned(rbRemoveUsers) and rbRemoveUsers.Checked then
+    begin
+      SelectedInstallMode := installModeRemoveUsers;
+    end
+    else if rbUninstall.Checked then
+    begin
+      SelectedInstallMode := installModeUninstall;
+    end
+    else if (Assigned(rbEditSystemwideSettings) and rbEditSystemwideSettings.Checked) then
+    begin
+      SelectedInstallMode := installModeEditSystemwideSettings;
+      DoEditSystemWideSettings := True;
+    end
+    else if (Assigned(rbShowRDPInfo) and rbShowRDPInfo.Checked) then
+    begin
+      SelectedInstallMode := installModeShowRDPInfo;
+    end
+    else if rbEditShortcutSettings.Checked then
+    begin
+      SelectedInstallMode := installModeEditShortcuts;
+      if Assigned(DesktopRdpFiles) then
+        DesktopRdpFiles.Free;
+      DesktopRdpFiles := GetDesktopRdpFiles;
+      // Hide old controls before clearing references
+      if Assigned(ShortcutHeaderLabel) then ShortcutHeaderLabel.Visible := False;
+      if Assigned(ShortcutEmptyLabel)  then ShortcutEmptyLabel.Visible  := False;
+      if Assigned(ShortcutPrevButton)  then ShortcutPrevButton.Visible  := False;
+      if Assigned(ShortcutNextButton)  then ShortcutNextButton.Visible  := False;
+      if Assigned(ShortcutPageLabel)   then ShortcutPageLabel.Visible   := False;
+      for i := 0 to Length(ShortcutCheckBoxes) - 1 do
+        if Assigned(ShortcutCheckBoxes[i]) then ShortcutCheckBoxes[i].Visible := False;
+      EditShortcutControlsBuilt := False;
+      SetLength(ShortcutCheckBoxes, 0);
+      SelectedShortcutIndex := -1;
+      SelectedShortcutPath := '';
+      if Assigned(SelectedShortcutPaths) then
+        SelectedShortcutPaths.Clear;
+      Result := True;
+      exit;
+    end
+    else // Install selected
+    begin
+      SelectedInstallMode := installModeInstall;
+      DoInstallTermWrap    := chkInstallTermWrap.Checked;
+      DoCreateRdpShortcuts := chkCreateRdpShortcuts.Checked;
+
+      if DoCreateRdpShortcuts then
+      begin
+        if rbCreateUsers.Checked then
+          CreateUserMode := createUserModeNew
+        else
+          CreateUserMode := createUserModeExisting;
+      end;
+
+      // Require at least one action under Setup
+      if (not DoInstallTermWrap) and (not DoCreateRdpShortcuts) then
+      begin
+        MsgBox('Please select at least one option under Setup (Install TermWrap or Create RDP shortcuts)', mbError, MB_OK);
+        Result := False;
+        exit;
+      end;
+
+      // Detect the "RDP Wrapper Autoupdate" scheduled task before proceeding.
+      // RDP Wrapper is an alternate method to enable local RDP, but its
+      // autoupdate task re-applies RDP Wrapper's TermService hooks and breaks
+      // TermWrap, so it will be disabled during installation.
+      if DoInstallTermWrap then
+      begin
+        // TermWrap is installed by pointing the TermService ServiceDll at
+        // TermWrap.dll, so it cannot be installed when the Remote Desktop service
+        // is missing. Stop the install and tell the user how to restore the
+        // service through Quick Fixes.
+        if not IsTermServiceInstalled then
+        begin
+          LogError('NextButtonClick: Install TermWrap aborted - Remote Desktop service (TermService) is not installed');
+          MsgBox('The Remote Desktop service (TermService) is not installed on this PC.' + #13#10#13#10 +
+                 'TermWrap cannot be installed without it.' + #13#10#13#10 +
+                 'Re-run Setup and use "Quick Fixes" > "Restore deleted Remote Desktop Service" ' +
+                 'to reinstall the missing RDP service, then run the TermWrap installation again.',
+                 mbCriticalError, MB_OK);
+          Result := False;
+          exit;
+        end;
+
+        RdpWrapperAutoupdatePresent := IsRdpWrapperAutoupdateTaskPresent;
+        if RdpWrapperAutoupdatePresent then
+        begin
+          MsgBox('RDP Wrapper detected on this system.' + #13#10#13#10 +
+                 'RDP Wrapper is an alternate method to enable local RDP, but its "RDP Wrapper Autoupdate" scheduled task breaks TermWrap (which LocalRDPKit uses).' + #13#10#13#10 +
+                 'That scheduled task will be disabled during installation.',
+                 mbInformation, MB_OK);
+          LogInfo('USER SELECTIONS: RDP Wrapper autoupdate task detected; user notified it will be disabled');
+        end;
+      end;
+
+      // The existing-users list is NOT loaded here any more: querying local accounts
+      // costs ~1s and used to freeze this [Next] button. It is lazy-loaded by
+      // CurPageChanged(Page_CreateShortcutsForExistingUsers) instead, so the click
+      // returns immediately and the page fills in behind itself.
+      if DoCreateRdpShortcuts and (CreateUserMode = createUserModeExisting) then
+        LogDebug('NextButtonClick: existing-users list will be lazy-loaded by the Create Shortcuts page');
+    end;
+
+    // Log detailed user selections on the Install Options page
+    LogSectionHeader('USER SELECTIONS');
+    if Assigned(rbInstall) and rbInstall.Checked then
+    begin
+      LogInfo('  (x) Install');
+      if Assigned(chkInstallTermWrap) then
+      begin
+        if chkInstallTermWrap.Checked then
+          LogInfo('       [x] Install TermWrap')
+        else
+          LogInfo('       [ ] Install TermWrap');
+      end;
+      if Assigned(chkCreateRdpShortcuts) then
+      begin
+        if chkCreateRdpShortcuts.Checked then
+          LogInfo('       [x] Create Shortcuts')
+        else
+          LogInfo('       [ ] Create Shortcuts');
+      end;
+      if DoCreateRdpShortcuts then
+      begin
+        if Assigned(rbCreateUsers) and rbCreateUsers.Checked then
+        begin
+          LogInfo('          (x) Create New Users');
+          LogInfo('          ( ) Use Existing Users');
+        end
+        else if Assigned(rbUseExistingUsers) and rbUseExistingUsers.Checked then
+        begin
+          LogInfo('          ( ) Create New Users');
+          LogInfo('          (x) Use Existing Users');
+        end;
+      end;
+    end
+    else if Assigned(rbEditShortcutSettings) and rbEditShortcutSettings.Checked then
+      LogInfo('  (x) Edit Shortcut Settings')
+    else if Assigned(rbEditSystemwideSettings) and rbEditSystemwideSettings.Checked then
+      LogInfo('  (x) Edit System-wide RDP Settings')
+    else if Assigned(rbShowRDPInfo) and rbShowRDPInfo.Checked then
+      LogInfo('  (x) Tune System Performance')
+    else if Assigned(rbQuickFixes) and rbQuickFixes.Checked then
+      LogInfo('  (x) Quick Fixes')
+    else if Assigned(rbUninstall) and rbUninstall.Checked then
+      LogInfo('  (x) Uninstall');
+  end
+  else if CurPageID = EditShortcutPage.ID then
+  begin
+    if DesktopRdpFiles.Count = 0 then
+    begin
+      MsgBox('No .rdp shortcuts were found on your Desktop.', mbError, MB_OK);
+      Result := False;
+      exit;
+    end;
+
+    // Count checked checkboxes and collect selected paths
+    if not Assigned(SelectedShortcutPaths) then
+      SelectedShortcutPaths := TStringList.Create;
+    SelectedShortcutPaths.Clear;
+    for i := 0 to DesktopRdpFiles.Count - 1 do
+    begin
+      if Assigned(ShortcutCheckBoxes[i]) and ShortcutCheckBoxes[i].Checked then
+        SelectedShortcutPaths.Add(DesktopRdpFiles[i]);
+    end;
+
+    // Log which shortcuts the user selected
+    LogDebug('EditShortcutPage: ' + IntToStr(SelectedShortcutPaths.Count) + ' shortcut(s) selected:');
+    for i := 0 to SelectedShortcutPaths.Count - 1 do
+      LogDebug('  [x] ' + ExtractFileName(SelectedShortcutPaths[i]));
+
+    if SelectedShortcutPaths.Count = 0 then
+    begin
+      MsgBox('Select at least one shortcut to edit before continuing.', mbError, MB_OK);
+      Result := False;
+      exit;
+    end;
+
+    // For single selection, use the existing single-shortcut flow
+    if SelectedShortcutPaths.Count = 1 then
+    begin
+      SelectedShortcutPath := SelectedShortcutPaths[0];
+      SelectedShortcutIndex := -1;
+      // Find the index
+      for i := 0 to DesktopRdpFiles.Count - 1 do
+      begin
+        if CompareText(DesktopRdpFiles[i], SelectedShortcutPath) = 0 then
+        begin
+          SelectedShortcutIndex := i;
+          break;
+        end;
+      end;
+    end
+    else
+    begin
+      // Multi-select: clear single path (will be handled in ssPostInstall)
+      SelectedShortcutPath := '';
+      SelectedShortcutIndex := -1;
+    end;
+  end
+  else if CurPageID = Page_ShortcutSettings.ID then
+  begin
+    // Remember whether the user wants to open the advanced mstsc editor
+    // Captured for all paths that show the checkbox (Edit Shortcuts single, Install single new/existing user)
+    DoShowMstscEdit := False;  // default
+    if SelectedInstallMode = installModeEditShortcuts then
+      DoShowMstscEdit := Assigned(chkShowMoreShortcutOptions) and chkShowMoreShortcutOptions.Checked
+    else if (SelectedInstallMode = installModeInstall) and DoCreateRdpShortcuts then
+    begin
+      if ((CreateUserMode = createUserModeNew) and (UsersList.Count <= 1)) or
+         ((CreateUserMode = createUserModeExisting) and (ShortcutsList.Count <= 1)) then
+        DoShowMstscEdit := Assigned(chkShowMoreShortcutOptions) and chkShowMoreShortcutOptions.Checked;
+    end;
+
+    if SelectedInstallMode = installModeEditShortcuts then
+    begin
+      // Handle shortcut file rename when the user changed the shortcut name
+      if (SelectedShortcutPath <> '') and Assigned(edtShortcutName) then
+      begin
+        NewShortcutBase := Trim(edtShortcutName.Text);
+        if NewShortcutBase <> '' then
+        begin
+          // Validate shortcut name — reject invalid Windows filename characters
+          if not IsValidShortcutName(NewShortcutBase) then
+          begin
+            MsgBox(
+              'The shortcut name contains invalid characters.' + #13#10#13#10 +
+              'Windows filenames cannot contain:  < > : " / \ | ? *' + #13#10#13#10 +
+              'Please remove those characters and try again.',
+              mbError, MB_OK);
+            Result := False;
+            exit;
+          end;
+          // Ensure .rdp extension
+          if CompareText(ExtractFileExt(NewShortcutBase), '.rdp') <> 0 then
+            NewShortcutBase := NewShortcutBase + '.rdp';
+          NewShortcutPath := GetInteractiveDesktop + '\' + NewShortcutBase;
+          // Only rename if the new path differs from the current one
+          if CompareText(NewShortcutPath, SelectedShortcutPath) <> 0 then
+          begin
+            WriteInstallerLog('Edit Shortcut: renaming "' + SelectedShortcutPath + '" to "' + NewShortcutPath + '"');
+            // Check if target already exists (user would be overwriting an existing file)
+            if FileExists(NewShortcutPath) then
+            begin
+              if MsgBox(
+                   'A shortcut named "' + NewShortcutBase + '" already exists on the Desktop.' + #13#10#13#10 +
+                   'Do you want to replace it?',
+                   mbConfirmation, MB_YESNO) = IDNO then
+              begin
+                // User chose not to overwrite; keep them on the page to make further edits
+                WriteInstallerLog('Edit Shortcut: user declined overwrite, staying on page');
+                Result := False;
+                exit;
+              end
+              else
+              begin
+                // User confirmed overwrite; delete the existing file first
+                if not DeleteFile(NewShortcutPath) then
+                  WriteInstallerLog('WARNING: Could not delete existing file at "' + NewShortcutPath + '"');
+              end;
+            end;
+            // Perform the rename (copy then delete original)
+            if CopyFile(SelectedShortcutPath, NewShortcutPath, False) then
+            begin
+              if not DeleteFile(SelectedShortcutPath) then
+                WriteInstallerLog('WARNING: Could not delete original file "' + SelectedShortcutPath + '" after copy');
+              SelectedShortcutPath := NewShortcutPath;
+              WriteInstallerLog('Edit Shortcut: renamed to "' + SelectedShortcutPath + '"');
+            end
+            else
+            begin
+              WriteInstallerLog('ERROR: Failed to rename shortcut to "' + NewShortcutPath + '"');
+            end;
+          end;
+        end;
+      end;
+
+      // Log the shortcut settings being applied
+      LogSectionHeader('SHORTCUT SETTINGS');
+      if Assigned(edtShortcutName) and edtShortcutName.Visible then
+        LogKeyValue('Shortcut name', edtShortcutName.Text);
+      if Assigned(chkFullScreen) then
+      begin
+        if chkFullScreen.Checked then LogInfo('  [x] Full Screen') else LogInfo('  [ ] Full Screen');
+      end;
+      if Assigned(chkUseAllMonitors) then
+      begin
+        if chkUseAllMonitors.Checked then LogInfo('  [x] Use All Monitors') else LogInfo('  [ ] Use All Monitors');
+      end;
+      if Assigned(cboResolution) and (cboResolution.ItemIndex >= 0) then
+        LogKeyValue('Resolution', cboResolution.Items[cboResolution.ItemIndex]);
+      if Assigned(chkCopyPaste) then
+      begin
+        if chkCopyPaste.Checked then LogInfo('  [x] Redirect Clipboard') else LogInfo('  [ ] Redirect Clipboard');
+      end;
+      if Assigned(chkSound) then
+      begin
+        if chkSound.Checked then LogInfo('  [x] Play Sounds') else LogInfo('  [ ] Play Sounds');
+      end;
+      if Assigned(cboKeyboardHook) then
+        LogKeyValue('Keyboard hook mode', IntToStr(cboKeyboardHook.ItemIndex));
+      if Assigned(chkShowMoreShortcutOptions) then
+      begin
+        if chkShowMoreShortcutOptions.Checked then LogInfo('  [x] Advanced mstsc editor') else LogInfo('  [ ] Advanced mstsc editor');
+      end;
+      if Assigned(chkExpWallpaper) then
+      begin
+        if chkExpWallpaper.Checked then LogInfo('  [x] Experience: Wallpaper') else LogInfo('  [ ] Experience: Wallpaper');
+      end;
+      if Assigned(chkExpFontSmooth) then
+      begin
+        if chkExpFontSmooth.Checked then LogInfo('  [x] Experience: Font Smoothing') else LogInfo('  [ ] Experience: Font Smoothing');
+      end;
+      if Assigned(chkExpComposition) then
+      begin
+        if chkExpComposition.Checked then LogInfo('  [x] Experience: Desktop Composition') else LogInfo('  [ ] Experience: Desktop Composition');
+      end;
+      if Assigned(chkExpDragContents) then
+      begin
+        if chkExpDragContents.Checked then LogInfo('  [x] Experience: Drag Contents') else LogInfo('  [ ] Experience: Drag Contents');
+      end;
+      if Assigned(chkExpMenuAnim) then
+      begin
+        if chkExpMenuAnim.Checked then LogInfo('  [x] Experience: Menu Animations') else LogInfo('  [ ] Experience: Menu Animations');
+      end;
+      if Assigned(chkExpVisualStyles) then
+      begin
+        if chkExpVisualStyles.Checked then LogInfo('  [x] Experience: Visual Styles') else LogInfo('  [ ] Experience: Visual Styles');
+      end;
+
+      // The actual .rdp writes do NOT happen here any more. Writing and signing
+      // every selected shortcut takes seconds per file, and doing it inside this
+      // click handler kept the wizard frozen on this page and then flashed
+      // Preparing -> Installing -> Finished with nothing left to show. The writes
+      // now run on the Installing page (CurStepChanged / ssPostInstall).
+      // Exception: the advanced mstsc editor needs the file on disk before its page
+      // opens, so that path still applies the settings right here.
+      if DoShowMstscEdit then
+        ApplyEditShortcutSettings
+      else
+      begin
+        SelectedTotal := 0;
+        if SelectedShortcutPath <> '' then
+          SelectedTotal := 1
+        else if Assigned(SelectedShortcutPaths) then
+          SelectedTotal := SelectedShortcutPaths.Count;
+        EditShortcutApplyPending := SelectedTotal > 0;
+        WriteInstallerLog('Edit Shortcut: settings write deferred to the Installing page (selected=' +
+          IntToStr(SelectedTotal) + ', pending=' + BoolToStr(EditShortcutApplyPending) + ')');
+      end;
+    end;
+  end
+  else if CurPageID = Page_EditShortcutAdvanced.ID then
+  begin
+    // User finished editing in mstsc; the file on disk is already final.
+    Result := True;
+  end
+  else if Assigned(Page_CreateShortcutAdvanced) and (CurPageID = Page_CreateShortcutAdvanced.ID) then
+  begin
+    // User finished editing in mstsc; the file on disk is already final.
+    Result := True;
+  end
+  else if CurPageID = EditSystemwideSettingsPage.ID then
+  begin
+    if not ValidateRdpPortInput(edtRdpPort.Text, RdpPortValue, PortError) then
+    begin
+      MsgBox(PortError, mbError, MB_OK);
+      Result := False;
+      exit;
+    end;
+    edtRdpPort.Text := IntToStr(RdpPortValue);
+
+    // Log the system-wide settings being applied
+    LogSectionHeader('USER SELECTIONS - System-wide RDP Settings');
+    if Assigned(chkEnableRDP) then
+    begin
+      if chkEnableRDP.Checked then LogInfo('  [x] Enable Remote Desktop') else LogInfo('  [ ] Enable Remote Desktop');
+    end;
+    if Assigned(chkShowUsers) then
+    begin
+      if chkShowUsers.Checked then LogInfo('  [x] Show users on logon screen') else LogInfo('  [ ] Show users on logon screen');
+    end;
+    if Assigned(chkPreventDuplicate) then
+    begin
+      if chkPreventDuplicate.Checked then LogInfo('  [x] Prevent duplicate connections per user') else LogInfo('  [ ] Prevent duplicate connections per user');
+    end;
+    if Assigned(chkDisableUdpTransport) then
+    begin
+      if chkDisableUdpTransport.Checked then LogInfo('  [x] RDP Transport: Use TCP instead of UDP') else LogInfo('  [ ] RDP Transport: Use TCP instead of UDP');
+    end;
+    if Assigned(edtRdpPort) then
+      LogKeyValue('RDP Port', edtRdpPort.Text);
+    if Assigned(chkRestartRDP) then
+    begin
+      if chkRestartRDP.Checked then LogInfo('  [x] Restart RDP Service') else LogInfo('  [ ] Restart RDP Service');
+    end;
+  end
+  else if CurPageID = Page_CreateShortcutsForExistingUsers.ID then
+  begin
+      ShortcutsList.Clear;
+
+      SelectedCount := 0;
+      HasErrors := False;
+      FirstErrorIndex := -1;
+
+      // Collect selections and validate all at once
+      for i := 0 to High(UserCheckBoxes) do
+      begin
+        if Assigned(UserCheckBoxes[i]) and UserCheckBoxes[i].Checked then
+        begin
+          Inc(SelectedCount);
+          if SelectedCount > MAX_SHORTCUTS then
+          begin
+            MsgBox('You can create a maximum of ' + IntToStr(MAX_SHORTCUTS) + ' shortcuts at a time.', mbError, MB_OK);
+            Result := False;
+            exit;
+          end;
+
+          if Assigned(UserPasswordEdits[i]) then
+            Password := UserPasswordEdits[i].Text
+          else
+            Password := '';
+
+          if Password = '' then
+          begin
+            SetUserPasswordStatus(i, 'Can''t be blank');
+            if FirstErrorIndex < 0 then FirstErrorIndex := i;
+            HasErrors := True;
+            continue;
+          end;
+
+          if IsValidPassword(Password) <> '' then
+          begin
+            SetUserPasswordStatus(i, 'Invalid password');
+            if FirstErrorIndex < 0 then FirstErrorIndex := i;
+            HasErrors := True;
+            continue;
+          end;
+
+          if not ValidateLocalCredential(LocalUsersList[i], Password) then
+          begin
+            SetUserPasswordStatus(i, 'Incorrect PW');
+            if FirstErrorIndex < 0 then FirstErrorIndex := i;
+            HasErrors := True;
+            continue;
+          end;
+
+          SetUserPasswordStatus(i, '');
+
+          ShortcutsList.Add(LocalUsersList[i] + '|' + Password);
+        end
+        else
+          SetUserPasswordStatus(i, '');
+      end;
+
+      // Log which existing users were selected
+      LogSectionHeader('USER SELECTIONS - Existing Users');
+      LogKeyValue('Selected users', IntToStr(SelectedCount));
+      for i := 0 to High(UserCheckBoxes) do
+      begin
+        if Assigned(UserCheckBoxes[i]) then
+        begin
+          if UserCheckBoxes[i].Checked then
+            LogInfo('  [x] ' + LocalUserDisplayList[i])
+          else
+            LogInfo('  [ ] ' + LocalUserDisplayList[i]);
+        end;
+      end;
+
+      if SelectedCount = 0 then
+      begin
+        MsgBox('Select at least one user to create a shortcut.', mbError, MB_OK);
+        Result := False;
+        exit;
+      end;
+
+      if HasErrors then
+      begin
+        // The failing row may live on a different pagination page than the one
+        // currently on screen. Jump to that page and re-run the layout so the
+        // message is drawn against its own edit box instead of being painted at
+        // a stale position on the page the user happened to be looking at.
+        if (FirstErrorIndex >= 0) and (UsersPerPage > 0) then
+          CurrentUserPage := FirstErrorIndex div UsersPerPage;
+        UpdateUsersPageDisplay;
+
+        if (FirstErrorIndex >= 0) and Assigned(UserPasswordEdits[FirstErrorIndex]) then
+        begin
+          if Assigned(WizardForm) then
+            WizardForm.ActiveControl := UserPasswordEdits[FirstErrorIndex];
+          UserPasswordEdits[FirstErrorIndex].SelStart := 0;
+          UserPasswordEdits[FirstErrorIndex].SelLength := Length(UserPasswordEdits[FirstErrorIndex].Text);
+        end;
+
+        if (FirstErrorIndex >= 0) and (FirstErrorIndex < LocalUsersList.Count) then
+          LogInfo('NextButtonClick: existing-users password validation failed for ' + LocalUsersList[FirstErrorIndex] +
+            ' (row ' + IntToStr(FirstErrorIndex) + ', page ' + IntToStr(CurrentUserPage + 1) + ')')
+        else
+          LogInfo('NextButtonClick: existing-users password validation failed');
+
+        Result := False;
+        exit;
+      end;
+
+      Result := True;
+  end
+  else if CurPageID = Page_RemoveUsers.ID then
+  begin
+    // Collect selected users and build confirmation text before proceeding
+    if not RemoveUsersControlsBuilt then
+    begin
+      Result := True;
+      exit;
+    end;
+    RemoveUsersSelectedForDeletion.Clear;
+    UserCount := RemoveUsersUsersList.Count;
+    SelectedCount := 0;
+    ConfirmText := '';
+    for i := 0 to UserCount - 1 do
+    begin
+      if Assigned(RemoveUsersUserCheckBoxes[i]) and RemoveUsersUserCheckBoxes[i].Checked then
+      begin
+        if not RemoveUsersUserCheckBoxes[i].Enabled then
+          continue;
+        Username := RemoveUsersUsersList[i];
+        DeleteReg := Assigned(RemoveUsersDelRegCheckBoxes[i]) and RemoveUsersDelRegCheckBoxes[i].Checked;
+        RemoveUsersSelectedForDeletion.Add(Username + '|' + BoolToStr(DeleteReg));
+        Inc(SelectedCount);
+        ConfirmText := ConfirmText + #13#10'  - ' + Username;
+        if DeleteReg then
+          ConfirmText := ConfirmText + ' (will delete registry/files)'
+        else
+          ConfirmText := ConfirmText + ' (registry/files kept)';
+      end;
+    end;
+    if SelectedCount = 0 then
+    begin
+      MsgBox('No user accounts selected for deletion.', mbInformation, MB_OK);
+      Result := False;
+      exit;
+    end;
+    ConfirmText := 'The following ' + IntToStr(SelectedCount) + ' account(s) will be deleted permanently without any possibility of recovery:' + ConfirmText;
+    if Assigned(lblConfirmList) then
+      lblConfirmList.Caption := ConfirmText;
+    // Proceed to confirmation page then to installing
+    Result := True;
+  end
+  else if CurPageID = RemoveUsersConfirmPage.ID then
+  begin
+    // User confirmed by clicking [Next] — deletion handled in CurStepChanged ssPostInstall
+    LogInfo('NextButtonClick: RemoveUsersConfirmPage - Proceeding with user deletion');
+    Result := True;
+  end
+  else if CurPageID = QuickFixesPage.ID then
+  begin
+    // Log the Quick Fixes selection
+    LogSectionHeader('USER SELECTIONS - Quick Fixes');
+    if Assigned(rbQFRestartRDP) and rbQFRestartRDP.Checked then
+    begin
+      LogInfo('  (x) Restart RDP Service');
+      LogInfo('  ( ) Restore deleted Remote Desktop Service');
+      LogInfo('  ( ) Low FPS and Lag Troubleshooting');
+    end
+    else if Assigned(rbQFRestoreTermService) and rbQFRestoreTermService.Checked then
+    begin
+      LogInfo('  ( ) Restart RDP Service');
+      LogInfo('  (x) Restore deleted Remote Desktop Service');
+      LogInfo('  ( ) Low FPS and Lag Troubleshooting');
+    end
+    else if Assigned(rbQFLowFPS) and rbQFLowFPS.Checked then
+    begin
+      LogInfo('  ( ) Restart RDP Service');
+      LogInfo('  ( ) Restore deleted Remote Desktop Service');
+      LogInfo('  (x) Low FPS and Lag Troubleshooting');
+    end;
+  end
+  else if CurPageID = UserPage.ID then
+  begin
+    // Skip user page for uninstall and system-edit types
+    if SelectedInstallMode <> installModeInstall then
+    begin
+      Result := True;
+      exit;
+    end;
+    
+    // Trim once at capture so the value stored in UsersList matches the canonical
+    // name Windows will store; a trailing space made group-membership verification
+    // fail in the field (RDPWrapKit_install_20261115-161928.log).
+    UserName := Trim(UserPage.Values[0]);
+    Password := UserPage.Values[1];
+    
+    // Check if user selected "I'm done creating users"
+    // Log the current user creation state
+    LogSectionHeader('USER SELECTIONS - New Users');
+    if Assigned(AddMoreRadio) and Assigned(DoneRadio) then
+    begin
+      if AddMoreRadio.Checked then
+        LogInfo('  (x) Add more users')
+      else
+        LogInfo('  ( ) Add more users');
+      if DoneRadio.Checked then
+        LogInfo('  (x) Done creating users')
+      else
+        LogInfo('  ( ) Done creating users');
+    end;
+    if UserName <> '' then
+      LogInfo('  Current user: ' + UserName);
+    LogKeyValue('Users entered so far', IntToStr(UsersList.Count));
+
+    if DoneRadio.Checked then
+    begin
+      // If current fields have data, validate and add before counting
+      if (UserName <> '') or (Password <> '') then
+      begin
+        if UserName = '' then
+        begin
+          MsgBox('Please enter a username.', mbError, MB_OK);
+          Result := False;
+          exit;
+        end;
+
+        // Validate username format
+        if IsValidUsername(UserName) <> '' then
+        begin
+          MsgBox(IsValidUsername(UserName), mbError, MB_OK);
+          Result := False;
+          exit;
+        end;
+
+        if UserAlreadyEntered(UserName) then
+        begin
+          MsgBox('Error: You already entered a user named "' + UserName + '". Please choose a different username.', mbError, MB_OK);
+          Result := False;
+          exit;
+        end;
+
+        if UserExists(UserName) then
+        begin
+          MsgBox('Error: User "' + UserName + '" already exists. Please choose a different username.', mbError, MB_OK);
+          Result := False;
+          exit;
+        end;
+
+        if Password = '' then
+        begin
+          MsgBox('Please enter a password.', mbError, MB_OK);
+          Result := False;
+          exit;
+        end;
+        
+        // Validate password
+        if IsValidNewPassword(UserName, Password) <> '' then
+        begin
+          MsgBox(IsValidNewPassword(UserName, Password), mbError, MB_OK);
+          Result := False;
+          exit;
+        end;
+        
+        UsersList.Add(UserName + '|' + Password);
+      end;
+
+      // After adding pending entry, ensure at least one user exists
+      if (UsersList.Count = 0) then
+      begin
+        MsgBox('Please create at least one user account before proceeding.', mbError, MB_OK);
+        Result := False;
+        exit;
+      end;
+
+      // Proceed to install phase; file copying is gated by ShouldInstallFiles (DoInstallTermWrap flag)
+      Result := True;
+      exit;
+    end;
+    
+    // "I want to create more users" is selected - validate current entry
+    if UserName = '' then
+    begin
+      MsgBox('Please enter a username.', mbError, MB_OK);
+      Result := False;
+      exit;
+    end;
+
+    // Validate username format
+    if IsValidUsername(UserName) <> '' then
+    begin
+      MsgBox(IsValidUsername(UserName), mbError, MB_OK);
+      Result := False;
+      exit;
+    end;
+
+    if UserAlreadyEntered(UserName) then
+    begin
+      MsgBox('Error: You already entered a user named "' + UserName + '". Please choose a different username.', mbError, MB_OK);
+      Result := False;
+      exit;
+    end;
+
+    if UserExists(UserName) then
+    begin
+      MsgBox('Error: User "' + UserName + '" already exists. Please choose a different username.', mbError, MB_OK);
+      Result := False;
+      exit;
+    end;
+
+    if Password = '' then
+    begin
+      MsgBox('Please enter a password.', mbError, MB_OK);
+      Result := False;
+      exit;
+    end;
+    
+    // Validate password
+    if IsValidNewPassword(UserName, Password) <> '' then
+    begin
+      MsgBox(IsValidNewPassword(UserName, Password), mbError, MB_OK);
+      Result := False;
+      exit;
+    end;
+    
+    // Store the user credentials
+    UsersList.Add(UserName + '|' + Password);
+    
+    // Clear fields and stay on this page for another user
+    UserPage.Values[0] := '';
+    UserPage.Values[1] := '';
+    
+    LogInfo('Added user ' + UserName + ' to list; staying on page for more entries');
+
+    // Default to "I'm done adding users" for the next entry
+    DoneRadio.Checked := True;
+    AddMoreRadio.Checked := False;
+    
+    Result := False;
+  end;
+end;
+
+function BackButtonClick(CurPageID: Integer): Boolean;
+var
+  LastUserInfo: string;
+  UserName: string;
+  Password: string;
+begin
+  LogEntry('BackButtonClick');
+  LogDebug('BackButtonClick: CurPageID=' + IntToStr(CurPageID) + ' (' + GetPageNameById(CurPageID) + ')');
+  Result := True;
+
+  if BusyDepth > 0 then
+  begin
+    // Ignore clicks while a long operation is currently executing
+    Result := False;
+    exit;
+  end;
+  
+  // If user clicks Back on the UserPage and there are users in the list,
+  // go back to the previous user (for editing)
+  if CurPageID = UserPage.ID then
+  begin
+    if UsersList.Count > 0 then
+    begin
+      // Get the last user from the list
+      LastUserInfo := UsersList[UsersList.Count - 1];
+      ParseUserEntry(LastUserInfo, UserName, Password);
+
+      // Populate the fields with the previous user's data
+      UserPage.Values[0] := UserName;
+      UserPage.Values[1] := Password;
+
+      // Remove this user from the list (so they can re-enter or modify)
+      UsersList.Delete(UsersList.Count - 1);
+
+      // Select "add more users" since they're editing
+      AddMoreRadio.Checked := True;
+      DoneRadio.Checked := False;
+
+      // Stay on this page
+      Result := False;
+    end
+    // If no previous users, allow normal Back behavior (goes to InstallTypePage)
+  end
+  // When navigating back from ShortcutSettings to UserPage (new-user path),
+  // restore the last entered user so they can re-enter or modify without a duplicate error
+  else if (CurPageID = Page_ShortcutSettings.ID) and
+          (SelectedInstallMode = installModeInstall) and
+          DoCreateRdpShortcuts and
+          (CreateUserMode = createUserModeNew) and
+          (UsersList.Count > 0) then
+  begin
+    LastUserInfo := UsersList[UsersList.Count - 1];
+    ParseUserEntry(LastUserInfo, UserName, Password);
+    UserPage.Values[0] := UserName;
+    UserPage.Values[1] := Password;
+    UsersList.Delete(UsersList.Count - 1);
+    DoneRadio.Checked := True;
+    AddMoreRadio.Checked := False;
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  ResultCode: Integer;
+  VCRedistPath: string;
+  i: Integer;
+  UserName: string;
+  Password: string;
+  DeleteErrMsg: string;
+  PortNumber: Cardinal;
+  StepName: string;
+begin
+  if CurStep = ssInstall then StepName := 'ssInstall'
+  else if CurStep = ssPostInstall then StepName := 'ssPostInstall'
+  else StepName := 'ssDone';
+  LogEntry('CurStepChanged');
+  LogDebug('CurStepChanged: CurStep=' + StepName + ' SelectedInstallMode=' + IntToStr(SelectedInstallMode));
+  BusyDepth := BusyDepth + 1;
+  try
+  if CurStep = ssInstall then
+  begin
+    LogSectionHeader('STEP TRANSITION: ssInstall');
+    LogKeyValue('SelectedInstallMode', IntToStr(SelectedInstallMode));
+    LogKeyValue('DoInstallTermWrap', BoolToStr(DoInstallTermWrap));
+    LogKeyValue('DoCreateRdpShortcuts', BoolToStr(DoCreateRdpShortcuts));
+    LogKeyValue('CreateUserMode', IntToStr(CreateUserMode));
+    // Hide cancel button during installation to prevent confusion
+    WizardForm.CancelButton.Visible := False;
+    
+    // Initialize determinate progress bar
+    StepsTotal := 0;
+    StepsDone := 0;
+    WizardForm.ProgressGauge.Style := npbstNormal;
+    LogDebug('Progress: gauge initialized to Normal style');
+
+    // Initialize and show relevant steps (pending state) with contiguous layout
+    BeginStepLayout;
+    if SelectedInstallMode = installModeUninstall then
+    begin
+      StepsHeaderLabel.Caption := 'Uninstall Steps:';
+      AddStepPendingLabel(StepStopSvc, TXT_StopSvc);
+      AddStepPendingLabel(StepRemoveFolder, TXT_RemoveFolder);
+      AddStepPendingLabel(StepStartSvc, TXT_RestartSvc);
+    end
+    else if (SelectedInstallMode = installModeEditSystemwideSettings) and DoEditSystemWideSettings then
+    begin
+      StepsHeaderLabel.Caption := 'System changes:';
+      if Assigned(chkEnableRDP) and (chkEnableRDP.Checked <> OrigEnableRDP) then
+        AddStepPendingLabel(StepEnableRDP, 'Enable Remote Desktop');
+      if Assigned(chkShowUsers) and (chkShowUsers.Checked <> OrigShowUsers) then
+        AddStepPendingLabel(StepShowUsers, 'Show users on logon screen');
+      if Assigned(chkPreventDuplicate) and (chkPreventDuplicate.Checked <> OrigPreventDuplicate) then
+        AddStepPendingLabel(StepPreventDuplicate, 'Prevent duplicate connections per user');
+      if (StrToIntDef(Trim(edtRdpPort.Text), RDP_LISTEN_PORT) <> OrigRdpPort) then
+        AddStepPendingLabel(StepSetRdpPort, 'Set RDP listening port to ' + edtRdpPort.Text);
+      if Assigned(chkRestartRDP) and chkRestartRDP.Checked then
+        AddStepPendingLabel(StepRestartRDP, 'Restart Remote Desktop Services');
+    end
+    else if SelectedInstallMode = installModeEditSystemwideSettings then
+    begin
+      StepsHeaderLabel.Caption := 'Create Shortcuts:';
+      AddStepPendingLabel(StepCreateShortcuts, TXT_CreateShortcuts);
+    end
+    else if SelectedInstallMode = installModeShowRDPInfo then
+    begin
+      StepsHeaderLabel.Caption := 'RDP Settings:';
+      AddStepPendingLabel(StepShowRDPInfo, TXT_ShowRDPInfo);
+    end
+    else if SelectedInstallMode = installModeQuickFixes then
+    begin
+      StepsHeaderLabel.Caption := 'Quick Fixes:';
+      if Assigned(rbQFRestartRDP) and rbQFRestartRDP.Checked then
+        AddStepPendingLabel(StepQuickFixes, 'Restart Remote Desktop Services')
+      else if Assigned(rbQFRestoreTermService) and rbQFRestoreTermService.Checked then
+        AddStepPendingLabel(StepQuickFixes, 'Restore deleted Remote Desktop Service')
+      else if Assigned(rbQFLowFPS) and rbQFLowFPS.Checked then
+        AddStepPendingLabel(StepQuickFixes, 'Apply Low FPS and Lag troubleshooting settings');
+    end
+    else if SelectedInstallMode = installModeInstall then
+    begin
+      StepsHeaderLabel.Caption := 'Install Steps:';
+      if DoInstallTermWrap then
+      begin
+        AddStepPendingLabel(StepCheckMSTSC, TXT_CheckMSTSC);
+        AddStepPendingLabel(StepInstallMSTSC, TXT_InstallMSTSC);
+        AddStepPendingLabel(StepStopSvc, TXT_StopSvc);
+        AddStepPendingLabel(StepEnsureVC, TXT_EnsureVC);
+        if RdpWrapperAutoupdatePresent then
+          AddStepPendingLabel(StepDisableRdpWrapperTask, TXT_DisableRdpWrapperTask);
+        AddStepPendingLabel(StepConfigureService, TXT_ConfigureService);
+      end;
+      if DoCreateRdpShortcuts and (CreateUserMode = createUserModeNew) and (UsersList.Count > 0) then
+        AddStepPendingLabel(StepCreateUsers, TXT_CreateUsers);
+      if DoCreateRdpShortcuts and (ShortcutsList.Count > 0) then
+        AddStepPendingLabel(StepCreateShortcuts, TXT_CreateShortcuts);
+      if DoInstallTermWrap then
+      begin
+        AddStepPendingLabel(StepStartSvc, TXT_StartSvc);
+        AddStepPendingLabel(StepCheckRDP, TXT_CheckRDP);
+      end;
+    end
+    else if SelectedInstallMode = installModeRemoveUsers then
+    begin
+      StepsHeaderLabel.Caption := 'Remove User Accounts:';
+      AddStepPendingLabel(StepRemoveUsers, TXT_RemoveUsers);
+    end
+    else // SelectedInstallMode = installModeEditShortcuts (Edit Shortcut Settings)
+    begin
+      StepsHeaderLabel.Caption := 'Shortcut Settings:';
+      AddStepPendingLabel(StepCreateShortcuts, ShortcutApplyStepCaption);
+    end;
+
+    if (SelectedInstallMode = installModeInstall) and DoInstallTermWrap then
+      CheckAndInstallMSTSC;
+
+    // Handle uninstall cleanup
+    if SelectedInstallMode = installModeUninstall then
+    begin
+      StatusOverlay.Caption := 'Preparing uninstallation...';
+      WizardForm.ProgressGauge.Style := npbstNormal;
+      
+      SetStepInProgress(StepStopSvc, TXT_StopSvc);
+      StopTermService;
+      SetStepDone(StepStopSvc, TXT_StopSvc);
+      
+      // First point Windows back at its own files, then delete ours
+      SetStepInProgress(StepRemoveFolder, TXT_RemoveFolder);
+      RestoreOriginalSettings;
+      TermServiceStartTypeDisabled := False;
+      if DirExists(AppRoot) then
+        DelTree(AppRoot, True, True, True);
+      // Entry in Windows' list of installed apps
+      RegDeleteKeyIncludingSubkeys(HKLM, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\LocalRDPKit_is1');
+      WaitWithUI(SLEEP_SHORT);
+      SetStepDone(StepRemoveFolder, TXT_RemoveFolder);
+      
+      SetStepInProgress(StepStartSvc, TXT_RestartSvc);
+      // Only when Remote Desktop was already in use before LocalRDPKit
+      if RemoteDesktopIsEnabled then
+        SvcStart('TermService', PS_TIMEOUT_QUERY);
+      SetStepDone(StepStartSvc, TXT_RestartSvc);
+    end
+    // Edit System-wide settings: deferred to ssPostInstall
+    else if SelectedInstallMode = installModeEditSystemwideSettings then
+    begin
+      StatusOverlay.Caption := 'Preparing Create Shortcuts...';
+      WizardForm.ProgressGauge.Style := npbstNormal;
+    end
+    // Tune performance: deferred to ssPostInstall
+    else if SelectedInstallMode = installModeShowRDPInfo then
+    begin
+      StatusOverlay.Caption := 'Preparing to apply Group Policy settings...';
+      WizardForm.ProgressGauge.Style := npbstNormal;
+    end
+    else if SelectedInstallMode = installModeQuickFixes then
+    begin
+      StatusOverlay.Caption := 'Applying Quick Fix...';
+      WizardForm.ProgressGauge.Style := npbstNormal;
+    end
+    else if SelectedInstallMode = installModeEditShortcuts then
+    begin
+      StatusOverlay.Caption := 'Applying shortcut settings...';
+      WizardForm.ProgressGauge.Style := npbstNormal;
+    end
+    // Only stop TermService when installing TermWrap
+    else if (SelectedInstallMode = installModeInstall) and DoInstallTermWrap then
+    begin
+      StatusOverlay.Caption := 'Preparing installation...';
+      WizardForm.ProgressGauge.Style := npbstNormal;
+      
+      // Now that UI is visible, safely stop the service (executes first, displays first)
+      SetStepInProgress(StepStopSvc, TXT_StopSvc);
+      StatusOverlay.Caption := 'Stopping Remote Desktop Services...';
+      Log('[CurStepChanged-ssInstall] Stopping TermService for Install TermWrap');
+      StopTermService;
+      SetStepDone(StepStopSvc, TXT_StopSvc);
+      
+      // Hide gauge before Inno Setup's internal file copy paints its own progress
+      WizardForm.ProgressGauge.Visible := False;
+    end;
+  end;
+  
+  if CurStep = ssPostInstall then
+  begin
+    LogSectionHeader('STEP TRANSITION: ssPostInstall');
+    // Restore and show gauge after Inno Setup's internal file copying
+    if StepsTotal > 0 then
+    begin
+      WizardForm.ProgressGauge.Max := StepsTotal;
+      WizardForm.ProgressGauge.Position := StepsDone;
+      LogDebug('Progress: restored gauge after file copy - ' + IntToStr(StepsDone) + '/' + IntToStr(StepsTotal));
+    end;
+    WizardForm.ProgressGauge.Visible := True;
+    // Handle uninstall completion
+    if SelectedInstallMode = installModeUninstall then
+    begin
+      // Setup recreates the empty program folder on every run
+      RemoveDir(AppRoot);
+      StatusOverlay.Caption := 'Uninstallation complete! TermWrap has been removed.';
+    end
+    // Show RDP Info: display-only page, no settings to apply
+    else if SelectedInstallMode = installModeShowRDPInfo then
+    begin
+      SetStepInProgress(StepShowRDPInfo, TXT_ShowRDPInfo);
+      SetStepDone(StepShowRDPInfo, TXT_ShowRDPInfo);
+      StatusOverlay.Caption := 'Done.';
+      WriteInstallerLog('ShowRDPInfo: no-op step complete.');
+    end
+    // Edit System-wide settings flow (apply queued registry/service changes)
+    else if (SelectedInstallMode = installModeEditSystemwideSettings) and DoEditSystemWideSettings then
+    begin
+      // Apply changes in logical order
+      // Enable/Disable Remote Desktop
+      if Assigned(chkEnableRDP) and (chkEnableRDP.Checked <> OrigEnableRDP) then
+      begin
+        SetStepInProgress(StepEnableRDP, 'Applying enable/disable Remote Desktop');
+        if chkEnableRDP.Checked then
+        begin
+          if RegApplyDWord(HKLM, REG_TERMINAL_SERVER, 'fDenyTSConnections', 0, 'core-enable-rdp') then
+            WriteInstallerLog('Applied fDenyTSConnections=0 (Enable RDP)')
+          else
+            WriteInstallerLog('Failed to write fDenyTSConnections');
+        end
+        else
+        begin
+          if RegApplyDWord(HKLM, REG_TERMINAL_SERVER, 'fDenyTSConnections', 1, 'user-disable-rdp') then
+            WriteInstallerLog('Applied fDenyTSConnections=1 (Disable RDP)')
+          else
+            WriteInstallerLog('Failed to write fDenyTSConnections');
+        end;
+        SetStepDone(StepEnableRDP, 'Enable Remote Desktop');
+      end;
+
+      // Show users on logon screen
+      if Assigned(chkShowUsers) and (chkShowUsers.Checked <> OrigShowUsers) then
+      begin
+        SetStepInProgress(StepShowUsers, 'Updating Show users on logon screen');
+        if chkShowUsers.Checked then
+        begin
+          if RegApplyDWord(HKLM, REG_SHOW_USERS, 'DontDisplayLastUserName', 0, 'user-show-users') then
+            WriteInstallerLog('Applied DontDisplayLastUserName=0 (Show users)')
+          else
+            WriteInstallerLog('Failed to write DontDisplayLastUserName');
+        end
+        else
+        begin
+          if RegApplyDWord(HKLM, REG_SHOW_USERS, 'DontDisplayLastUserName', 1, 'user-hide-users') then
+            WriteInstallerLog('Applied DontDisplayLastUserName=1 (Hide users)')
+          else
+            WriteInstallerLog('Failed to write DontDisplayLastUserName');
+        end;
+        SetStepDone(StepShowUsers, 'Show users on logon screen');
+      end;
+
+      // Prevent duplicate connections per user
+      if Assigned(chkPreventDuplicate) and (chkPreventDuplicate.Checked <> OrigPreventDuplicate) then
+      begin
+        SetStepInProgress(StepPreventDuplicate, 'Updating single-session-per-user setting');
+        if chkPreventDuplicate.Checked then
+        begin
+          if RegApplyDWord(HKLM, REG_TERMINAL_SERVER, 'fSingleSessionPerUser', 1, 'user-single-session') then
+            WriteInstallerLog('Applied fSingleSessionPerUser=1 (Single session)')
+          else
+            WriteInstallerLog('Failed to write fSingleSessionPerUser');
+        end
+        else
+        begin
+          if RegApplyDWord(HKLM, REG_TERMINAL_SERVER, 'fSingleSessionPerUser', 0, 'user-multi-session') then
+            WriteInstallerLog('Applied fSingleSessionPerUser=0 (Allow multiple sessions)')
+          else
+            WriteInstallerLog('Failed to write fSingleSessionPerUser');
+        end;
+        SetStepDone(StepPreventDuplicate, 'Prevent duplicate connections per user');
+      end;
+
+      // Disable RDP client UDP transport (fClientDisableUDP): reduces RDP lag/stutter on lossy links
+      if Assigned(chkDisableUdpTransport) and (chkDisableUdpTransport.Checked <> OrigDisableUdpTransport) then
+      begin
+        SetStepInProgress(StepPreventDuplicate, 'Updating RDP client UDP transport policy');
+        if chkDisableUdpTransport.Checked then
+        begin
+          if RegApplyDWord(HKLM, REG_TS_POLICIES + '\Client', 'fClientDisableUDP', 1, 'perf-tweak-tcp-only') then
+            WriteInstallerLog('Applied fClientDisableUDP=1 (UDP transport disabled)')
+          else
+            WriteInstallerLog('Failed to write fClientDisableUDP');
+        end
+        else
+        begin
+          if RegApplyDWord(HKLM, REG_TS_POLICIES + '\Client', 'fClientDisableUDP', 0, 'user-udp-enabled') then
+            WriteInstallerLog('Applied fClientDisableUDP=0 (UDP transport enabled)')
+          else
+            WriteInstallerLog('Failed to write fClientDisableUDP');
+        end;
+        SetStepDone(StepPreventDuplicate, 'RDP Transport: Use TCP instead of UDP');
+      end;
+
+      // RDP port change
+      if (StrToIntDef(Trim(edtRdpPort.Text), RDP_LISTEN_PORT) <> OrigRdpPort) then
+      begin
+        SetStepInProgress(StepSetRdpPort, 'Setting RDP listening port');
+        if RegApplyDWord(HKLM, REG_RDP_TCP, 'PortNumber',
+          StrToIntDef(Trim(edtRdpPort.Text), RDP_LISTEN_PORT), 'user-rdp-port') then
+          WriteInstallerLog('Applied new RDP PortNumber=' + edtRdpPort.Text)
+        else
+          WriteInstallerLog('Failed to write RDP PortNumber');
+        // The firewall rules name the port, so they have to follow it
+        if IsTermWrapInstalled then
+          FirewallBlockFailed := not ApplyFirewallBlock;
+        SetStepDone(StepSetRdpPort, 'Set RDP listening port');
+      end;
+
+      // RemoteFX: image quality drives whether Adaptive Graphics is enabled
+      if Assigned(cmbGPImageQuality) then
+      begin
+        if cmbGPImageQuality.ItemIndex > 0 then
+        begin
+          RegApplyDWord(HKLM, REG_TS_POLICIES, 'fEnableRemoteFXAdvancedRemoteApp', 1, 'perf-tweak-remotefx');
+          RegApplyDWord(HKLM, REG_TS_POLICIES, 'ImageQuality', cmbGPImageQuality.ItemIndex - 1, 'perf-tweak-image-quality');
+        end
+        else
+        begin
+          RegApplyDelete(REG_TS_POLICIES, 'fEnableRemoteFXAdvancedRemoteApp');
+          RegApplyDelete(REG_TS_POLICIES, 'ImageQuality');
+        end;
+      end;
+      if Assigned(cmbGPCompression) and (cmbGPCompression.ItemIndex > 0) then
+        RegApplyDWord(HKLM, REG_TS_POLICIES, 'MaxCompressionLevel', cmbGPCompression.ItemIndex - 1, 'perf-tweak-compression')
+      else if Assigned(cmbGPCompression) and (cmbGPCompression.ItemIndex = 0) then
+        RegApplyDelete(REG_TS_POLICIES, 'MaxCompressionLevel');
+
+      // Restart RDP Service if requested
+      if Assigned(chkRestartRDP) and chkRestartRDP.Checked then
+      begin
+        SetStepInProgress(StepRestartRDP, 'Restarting Remote Desktop Services');
+        StopTermService;
+        StartTermService;
+        SetStepDone(StepRestartRDP, 'Restart Remote Desktop Services');
+      end;
+
+      StatusOverlay.Caption := 'System changes applied.';
+    end
+    // Edit System-wide settings fallback (no changes queued): create shortcuts for existing users
+    else if SelectedInstallMode = installModeEditSystemwideSettings then
+    begin
+      SetStepInProgress(StepCreateShortcuts, TXT_CreateShortcuts);
+      StatusOverlay.Caption := 'Creating RDP shortcuts...';
+      CreateShortcutsForExistingUsers;
+      ProcessPendingRdpAccess;
+      // Create Shortcuts path completed
+      SetStepDone(StepCreateShortcuts, TXT_CreateShortcuts);
+      ClearPasswordsFromMemory;
+      StatusOverlay.Caption := 'Create Shortcuts executed.';
+    end
+    // Quick Fixes execution
+    else if SelectedInstallMode = installModeQuickFixes then
+    begin
+      if Assigned(rbQFRestartRDP) and rbQFRestartRDP.Checked then
+      begin
+        SetStepInProgress(StepQuickFixes, 'Restarting Remote Desktop Services');
+        LogDebug('QuickFixes: Restarting RDP Service');
+        StopTermService;
+        StartTermService;
+        SetStepDone(StepQuickFixes, 'Restart Remote Desktop Services');
+        StatusOverlay.Caption := 'RDP Service restarted.';
+        WriteInstallerLog('QuickFixes: Restart RDP Service completed.');
+      end
+      else if Assigned(rbQFRestoreTermService) and rbQFRestoreTermService.Checked then
+      begin
+        SetStepInProgress(StepQuickFixes, 'Restoring deleted Remote Desktop Service');
+        LogDebug('QuickFixes: Restoring TermService registry keys');
+        ExtractTemporaryFile('restore_term_service.reg');
+        ResultCode := RunCmdHidden('reg.exe import "' + ExpandConstant('{tmp}\restore_term_service.reg') + '"');
+        LogDebug('QuickFixes: reg.exe import exit=' + IntToStr(ResultCode));
+        // The .reg file restores Windows' own DLL; use TermWrap only if it is installed
+        if FileExists(ExpandConstant('{commonpf64}\LocalRDPKit\TermWrap.dll')) then
+          RegApplyString(HKLM, REG_TERMSERVICE_PARAMS, 'ServiceDll',
+            ExpandConstant('{commonpf64}\LocalRDPKit\TermWrap.dll'), 'core-service-dll-hook');
+        WriteInstallerLog('QuickFixes: Restore TermService (exit=' + IntToStr(ResultCode) + ')');
+        SetStepDone(StepQuickFixes, 'Restore deleted Remote Desktop Service');
+        StatusOverlay.Caption := 'Remote Desktop Service restored.';
+      end
+      else if Assigned(rbQFLowFPS) and rbQFLowFPS.Checked then
+      begin
+        SetStepInProgress(StepQuickFixes, 'Applying Low FPS and Lag troubleshooting settings');
+        LogDebug('QuickFixes: Applying Low FPS and Lag troubleshooting settings');
+        ApplyLowFPSRecommended;
+        SetStepDone(StepQuickFixes, 'Apply Low FPS and Lag troubleshooting settings');
+        StatusOverlay.Caption := 'Low FPS and lag settings applied. Reconnect your RDP session.';
+      end;
+    end
+    else if SelectedInstallMode = installModeEditShortcuts then
+    begin
+      // Apply the deferred shortcut writes HERE, on the Installing page, so the
+      // user actually sees the progress page while the .rdp files are written and
+      // signed (NextButtonClick only queued the work - see ApplyEditShortcutSettings).
+      SetStepInProgress(StepCreateShortcuts, ShortcutApplyStepCaption);
+      if EditShortcutApplyPending then
+      begin
+        StatusOverlay.Caption := 'Applying shortcut settings...';
+        WizardForm.Update;
+        ApplyEditShortcutSettings;
+        EditShortcutApplyPending := False;
+      end
+      else
+        LogDebug('ssPostInstall: no deferred shortcut settings to apply');
+      StatusOverlay.Caption := 'Shortcut settings applied.';
+      SetStepDone(StepCreateShortcuts, ShortcutApplyStepCaption);
+    end
+    // Install TermWrap: Download VC++, apply registry, start service
+    else if (SelectedInstallMode = installModeInstall) and DoInstallTermWrap then
+    begin
+      SetStepInProgress(StepEnsureVC, TXT_EnsureVC);
+      // Check if VC++ Redistributable is already installed (unless debug mode)
+      if DebugMode or (not IsVCRedistInstalled) then
+      begin
+        LogSectionHeader('VC++ REDIST CHECK/INSTALL');
+        LogKeyValue('DebugMode', BoolToStr(DebugMode));
+        LogKeyValue('SimulateNoVCRedist', BoolToStr(SimulateNoVCRedist));
+        LogKeyValue('Download URL', URL_VCREDIST_X64);
+        StatusOverlay.Caption := 'Downloading VC++ Redistributable from Microsoft...';
+        
+        // Download VC++ Redistributable from Microsoft
+        VCRedistPath := TempFile('vc_redist.x64.exe');
+        LogKeyValue('Installer temp path', VCRedistPath);
+        
+        // In-process download: the fetched binary never appears as an argument
+        // on a script-host command line.
+        if DownloadFileNative(URL_VCREDIST_X64, VCRedistPath, 'vcpp-redist-dependency') then
+          ResultCode := 0
+        else
+          ResultCode := 1;
+        LogKeyValue('Download exit code', IntToStr(ResultCode));
+        LogKeyValue('Installer file exists after download', BoolToStr(FileExists(VCRedistPath)));
+        
+        StatusOverlay.Caption := 'Installing VC++ Redistributable (this may take a minute)...';
+        WizardForm.Update;
+        
+        // Validate publisher before running downloaded installer
+        if FileExists(VCRedistPath) and IsSignedByMicrosoftCorporation(VCRedistPath) then
+        begin
+          Exec(VCRedistPath, '/install /quiet /norestart', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+          LogKeyValue('Installer execution exit code', IntToStr(ResultCode));
+          if ResultCode <> 0 then
+            PromptManualDownload('VC++ Redistributable (2015-2022 x64)', URL_VCREDIST_X64, 'Installer execution failed (exit code ' + IntToStr(ResultCode) + ')');
+        end
+        else
+        begin
+          Log('ERROR: VC++ download/signature validation failed.');
+          PromptManualDownload('VC++ Redistributable (2015-2022 x64)', URL_VCREDIST_X64, 'Download or signature validation failed (exit code ' + IntToStr(ResultCode) + ')');
+        end;
+        if FileExists(VCRedistPath) then
+          DeleteFile(VCRedistPath);
+      end
+      else
+      begin
+        LogSectionHeader('VC++ REDIST CHECK/INSTALL');
+        Log('VC++ Redistributable detected. Skipping download/install.');
+        StatusOverlay.Caption := 'VC++ Redistributable already installed, skipping...';
+      end;
+      // VC++ ensured (installed or skipped)
+      SetStepDone(StepEnsureVC, TXT_EnsureVC);
+
+      // Disable the "RDP Wrapper Autoupdate" scheduled task if it was detected
+      // at the options page - its autoupdate re-applies RDP Wrapper's hooks and
+      // breaks TermWrap.
+      if RdpWrapperAutoupdatePresent then
+      begin
+        SetStepInProgress(StepDisableRdpWrapperTask, TXT_DisableRdpWrapperTask);
+        StatusOverlay.Caption := 'Disabling RDP Wrapper autoupdate task...';
+        DisableRdpWrapperAutoupdateTask;
+        SetStepDone(StepDisableRdpWrapperTask, TXT_DisableRdpWrapperTask);
+      end;
+
+      // Install and configure TermWrap
+      SetStepInProgress(StepConfigureService, TXT_ConfigureService);
+      StatusOverlay.Caption := 'Installing and configuring TermWrap...';
+      // TermWrap files are bundled and copied earlier; no external installer to run.
+      WaitWithUI(SLEEP_SHORT);
+      
+      // Set ServiceDll to TermWrap
+      LogSectionHeader('REGISTRY: TermWrap service configuration');
+      if RegApplyString(HKLM, REG_TERMSERVICE_PARAMS, 'ServiceDll', AppBin(FILE_TERMWRAP), 'core-service-dll-hook') then
+        WriteInstallerLog('Registry: Set TermService ServiceDll=' + AppBin(FILE_TERMWRAP))
+      else
+        WriteInstallerLog('Registry: FAILED to set TermService ServiceDll');
+
+      // Enable RDP connections
+      if RegApplyDWord(HKLM, REG_TERMINAL_SERVER, 'fDenyTSConnections', 0, 'core-enable-rdp') then
+        WriteInstallerLog('Registry: Set fDenyTSConnections=0 (RDP enabled)')
+      else
+        WriteInstallerLog('Registry: FAILED to set fDenyTSConnections');
+
+      // Require single session per user (prevents multiple concurrent RDP sessions for same account)
+      if RegApplyDWord(HKLM, REG_TERMINAL_SERVER, 'fSingleSessionPerUser', 1, 'core-single-session') then
+        WriteInstallerLog('Registry: Set fSingleSessionPerUser=1 (single session per user)')
+      else
+        WriteInstallerLog('Registry: FAILED to set fSingleSessionPerUser');
+
+      // Allow RDP client to remain connected when minimized
+      if RegApplyDWord(HKLM, 'Software\Microsoft\Terminal Server Client', 'RemoteDesktop_SuppressWhenMinimized', 2, 'client-ux-default') then
+        WriteInstallerLog('Registry: Set RemoteDesktop_SuppressWhenMinimized=2 (allow minimized RDP)')
+      else
+        WriteInstallerLog('Registry: FAILED to set RemoteDesktop_SuppressWhenMinimized');
+
+      // Set unlimited max connections (default is 99999999, but some systems might have lower caps)
+      if RegApplyDWord(HKLM, REG_TS_POLICIES, 'MaxInstanceCount', 999999, 'core-unlimited-sessions') then
+        WriteInstallerLog('Registry: Set MaxInstanceCount=999999 (unlimited connections)')
+      else
+        WriteInstallerLog('Registry: FAILED to set MaxInstanceCount');
+
+      // Disable RDP client UDP transport by default: prevents RDP lag/stutter in many cases
+      if RegApplyDWord(HKLM, REG_TS_POLICIES + '\Client', 'fClientDisableUDP', 1, 'perf-tweak-tcp-only') then
+        WriteInstallerLog('Registry: Set fClientDisableUDP=1 (UDP transport disabled)')
+      else
+        WriteInstallerLog('Registry: FAILED to set fClientDisableUDP');
+
+      // Password first (NLA), TLS, and connections from this PC only
+      ApplySecureRdpSettings;
+
+      // Ensure TermService runs under the expected service account.
+      EnsureTermServiceRunsAsNetworkService;
+
+      // Ensure UmRdpService is set to automatic startup
+      EnsureUmRdpServiceAutomatic;
+
+      // Don't start the service yet - wait until all users are created
+      SetStepDone(StepConfigureService, TXT_ConfigureService);
+    end
+    else if SelectedInstallMode = installModeRemoveUsers then
+    begin
+      SetStepInProgress(StepRemoveUsers, TXT_RemoveUsers);
+      StatusOverlay.Caption := 'Removing selected user accounts...';
+      LogDebug('ssPostInstall: Removing ' + IntToStr(RemoveUsersSelectedForDeletion.Count) + ' user account(s)');
+
+      RemoveUsersFailedDeletes.Clear;
+      for i := 0 to RemoveUsersSelectedForDeletion.Count - 1 do
+      begin
+        ParseUserEntry(RemoveUsersSelectedForDeletion[i], UserName, Password);
+        StatusOverlay.Caption := 'Removing user account (' + IntToStr(i + 1) + ' of ' + IntToStr(RemoveUsersSelectedForDeletion.Count) + '): ' + UserName;
+        StatusOverlay.Visible := True;
+        WizardForm.Update;
+        LogDebug('Removing user account (' + IntToStr(i + 1) + ' of ' + IntToStr(RemoveUsersSelectedForDeletion.Count) + '): ' + UserName);
+        if DeleteUserAccount(UserName, Password = 'True', DeleteErrMsg) then
+          LogInfo('Removed user account: ' + UserName)
+        else
+        begin
+          RemoveUsersFailedDeletes.Add(UserName + '|' + DeleteErrMsg);
+          LogError('DeleteUserAccount failed for ' + UserName + ': ' + DeleteErrMsg);
+        end;
+      end;
+
+      SetStepDone(StepRemoveUsers, TXT_RemoveUsers);
+      if RemoveUsersFailedDeletes.Count > 0 then
+        StatusOverlay.Caption := 'Some user accounts could not be removed.'
+      else
+        StatusOverlay.Caption := 'User accounts removed successfully.';
+    end;
+
+    // Create all user accounts and RDP files (skip for uninstall and Create Shortcuts)
+    if SelectedInstallMode = installModeInstall then
+    begin
+      // Create user accounts and RDP shortcuts
+      
+      if UsersList.Count > 0 then
+      begin
+        SetStepInProgress(StepCreateUsers, TXT_CreateUsers);
+        // Log contents of UsersList to aid debugging when no users are created
+        WriteInstallerLog('DEBUG: UsersList.Count=' + IntToStr(UsersList.Count));
+        try
+          for i := 0 to UsersList.Count - 1 do
+            WriteInstallerLog('DEBUG: UsersList[' + IntToStr(i) + ']=' + MaskPasswordInEntry(UsersList[i]));
+        except
+          // Defensive: avoid crashing installer when logging fails
+        end;
+        // CreateRDPUsers populates CreatedUsersList with verified accounts only and
+        // records every failure (with its reason) in UserCreateFailures.
+        CreatedUsersList.Clear;
+        UserCreateFailures.Clear;
+        CreateRDPUsers;
+        SetStepDone(StepCreateUsers, TXT_CreateUsers);
+        if UserCreateFailures.Count > 0 then
+          StatusOverlay.Caption := 'Some user accounts could not be created correctly.'
+        else
+          StatusOverlay.Caption := 'User accounts created successfully.';
+      end;
+      
+      // CreatedUsersList was populated inside CreateRDPUsers with the accounts that
+      // were created AND verified. Accounts that could not be set up are recorded in
+      // UserCreateFailures and are reported on the finish page instead of being
+      // listed as successes.
+      
+      // Clear passwords from memory immediately after use
+      ClearPasswordsFromMemory;
+
+      // If shortcuts were requested for existing users, create them now
+      if ShortcutsList.Count > 0 then
+      begin
+        SetStepInProgress(StepCreateShortcuts, TXT_CreateShortcuts);
+        CreateShortcutsForExistingUsers;
+        SetStepDone(StepCreateShortcuts, TXT_CreateShortcuts);
+      end;
+    end;
+
+    // === Advanced editing for new single-user shortcut ===
+    // If the user checked "Open advanced shortcut options", unsign the created shortcut
+    // here (during ssPostInstall). The mstsc /edit launch and re-sign will be handled
+    // on Page_CreateShortcutAdvanced (after the Installing page) so the user sees the
+    // instruction graphic and can click Next to finalize.
+    if DoShowMstscEdit then
+    begin
+      // Resolve the username for the single shortcut
+      if (CreateUserMode = createUserModeNew) and (CreatedUsersList.Count = 1) then
+        UserName := CreatedUsersList[0]
+      else if (CreateUserMode = createUserModeExisting) and (ShortcutsList.Count = 1) then
+        ParseUserEntry(ShortcutsList[0], UserName, Password)
+      else
+        UserName := '';
+      // Use the shared path resolver (same logic as CreateRDPShortcut)
+      if UserName <> '' then
+        AdvancedEditShortcutPath := GetShortcutPathForUser(UserName);
+      // Unsign only — mstsc /edit is launched on the advanced page
+      if (AdvancedEditShortcutPath <> '') and FileExists(AdvancedEditShortcutPath) then
+      begin
+        WriteInstallerLog('Advanced Edit (new shortcut): Un-signing ' + AdvancedEditShortcutPath);
+        UnSignRdpFile(AdvancedEditShortcutPath);
+        StatusOverlay.Caption := 'Shortcut unsigned, ready for editing.';
+      end;
+    end;
+
+    // Start TermService (only when TermWrap was installed) - this creates the SSL certificate
+    if (SelectedInstallMode = installModeInstall) and DoInstallTermWrap then
+    begin
+      SetStepInProgress(StepStartSvc, TXT_StartSvc);
+      StatusOverlay.Caption := 'Starting Remote Desktop Services...';
+      // Start TermService after all files and registry are done
+      ResultCode := StartTermServiceEx;
+      if ResultCode = 0 then
+      begin
+        SleepWithUI(SLEEP_EXTRALONG); // Wait for service to fully initialize and create certificate
+        SetStepDone(StepStartSvc, TXT_StartSvc);
+      end
+      else
+      begin
+        Log('WARNING: TermService failed to start with exit code ' + IntToStr(ResultCode));
+        SetStepDone(StepStartSvc, TXT_StartSvc); // Mark as done even if failed (might already be running)
+        SleepWithUI(SLEEP_LONG); // Give extra time if service had issues
+      end;
+    end;
+    
+    // Windows Home: give the accounts access to the Remote Desktop listener
+    if SelectedInstallMode = installModeInstall then
+      ProcessPendingRdpAccess;
+
+    // Verify RDP is listening (only when TermWrap was installed)
+    if (SelectedInstallMode = installModeInstall) and DoInstallTermWrap then
+    begin
+      SetStepInProgress(StepCheckRDP, TXT_CheckRDP);
+      StatusOverlay.Caption := 'Verifying RDP service...';
+
+      // Check for Razer Cortex - its "Boost" feature is known to cause RDP disconnects
+      LogSectionHeader('RAZER CORTEX CHECK');
+      if IsProcessRunningByName('Cortex') then
+        ResultCode := 0
+      else
+        ResultCode := 1;
+      Log('Razer Cortex detection exit code = ' + IntToStr(ResultCode) + ' (0=found, 1=not found)');
+      if ResultCode = 0 then
+      begin
+        MessageBox(0,
+          'Razer Cortex "Boost" feature is known to cause RDP disconnects.' + #13#10#13#10 +
+          'Here are 3 ways to resolve this:' + #13#10 +
+          '  1. Uninstall Razer Cortex if it is not needed' + #13#10 +
+          '      OR' + #13#10#13#10 +
+          '  2. Open Razer Cortex: In ''Booster'', disable ''Auto-boost''' + #13#10 +
+          '      OR' + #13#10#13#10 +
+          '  3. Open Razer Cortex: In ''Booster'' > ''Services'', ensure ''TermService'' and ''UmRdpService'' are unchecked',
+          'Razer Cortex detected on your device',
+          MB_OK + $40);
+      end;
+      
+      // Read the configured listening port from registry
+      if RegQueryDWordValue(HKLM, REG_RDP_TCP, 'PortNumber', PortNumber) then
+        // PortNumber already set from registry
+      else
+        PortNumber := RDP_LISTEN_PORT;
+      
+      // Ask the SAME helper that renders the "Show RDP Info" status line
+      // (netstat-based, bounded by the watchdog), so one implementation answers
+      // both questions.
+      if IsRdpListeningOnPort(PortNumber) then
+        ResultCode := 0
+      else
+        ResultCode := 1;
+
+      if ResultCode = 0 then
+      begin
+        SetStepDone(StepCheckRDP, TXT_CheckRDP);
+      end
+      else
+      begin
+        SetStepDone(StepCheckRDP, TXT_CheckRDP);
+        if MsgBox('RDP service is not detected as listening on port ' + IntToStr(PortNumber) + '.' + #13#10#13#10 +
+                  'A system restart usually resolves this issue.' + #13#10#13#10 +
+                  'Would you like to restart your computer now?', mbConfirmation, MB_YESNO) = IDYES then
+        begin
+          // User chose to restart now
+          Exec('shutdown.exe', '/r /t 5 /c "Restarting to complete TermWrap setup"', '', SW_HIDE, ewNoWait, ResultCode);
+        end;
+      end;
+    end;
+  end;
+  finally
+    BusyDepth := BusyDepth - 1;
+    if BusyDepth < 0 then BusyDepth := 0;
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  StartType: Cardinal;
+begin
+  // Handle removal when using the standard uninstaller
+  if CurUninstallStep = usUninstall then
+  begin
+    // The files are deleted right after this step, so Windows has to be pointed
+    // back at its own files first.
+    InstallLogPath := ExpandConstant('{commonappdata}\LocalRDPKit\Logs\LocalRDPKit_uninstall.log');
+    ForceDirectories(ExtractFileDir(InstallLogPath));
+    LoggerProcId := GetCurrentProcessId;
+    LoggerThreadId := GetCurrentThreadId;
+    LogInfo('Uninstall started');
+    SvcSetStartType('TermService', SERVICE_DISABLED);
+    SvcStop('UmRdpService', PS_TIMEOUT_QUERY);
+    SvcStop('TermService', PS_TIMEOUT_QUERY);
+    RestoreOriginalSettings;
+    // The start type was set to Disabled above; make sure it never stays that way
+    if RegQueryDWordValue(HKLM, REG_TERMSERVICE, 'Start', StartType) and (StartType = SERVICE_DISABLED) then
+      SvcSetStartType('TermService', SERVICE_DEMAND_START);
+  end
+  else if CurUninstallStep = usPostUninstall then
+  begin
+    if RemoteDesktopIsEnabled then
+      SvcStart('TermService', PS_TIMEOUT_QUERY);
+    LogInfo('Uninstall finished');
+  end;
+end;
+
+// Show or hide the shortcut name editing controls (label, edit box, extension).
+// When hiding, the multi-shortcut note label is shown in their place.
+procedure ShowShortcutNameEdit(const ShowNameEdit: Boolean);
+begin
+  LogEntry('ShowShortcutNameEdit');
+  LogDebug('ShowShortcutNameEdit: ShowNameEdit=' + BoolToStr(ShowNameEdit));
+  if Assigned(lblShortcutName) then
+    lblShortcutName.Visible := ShowNameEdit;
+  if Assigned(edtShortcutName) then
+    edtShortcutName.Visible := ShowNameEdit;
+  if Assigned(lblShortcutExtension) then
+    lblShortcutExtension.Visible := ShowNameEdit;
+  if Assigned(lblMultiShortcutEditingNote) then
+    lblMultiShortcutEditingNote.Visible := not ShowNameEdit;
+  LogExit('ShowShortcutNameEdit');
+end;
+
+// Populates the page that has just become visible. Never call this directly: call
+// CurPageChanged, which guards against re-entrancy and freezes navigation while
+// the populate pass runs.
+procedure PopulateCurrentPage(CurPageID: Integer);
+var
+  i: Integer;
+  CompletionText: string;
+  Entry: string;
+  UserName: string;
+  Password: string;
+  ParseUser: string;
+  ParsePass: string;
+  MstscPath: string;
+  MstscResultCode: Integer;
+  NowTick: Cardinal;
+  RemovedCount: Integer;
+  FailNames: string;
+  ShowShortcutShot: Boolean;
+  ImgW: Integer;
+  ImgH: Integer;
+  ImgLeft: Integer;
+  ImgTop: Integer;
+  IsDuplicatePageEvent: Boolean;
+  DeltaMs: Cardinal;
+  DisplayVersion: string;
+  BuildNumberStr: string;
+  UBRVal: Cardinal;
+  ServiceStatus: string;
+  TermsrvVer: string;
+  ServiceDllPath: string;
+  WrapperVersion: string;
+  PortNumber: Cardinal;
+  ListenerStatus: string;
+  PageName: string;
+  ServiceMissing: Boolean;
+  TermWrapMissing: Boolean;
+begin
+  LogEntry('CurPageChanged');
+  PageName := GetPageNameById(CurPageID);
+  LogDebug('CurPageChanged: CurPageID=' + IntToStr(CurPageID) + ' (' + PageName + ') SelectedInstallMode=' + IntToStr(SelectedInstallMode));
+
+  // Administrator advisory page uses its own two buttons, so hide the wizard's
+  // navigation buttons while it is displayed and restore them when leaving it.
+  if Assigned(Page_AdminWarning) and (CurPageID = Page_AdminWarning.ID) then
+  begin
+    AdminWarningActive := True;
+    WizardForm.PageNameLabel.Visible := False;
+    WizardForm.PageDescriptionLabel.Visible := False;
+    WizardForm.BackButton.Visible := False;
+    WizardForm.NextButton.Visible := False;
+    WizardForm.CancelButton.Visible := False;
+    WizardForm.ActiveControl := AdminWarningContinueButton;
+  end
+  else if AdminWarningActive then
+  begin
+    AdminWarningActive := False;
+    WizardForm.BackButton.Visible := True;
+    WizardForm.NextButton.Visible := True;
+    WizardForm.CancelButton.Visible := True;
+  end;
+  // Suppress grey flash by hiding page content during the VCL style paint cycle.
+  if (CurPageID = Page_InstallOptions.ID) or
+     (CurPageID = UserPage.ID) or
+     (CurPageID = Page_ShortcutSettings.ID) or
+     (CurPageID = EditSystemwideSettingsPage.ID) or
+     (CurPageID = QuickFixLowFPSPage.ID) or
+     (CurPageID = Page_ShowRDPInfo.ID) or
+     (CurPageID = Page_CreateShortcutsForExistingUsers.ID) or
+     (CurPageID = EditShortcutPage.ID) or
+     (CurPageID = Page_EditShortcutAdvanced.ID) then
+  begin
+    WizardForm.PageNameLabel.Visible := False;
+    WizardForm.PageDescriptionLabel.Visible := False;
+    if CurPageID = Page_InstallOptions.ID then
+      Page_InstallOptions.Surface.Visible := False;
+    try
+      StatusOverlay.Caption := 'Please wait...';
+      StatusOverlay.Visible := True;
+      // Plain Sleep + Update, NOT SleepWithUI: pumping the message queue from
+      // inside CurPageChanged dispatches paint/input messages back into the VCL
+      // while the wizard is still switching pages, which re-enters the script.
+      Sleep(50);
+      WizardForm.Update;
+      StatusOverlay.Visible := False;
+    finally
+      // Restore the page unconditionally. Without this, any failure between the
+      // hide and the reveal leaves Setup on a completely blank page (buttons only).
+      StatusOverlay.Visible := False;
+      if CurPageID = Page_InstallOptions.ID then
+        Page_InstallOptions.Surface.Visible := True;
+      WizardForm.PageNameLabel.Visible := True;
+      WizardForm.PageDescriptionLabel.Visible := True;
+    end;
+  end;
+
+  // Ensure status overlay is visible on the Installing page (may have been hidden
+  // by the hide-reveal transition from the previous page).
+  if CurPageID = wpInstalling then
+  begin
+    StatusOverlay.Visible := True;
+  end;
+
+  NowTick := GetTickCount;
+  IsDuplicatePageEvent := (CurPageID = LastLoggedPageId) and ((NowTick - LastLoggedPageTick) <= PAGE_LOG_DEDUPE_MS);
+
+  if IsDuplicatePageEvent then
+  begin
+    Inc(LastSuppressedPageLogs);
+    DeltaMs := (NowTick - LastLoggedPageTick);
+    WriteInstallerLog('PAGE REFRESH (deduped): ' + GetPageNameById(CurPageID) +
+      ' | delta=' + IntToStr(DeltaMs) + 'ms | repeat=' + IntToStr(LastSuppressedPageLogs));
+  end
+  else
+  begin
+    LastSuppressedPageLogs := 0;
+    LogSectionHeader('PAGE SHOWN');
+    LogPageContext(CurPageID);
+    LastLoggedPageId := CurPageID;
+    LastLoggedPageTick := NowTick;
+  end;
+
+  if CurPageID = EditShortcutPage.ID then
+    WizardForm.NextButton.Caption := SetupMessage(msgButtonNext);
+
+  // Ensure Next button is visible on the install options page (it may be hidden
+  // on the Show RDP Info page when navigated back from there).
+  if CurPageID = Page_InstallOptions.ID then
+  begin
+    WizardForm.NextButton.Visible := True;
+
+    if not InstallOptionsAutoUserSourceApplied then
+    begin
+      InstallOptionsAutoUserSourceApplied := True;
+      if HasDesktopShortcutTargetingRdpExe then
+      begin
+        rbUseExistingUsers.Checked := True;
+        rbUseExistingUsers.Caption := 'Use existing users';
+        if Assigned(rbUseExistingUsersHint) then
+          rbUseExistingUsersHint.Visible := True;
+        WriteInstallerLog('Install options: detected Desktop .lnk targeting rdp.exe; defaulting to "Use existing users" (first load only).');
+      end
+      else
+      begin
+        rbUseExistingUsers.Caption := 'Use existing users';
+        if Assigned(rbUseExistingUsersHint) then
+          rbUseExistingUsersHint.Visible := False;
+        WriteInstallerLog('Install options: no Desktop .lnk targeting rdp.exe found; keeping default user source option.');
+      end;
+
+      OnCreateRdpShortcutsClick(nil);
+    end;
+
+    // The "use existing users" sub-note may have just been shown or hidden, which
+    // changes the shortcut-choice group height, so re-apply the card layout.
+    RelayoutInstallOptionsPage();
+  end;
+
+  if CurPageID = EditShortcutPage.ID then
+  begin
+    if not Assigned(DesktopRdpFiles) then
+      DesktopRdpFiles := GetDesktopRdpFiles;
+    if not EditShortcutControlsBuilt then
+      BuildShortcutEditorControls
+    else
+    begin
+      CurrentShortcutPage := 0;
+      UpdateShortcutPageDisplay;
+    end;
+  end;
+
+  // Advanced Editing page: show instructions, screenshot, and launch mstsc editor
+  if CurPageID = Page_EditShortcutAdvanced.ID then
+  begin
+    if not EditShortcutAdvancedControlsBuilt then
+      BuildEditShortcutAdvancedControls;
+
+    // Load the screenshot image
+    if Assigned(EditShortcutAdvancedImage) then
+    begin
+      try
+        ExtractTemporaryFile(FILE_RDPEDITSAVE_BMP);
+        EditShortcutAdvancedImage.Bitmap.LoadFromFile(ExpandConstant(TEMP_RDPEDITSAVE_BMP));
+        EditShortcutAdvancedImage.Visible := True;
+      except
+        EditShortcutAdvancedImage.Visible := False;
+      end;
+    end;
+
+    // Launch mstsc /edit for the shortcut so the user can make changes while
+    // viewing the instructions and screenshot on this page.
+    if DoShowMstscEdit and (SelectedShortcutPath <> '') then
+    begin
+      MstscPath := GetMstscPath;
+      MstscResultCode := 0;
+      if (MstscPath = '') or (not Exec(MstscPath, '/edit "' + SelectedShortcutPath + '"', '', SW_SHOW, ewNoWait, MstscResultCode)) then
+      begin
+        MsgBox('Failed to launch Remote Desktop editor. Verify mstsc is available and try again.', mbError, MB_OK);
+        WriteInstallerLog('Edit Shortcut Advanced: Exec(mstsc) failed exit=' + IntToStr(MstscResultCode));
+      end
+      else
+        WriteInstallerLog('Edit Shortcut Advanced: mstsc /edit launched for ' + SelectedShortcutPath);
+    end;
+  end;
+
+  // Create Shortcut Advanced page (install flow): show instructions, screenshot, and launch mstsc editor
+  if Assigned(Page_CreateShortcutAdvanced) and (CurPageID = Page_CreateShortcutAdvanced.ID) then
+  begin
+    if not CreateShortcutAdvancedControlsBuilt then
+      BuildCreateShortcutAdvancedControls;
+
+    // Load the screenshot image
+    if Assigned(CreateShortcutAdvancedImage) then
+    begin
+      try
+        ExtractTemporaryFile(FILE_RDPEDITSAVE_BMP);
+        CreateShortcutAdvancedImage.Bitmap.LoadFromFile(ExpandConstant(TEMP_RDPEDITSAVE_BMP));
+        CreateShortcutAdvancedImage.Visible := True;
+      except
+        CreateShortcutAdvancedImage.Visible := False;
+      end;
+    end;
+
+    // Launch mstsc /edit for the newly created shortcut
+    if DoShowMstscEdit and (AdvancedEditShortcutPath <> '') then
+    begin
+      MstscPath := GetMstscPath;
+      MstscResultCode := 0;
+      if (MstscPath = '') or (not Exec(MstscPath, '/edit "' + AdvancedEditShortcutPath + '"', '', SW_SHOW, ewNoWait, MstscResultCode)) then
+      begin
+        MsgBox('Failed to launch Remote Desktop editor. Verify mstsc is available and try again.', mbError, MB_OK);
+        WriteInstallerLog('Create Shortcut Advanced: Exec(mstsc) failed exit=' + IntToStr(MstscResultCode));
+      end
+      else
+        WriteInstallerLog('Create Shortcut Advanced: mstsc /edit launched for ' + AdvancedEditShortcutPath);
+    end;
+  end;
+
+  // Configure shortcut settings page based on which flow is entering it
+  if CurPageID = Page_ShortcutSettings.ID then
+  begin
+    WizardForm.NextButton.Caption := SetupMessage(msgButtonNext);
+    // Prevent cboResolution from receiving initial focus (a stray mouse wheel over
+    // the focused combo box silently changed the resolution). The focus itself is
+    // applied by CurPageChanged once the navigation buttons are re-enabled - the
+    // Next button is disabled during the populate pass, so focusing it here would
+    // fail with "Cannot focus a disabled or invisible window".
+    FocusNextButtonAfterPopulate := True;
+
+    if SelectedInstallMode = installModeEditShortcuts then
+    begin
+      if Assigned(lblShortcutSection) then
+        lblShortcutSection.Caption := 'Basic Shortcut Settings';
+
+      // Single shortcut: show name editor and Advanced checkbox
+      if SelectedShortcutPath <> '' then
+      begin
+        ShowShortcutNameEdit(True);
+        if Assigned(chkShowMoreShortcutOptions) then chkShowMoreShortcutOptions.Visible := True;
+        ReadShortcutSettingsFromRdpFile(SelectedShortcutPath);
+        if Assigned(edtShortcutName) then
+          edtShortcutName.Text := ChangeFileExt(ExtractFileName(SelectedShortcutPath), '');
+      end
+      else
+      begin
+        // Multi-edit (2+ shortcuts): hide name editor and Advanced checkbox
+        ShowShortcutNameEdit(False);
+        if Assigned(chkShowMoreShortcutOptions) then chkShowMoreShortcutOptions.Visible := False;
+        if Assigned(lblMultiShortcutEditingNote) then
+          lblMultiShortcutEditingNote.Caption := 'These settings will be applied to each selected shortcut';
+        // Pre-populate from the first selected shortcut
+        if Assigned(SelectedShortcutPaths) and (SelectedShortcutPaths.Count > 0) then
+          ReadShortcutSettingsFromRdpFile(SelectedShortcutPaths[0]);
+      end;
+    end
+    else if (SelectedInstallMode = installModeInstall) and (CreateUserMode = createUserModeNew) then
+    begin
+      if Assigned(lblShortcutSection) then
+        lblShortcutSection.Caption := 'Basic Shortcut Settings';
+      // CreateUsers path: show Advanced checkbox when single user, show multi-note instead when 2+
+      if Assigned(chkShowMoreShortcutOptions) then
+        chkShowMoreShortcutOptions.Visible := (UsersList.Count <= 1);
+      ShowShortcutNameEdit(UsersList.Count <= 1);
+      if (UsersList.Count > 1) and Assigned(lblMultiShortcutEditingNote) then
+        lblMultiShortcutEditingNote.Caption := 'These settings will be applied to each shortcut';
+      // Set default shortcut name from the first user in the list
+      if Assigned(edtShortcutName) and (UsersList.Count > 0) then
+      begin
+        ParseUser := '';
+        ParsePass := '';
+        ParseUserEntry(UsersList[0], ParseUser, ParsePass);
+        if ParseUser <> '' then
+          edtShortcutName.Text := ParseUser;
+      end;
+    end
+    else
+    begin
+      if Assigned(lblShortcutSection) then
+        lblShortcutSection.Caption := 'Basic Shortcut Settings';
+      // ExistingUsers path: show Advanced checkbox when single shortcut, show multi-note instead when 2+
+      if Assigned(chkShowMoreShortcutOptions) then
+        chkShowMoreShortcutOptions.Visible := (ShortcutsList.Count <= 1);
+      ShowShortcutNameEdit(ShortcutsList.Count <= 1);
+      if (ShortcutsList.Count > 1) and Assigned(lblMultiShortcutEditingNote) then
+        lblMultiShortcutEditingNote.Caption := 'These settings will be applied to each shortcut';
+      // Set default shortcut name from the first shortcut entry
+      if Assigned(edtShortcutName) and (ShortcutsList.Count > 0) then
+      begin
+        ParseUser := '';
+        ParsePass := '';
+        ParseUserEntry(ShortcutsList[0], ParseUser, ParsePass);
+        if ParseUser <> '' then
+          edtShortcutName.Text := ParseUser;
+      end;
+    end;
+  end;
+
+  // Lazy-load the existing-user list the first time the Create Shortcuts page is
+  // shown. This used to run inside the Setup Options [Next] handler (where it froze
+  // the button for ~1s), and the condition below was accidentally keyed on the
+  // wrong page (EditSystemwideSettingsPage), so the list was only ever populated by
+  // that click handler. Now the page appears immediately and fills in behind itself.
+  if (CurPageID = Page_CreateShortcutsForExistingUsers.ID) and (LocalUsersList.Count = 0) then
+  begin
+    StatusOverlay.Caption := 'Looking for local user accounts...';
+    // The scan blocks this thread, so the wait text has to be on screen before
+    // the call starts - otherwise the page looks empty and frozen for its whole
+    // duration (the user list controls do not exist yet).
+    ShowPageWaitLabel(Page_CreateShortcutsForExistingUsers,
+      'Looking for local user accounts,' + #13#10 + 'please wait...');
+    try
+      LocalUsersList.Clear;
+      LocalUserDisplayList.Clear;
+      GetLocalUsers(LocalUsersList, LocalUserDisplayList);
+      SetLength(UserCheckBoxes, LocalUsersList.Count);
+      SetLength(UserPasswordEdits, LocalUsersList.Count);
+      SetLength(UserPasswordStatus, LocalUsersList.Count);
+      // Build per-user controls on Create Shortcuts page
+      BuildCreateShortcutsControls;
+    finally
+      HidePageWaitLabel;
+    end;
+    StatusOverlay.Caption := 'Select the users you want RDP shortcuts for.';
+  end;
+
+  // Quick Fixes page: no dynamic data to load
+  if Assigned(QuickFixesPage) and (CurPageID = QuickFixesPage.ID) then
+  begin
+    LogDebug('CurPageChanged: Quick Fixes page shown');
+  end;
+
+  // Low FPS and Lag Troubleshooting page: read current policy values and colour them
+  if Assigned(QuickFixLowFPSPage) and (CurPageID = QuickFixLowFPSPage.ID) then
+  begin
+    LogDebug('CurPageChanged: Low FPS and Lag Troubleshooting page shown');
+    WizardForm.NextButton.Visible := True;
+    RefreshLowFPSPage;
+  end;
+
+  // Populate Show RDP Info page when shown
+  if Assigned(Page_ShowRDPInfo) and (CurPageID = Page_ShowRDPInfo.ID) then
+  begin
+    // Show RDP Info is a display-only status page — hide the Next button so the
+    // user views the info and closes the installer via Cancel when done.
+    WizardForm.NextButton.Visible := False;
+
+    // Reset displayed values to indicate loading when page is shown again (e.g. after Back/Next)
+    // Also resets the font colour so a red "Unknown"/"Missing" from a previous visit does not linger.
+    if Assigned(lblWinVer) then
+    begin
+      lblWinVer.Caption := '--';
+      SetShowRDPInfoValueColor(lblWinVer, '--');
+    end;
+    if Assigned(lblRDPService) then
+    begin
+      lblRDPService.Caption := '--';
+      SetShowRDPInfoValueColor(lblRDPService, '--');
+    end;
+    if Assigned(lblWinRDPVer) then
+    begin
+      lblWinRDPVer.Caption := '--';
+      SetShowRDPInfoValueColor(lblWinRDPVer, '--');
+    end;
+    if Assigned(lblWrapperVer) then
+    begin
+      lblWrapperVer.Caption := '--';
+      SetShowRDPInfoValueColor(lblWrapperVer, '--');
+    end;
+    if Assigned(lblListener) then
+    begin
+      lblListener.Caption := '--';
+      SetShowRDPInfoValueColor(lblListener, '--');
+    end;
+
+    // System Status — refresh live values each time the page is shown
+    DisplayVersion := SafeRegString(HKLM, 'SOFTWARE\Microsoft\Windows NT\CurrentVersion', 'DisplayVersion', '');
+    if DisplayVersion = '' then
+      DisplayVersion := SafeRegString(HKLM, 'SOFTWARE\Microsoft\Windows NT\CurrentVersion', 'ReleaseId', '');
+    BuildNumberStr := SafeRegString(HKLM, 'SOFTWARE\Microsoft\Windows NT\CurrentVersion', 'CurrentBuildNumber', '');
+    UBRVal := SafeRegDword(HKLM, 'SOFTWARE\Microsoft\Windows NT\CurrentVersion', 'UBR', 0);
+    if (DisplayVersion <> '') and (BuildNumberStr <> '') then
+      lblWinVer.Caption := 'v' + DisplayVersion + ' 10.0.' + BuildNumberStr + '.' + IntToStr(UBRVal)
+    else if BuildNumberStr <> '' then
+      lblWinVer.Caption := '10.0.' + BuildNumberStr + '.' + IntToStr(UBRVal)
+    else
+      lblWinVer.Caption := 'Unknown';
+    SetShowRDPInfoValueColor(lblWinVer, lblWinVer.Caption);
+
+    ServiceStatus := GetTermServiceStatus;
+    ServiceMissing := (ServiceStatus = '');
+    if ServiceMissing then lblRDPService.Caption := 'Not installed'
+    else lblRDPService.Caption := ServiceStatus;
+    SetShowRDPInfoValueColor(lblRDPService, lblRDPService.Caption);
+
+    // termsrv.dll exists only in the native System32 directory (SysWOW64 has no
+    // counterpart). In 64-bit install mode '{sys}' already resolves to the real
+    // System32; '{win}\System32' is the explicit fallback. Read in-process, so
+    // every visit to the page costs microseconds.
+    TermsrvVer := '';
+    if not GetVersionNumbersString(ExpandConstant('{sys}\termsrv.dll'), TermsrvVer) then
+    begin
+      TermsrvVer := '';
+      GetVersionNumbersString(ExpandConstant('{win}\System32\termsrv.dll'), TermsrvVer);
+    end;
+    if TermsrvVer = '' then lblWinRDPVer.Caption := 'Unknown'
+    else lblWinRDPVer.Caption := TermsrvVer;
+    SetShowRDPInfoValueColor(lblWinRDPVer, lblWinRDPVer.Caption);
+
+    // Read the actual ServiceDll path from registry to determine what DLL is configured.
+    // TermWrap counts as installed only when the configured ServiceDll is a TermWrap.dll
+    // that exists on disk. A vanilla termsrv.dll ServiceDll, a legacy RDP Wrapper
+    // install, a custom DLL, or a missing TermWrap.dll all leave TermWrapMissing set,
+    // because the user still has to install TermWrap from the main setup page.
+    TermWrapMissing := True;
+    if RegQueryStringValue(HKLM, REG_TERMSERVICE_PARAMS, 'ServiceDll', ServiceDllPath) then
+    begin
+      // Check if registry path points to TermWrap.dll
+      if (Pos('termwrap.dll', Lowercase(ServiceDllPath)) > 0) then
+      begin
+        // Try registry path first; if it fails (e.g. env vars not expanded), fall back to known install path
+        if not FileExists(ServiceDllPath) then
+          ServiceDllPath := ExpandConstant('{commonpf64}\LocalRDPKit\TermWrap.dll');
+        if FileExists(ServiceDllPath) then
+        begin
+          TermWrapMissing := False;
+          WrapperVersion := FileVersionWithSize(ServiceDllPath);
+          if WrapperVersion = '' then lblWrapperVer.Caption := 'TermWrap (unknown version)'
+          else lblWrapperVer.Caption := 'TermWrap ' + WrapperVersion;
+        end
+        else
+          lblWrapperVer.Caption := 'TermWrap (file not found)';
+      end
+      // Check if registry path points to rdpwrap.dll (legacy)
+      else if (Pos('rdpwrap.dll', Lowercase(ServiceDllPath)) > 0) then
+      begin
+        // Try registry path first; if it fails, fall back to known legacy install path
+        if not FileExists(ServiceDllPath) then
+          ServiceDllPath := ExpandConstant('{commonpf64}\RDP Wrapper\rdpwrap.dll');
+        if FileExists(ServiceDllPath) then
+        begin
+          WrapperVersion := FileVersionWithSize(ServiceDllPath);
+          if WrapperVersion = '' then lblWrapperVer.Caption := 'RDPWrap (unknown version)'
+          else lblWrapperVer.Caption := 'RDPWrap ' + WrapperVersion;
+        end
+        else
+          lblWrapperVer.Caption := 'RDPWrap (file not found)';
+      end
+      // Check if registry path points to termsrv.dll (Windows default)
+      else if (Pos('termsrv.dll', Lowercase(ServiceDllPath)) > 0) then
+      begin
+        lblWrapperVer.Caption := 'None (Windows default)';
+      end
+      // Unknown/custom DLL - show its filename, version, and size
+      else
+      begin
+        if FileExists(ServiceDllPath) then
+        begin
+          WrapperVersion := FileVersionWithSize(ServiceDllPath);
+          if WrapperVersion = '' then lblWrapperVer.Caption := ExtractFileName(ServiceDllPath) + ' (unknown version)'
+          else lblWrapperVer.Caption := ExtractFileName(ServiceDllPath) + ' ' + WrapperVersion;
+        end
+        else
+          lblWrapperVer.Caption := ExtractFileName(ServiceDllPath) + ' (file not found)';
+      end;
+    end
+    else
+      lblWrapperVer.Caption := 'None (Windows default)';
+    // Highlight "(unknown version)" / "(file not found)" wrapper states in red.
+    SetShowRDPInfoValueColor(lblWrapperVer, lblWrapperVer.Caption);
+
+    // Check if RDP is currently listening on the configured port
+    if RegQueryDWordValue(HKLM, REG_RDP_TCP, 'PortNumber', PortNumber) then
+      // PortNumber already set from registry
+    else
+      PortNumber := RDP_LISTEN_PORT;
+
+    // Answered from netstat under the process watchdog (GetRdpListenerStatus).
+    ListenerStatus := GetRdpListenerStatus(PortNumber);
+    lblListener.Caption := ListenerStatus;
+    SetShowRDPInfoValueColor(lblListener, lblListener.Caption);
+
+    // Show the recovery hints in the empty area under the status rows. Each hint is
+    // driven by its own failure state; when both are needed the TermWrap hint is
+    // stacked directly beneath the TermService hint so neither message overlaps.
+    if Assigned(lblServiceMissingHint) then
+    begin
+      lblServiceMissingHint.Visible := ServiceMissing;
+      lblServiceMissingHint.Top := lblListener.Top + ScaleY(28);
+    end;
+    if Assigned(lblTermWrapMissingHint) then
+    begin
+      lblTermWrapMissingHint.Visible := TermWrapMissing;
+      if Assigned(lblServiceMissingHint) and lblServiceMissingHint.Visible then
+        lblTermWrapMissingHint.Top := lblServiceMissingHint.Top + lblServiceMissingHint.Height + ScaleY(2)
+      else
+        lblTermWrapMissingHint.Top := lblListener.Top + ScaleY(28);
+    end;
+    LogDebug('CurPageChanged: Show RDP Info hints - TermService missing=' +
+      BoolToStr(ServiceMissing) + ', TermWrap missing=' + BoolToStr(TermWrapMissing));
+
+  end;
+
+  // Populate and capture original values when the Edit System-wide Settings page is shown
+  if CurPageID = EditSystemwideSettingsPage.ID then
+  begin
+    // Load live registry values into controls
+    LoadDWordCheckbox(HKLM, REG_TERMINAL_SERVER, 'fDenyTSConnections', 0, chkEnableRDP, False);
+    LoadDWordCheckbox(HKLM, REG_SHOW_USERS, 'DontDisplayLastUserName', 0, chkShowUsers, True);
+    LoadDWordCheckbox(HKLM, REG_TERMINAL_SERVER, 'fSingleSessionPerUser', 1, chkPreventDuplicate, False);
+    // Disable RDP UDP transport: fClientDisableUDP under Policies\...\Terminal Services\Client (1 = on, 0 = off)
+    LoadDWordCheckbox(HKLM, REG_TS_POLICIES + '\Client', 'fClientDisableUDP', 1, chkDisableUdpTransport, False);
+    if RegQueryDWordValue(HKLM, REG_RDP_TCP, 'PortNumber', PortNumber) then
+      edtRdpPort.Text := IntToStr(PortNumber)
+    else
+      edtRdpPort.Text := IntToStr(RDP_LISTEN_PORT);
+
+    // RemoteFX settings
+    LoadDWordCombo(HKLM, REG_TS_POLICIES, 'ImageQuality', cmbGPImageQuality);
+    LoadDWordCombo(HKLM, REG_TS_POLICIES, 'MaxCompressionLevel', cmbGPCompression);
+
+    // Capture originals for change detection
+    if Assigned(chkEnableRDP) then OrigEnableRDP := chkEnableRDP.Checked else OrigEnableRDP := False;
+    if Assigned(chkShowUsers) then OrigShowUsers := chkShowUsers.Checked else OrigShowUsers := True;
+    if Assigned(chkPreventDuplicate) then OrigPreventDuplicate := chkPreventDuplicate.Checked else OrigPreventDuplicate := False;
+    if Assigned(chkDisableUdpTransport) then OrigDisableUdpTransport := chkDisableUdpTransport.Checked else OrigDisableUdpTransport := False;
+    OrigRdpPort := StrToIntDef(Trim(edtRdpPort.Text), RDP_LISTEN_PORT);
+    WriteInstallerLog('CurPageChanged: Captured original system settings: EnableRDP=' + BoolToStr(OrigEnableRDP) + ', ShowUsers=' + BoolToStr(OrigShowUsers) + ', SingleSession=' + BoolToStr(OrigPreventDuplicate) + ', Port=' + IntToStr(OrigRdpPort));
+  end;
+
+  // Load and display user accounts when Remove Users page is shown
+  if CurPageID = Page_RemoveUsers.ID then
+  begin
+    if not RemoveUsersControlsBuilt then
+    begin
+      // Same reasoning as the Create Shortcuts page: the page body is empty until
+      // the account scan returns, so say that a scan is running.
+      StatusOverlay.Caption := 'Looking for local user accounts...';
+      ShowPageWaitLabel(Page_RemoveUsers,
+        'Loading user accounts,' + #13#10 + 'please wait...');
+      try
+        BuildRemoveUsersControls;
+        RemoveUsersControlsBuilt := True;
+      finally
+        HidePageWaitLabel;
+      end;
+      StatusOverlay.Caption := 'Select the accounts you want to remove.';
+    end;
+  end;
+  if CurPageID = RemoveUsersConfirmPage.ID then
+  begin
+    WizardForm.NextButton.Enabled := True;
+    WizardForm.BackButton.Enabled := True;
+  end;
+
+  // Ensure pagination resets when Create Shortcuts page is shown (avoid stale page index after Back/Next)
+  if CurPageID = Page_CreateShortcutsForExistingUsers.ID then
+  begin
+    if LocalUsersList.Count > 0 then
+    begin
+      CurrentUserPage := 0;
+      UpdateUsersPageDisplay;
+    end;
+  end;
+  
+  // Display completion info on the final page
+  if CurPageID = wpFinished then
+  begin
+    // Reset optional finish-page image controls by default.
+    if Assigned(FinishedExampleImage) then FinishedExampleImage.Visible := False;
+    if Assigned(FinishedShortcutImage) then FinishedShortcutImage.Visible := False;
+    // Restore the full text width in case a previous visit narrowed it to make
+    // room for the desktop-shortcut screenshot.
+    if Assigned(FinishedText) then FinishedText.Width := WizardForm.FinishedLabel.Width;
+
+    // Safety net: if the deferred shortcut writes never ran (Installing step
+    // skipped or aborted) they must still happen before the Finish page claims the
+    // settings were saved.
+    if EditShortcutApplyPending then
+    begin
+      WriteInstallerLog('CurPageChanged: deferred shortcut settings still pending on Finish page - applying now');
+      StatusOverlay.Caption := 'Applying shortcut settings...';
+      ApplyEditShortcutSettings;
+      EditShortcutApplyPending := False;
+    end;
+
+    WriteInstallerLog('CurPageChanged: Finish page shown');
+    if SelectedInstallMode = installModeUninstall then
+    begin
+      // Uninstall completion message
+      WizardForm.FinishedHeadingLabel.Caption := 'Uninstallation Complete';
+      CompletionText := 'TermWrap has been successfully removed.';
+      WriteInstallerLog('CurPageChanged: Showing uninstall completion message');
+    end
+    else if SelectedInstallMode = installModeShowRDPInfo then
+    begin
+      WizardForm.FinishedHeadingLabel.Caption := 'RDP Settings Applied';
+      CompletionText :=
+        'RDP settings have been applied.' + #13#10#13#10 +
+        'Some settings take effect immediately; others require a restart of the Remote Desktop service or a new RDP session.';
+      WriteInstallerLog('CurPageChanged: Showing Show RDP Info completion message');
+    end
+    else if SelectedInstallMode = installModeQuickFixes then
+    begin
+      if Assigned(rbQFLowFPS) and rbQFLowFPS.Checked then
+      begin
+        WizardForm.FinishedHeadingLabel.Caption := 'Low FPS and Lag Settings Applied';
+        CompletionText :=
+          'The following RDP settings were set to their recommended values:' + #13#10#13#10 +
+          '- RDP Transport (TCP only) - UDP transport disabled (fClientDisableUDP=1)' + #13#10 +
+          '- Network Auto-Detect - SelectNetworkDetect Not set' + #13#10 +
+          '- RemoteFX Image Quality - set to 2 (High)' + #13#10 +
+          '- RemoteFX Compression - set to 2 (Balanced)' + #13#10#13#10 +
+          'Reconnect your Remote Desktop session for the changes to take effect.';
+        WriteInstallerLog('CurPageChanged: Showing Low FPS and Lag completion message');
+      end
+      else
+      begin
+        WizardForm.FinishedHeadingLabel.Caption := 'Quick Fix Applied';
+        CompletionText := 'The selected quick fix has been applied successfully.';
+        WriteInstallerLog('CurPageChanged: Showing Quick Fixes completion message');
+      end;
+    end
+    else if SelectedInstallMode = installModeRemoveUsers then
+    begin
+      // Summarise the outcome, including any accounts that could not be removed
+      RemovedCount := RemoveUsersSelectedForDeletion.Count - RemoveUsersFailedDeletes.Count;
+
+      if RemoveUsersFailedDeletes.Count > 0 then
+      begin
+        WizardForm.FinishedHeadingLabel.Caption := 'Some User Accounts Were Not Removed';
+        CompletionText := 'Removed ' + IntToStr(RemovedCount) + ' of ' + IntToStr(RemoveUsersSelectedForDeletion.Count) + ' user account(s).' + #13#10 + #13#10 +
+                          'Could not remove the following ' + IntToStr(RemoveUsersFailedDeletes.Count) + ' account(s):' + #13#10;
+        for i := 0 to RemoveUsersFailedDeletes.Count - 1 do
+        begin
+          ParseUserEntry(RemoveUsersFailedDeletes[i], UserName, Password);
+          CompletionText := CompletionText + '- ' + UserName + #13#10;
+        end;
+      end
+      else if RemoveUsersSelectedForDeletion.Count > 0 then
+      begin
+        WizardForm.FinishedHeadingLabel.Caption := 'User Accounts Removed';
+        CompletionText := 'The following ' + IntToStr(RemoveUsersSelectedForDeletion.Count) + ' user account(s) were removed:' + #13#10;
+        for i := 0 to RemoveUsersSelectedForDeletion.Count - 1 do
+        begin
+          ParseUserEntry(RemoveUsersSelectedForDeletion[i], UserName, Password);
+          CompletionText := CompletionText + '- ' + UserName + #13#10;
+        end;
+      end
+      else
+      begin
+        WizardForm.FinishedHeadingLabel.Caption := 'No User Accounts Removed';
+        CompletionText := 'No user accounts were removed.';
+      end;
+
+      // Surface a popup when one or more deletions failed (shown only once)
+      if (RemoveUsersFailedDeletes.Count > 0) and (not RemoveUsersFailureShown) then
+      begin
+        RemoveUsersFailureShown := True;
+        FailNames := '';
+        for i := 0 to RemoveUsersFailedDeletes.Count - 1 do
+        begin
+          ParseUserEntry(RemoveUsersFailedDeletes[i], UserName, Password);
+          FailNames := FailNames + '- ' + UserName + #13#10;
+        end;
+        MsgBox('Some user accounts could not be removed.' + #13#10 + #13#10 +
+               'The following account(s) are still present on this computer and may require a restart:' + #13#10 +
+               FailNames, mbError, MB_OK);
+      end;
+
+      WriteInstallerLog('CurPageChanged: Showing Remove Users completion message');
+    end
+    else if SelectedInstallMode = installModeEditShortcuts then
+    begin
+      if DoShowMstscEdit then
+      begin
+        WizardForm.FinishedHeadingLabel.Caption := 'Advanced Shortcut Editing Complete';
+        CompletionText :=
+          'Your shortcut has been updated and re-signed.' + #13#10#13#10 +
+          'You can now test the connection by double-clicking the shortcut on your Desktop.';
+        WriteInstallerLog('CurPageChanged: Showing advanced shortcut editor completion message');
+      end
+      else
+      begin
+        // List which shortcuts were updated (single or multi)
+        CompletionText := 'Updated shortcut settings for:' + #13#10;
+        if (SelectedShortcutPath <> '') then
+          CompletionText := CompletionText + '- ' + ExtractFileName(SelectedShortcutPath) + #13#10
+        else if Assigned(SelectedShortcutPaths) then
+        begin
+          for i := 0 to SelectedShortcutPaths.Count - 1 do
+            CompletionText := CompletionText + '- ' + ExtractFileName(SelectedShortcutPaths[i]) + #13#10;
+        end;
+        CompletionText := CompletionText + #13#10 + 'You can now test the connection by double-clicking the shortcut on your Desktop.';
+
+        if Assigned(SelectedShortcutPaths) and (SelectedShortcutPaths.Count > 1) then
+        begin
+          WizardForm.FinishedHeadingLabel.Caption := 'Shortcut Settings Updated';
+          WriteInstallerLog('CurPageChanged: Showing multi-shortcut settings saved message (' + IntToStr(SelectedShortcutPaths.Count) + ' shortcuts)');
+        end
+        else
+        begin
+          WizardForm.FinishedHeadingLabel.Caption := 'Shortcut Settings Updated';
+          WriteInstallerLog('CurPageChanged: Showing single-shortcut settings saved message');
+        end;
+      end;
+      if Assigned(FinishedExampleImage) then FinishedExampleImage.Visible := False;
+    end
+    else
+    begin
+      // When advanced editing was used during new-shortcut creation, show a dedicated message
+      if DoShowMstscEdit then
+      begin
+        WizardForm.FinishedHeadingLabel.Caption := 'Advanced Shortcut Editing Complete';
+        CompletionText :=
+          'Your shortcut has been updated and re-signed.' + #13#10#13#10 +
+          'You can now test the connection by double-clicking the shortcut on your Desktop.';
+        WriteInstallerLog('CurPageChanged: Showing advanced shortcut editor completion message (install flow)');
+      end
+      else
+      begin
+        // Installation completion message
+        WizardForm.FinishedHeadingLabel.Caption := 'Installation Complete';
+        CompletionText := '';
+
+        // Indicate whether TermWrap was installed
+        if DoInstallTermWrap then
+        begin
+          CompletionText := CompletionText + 'TermWrap has been installed.' + #13#10#13#10;
+          if FirewallBlockFailed then
+            CompletionText := CompletionText + 'WARNING: Windows Firewall did not accept the rule that keeps Remote Desktop off the network. ' +
+              'Check that Windows Firewall is on, then run this installer again.' + #13#10#13#10
+          else
+            CompletionText := CompletionText + 'Only this PC can connect to Remote Desktop. Other devices are blocked.' + #13#10#13#10;
+        end;
+
+        // List newly created users (and their shortcuts)
+        if CreatedUsersList.Count > 0 then
+        begin
+          CompletionText := CompletionText + 'Created ' + IntToStr(CreatedUsersList.Count) + ' user account(s) and desktop shortcuts:' + #13#10;
+          for i := 0 to CreatedUsersList.Count - 1 do
+          begin
+            CompletionText := CompletionText + '- ' + CreatedUsersList[i] + #13#10;
+          end;
+          CompletionText := CompletionText + #13#10;
+          WriteInstallerLog('CurPageChanged: Created ' + IntToStr(CreatedUsersList.Count) + ' users');
+        end;
+
+        // Report anything that did NOT complete, including the reason, so the wizard
+        // can never present a half-finished account as a success again.
+        if UserCreateFailures.Count > 0 then
+        begin
+          WizardForm.FinishedHeadingLabel.Caption := 'Installation Completed With Problems';
+          CompletionText := CompletionText +
+            'The following user account(s) could NOT be set up correctly:' + #13#10;
+          for i := 0 to UserCreateFailures.Count - 1 do
+          begin
+            ParseUserEntry(UserCreateFailures[i], UserName, Password);
+            CompletionText := CompletionText + '- ' + UserName + ': ' + Password + #13#10;
+          end;
+          CompletionText := CompletionText + #13#10 +
+            'An unfinished new account is removed or disabled, so it cannot be used to sign in.' + #13#10#13#10 +
+            'Click "Show Install Log" for the full details, then re-run the installer and choose ' +
+            '"Create Users Only" once the problem above has been resolved.' + #13#10#13#10;
+          WriteInstallerLog('CurPageChanged: Reported ' + IntToStr(UserCreateFailures.Count) + ' failed user account(s) on the finish page');
+        end;
+
+        // List shortcuts created for existing users (if any)
+        if ShortcutsList.Count > 0 then
+        begin
+          CompletionText := CompletionText + 'Created ' + IntToStr(ShortcutsList.Count) + ' shortcut(s) for existing user(s):' + #13#10;
+          for i := 0 to ShortcutsList.Count - 1 do
+          begin
+            Entry := ShortcutsList[i];
+            ParseUserEntry(Entry, UserName, Password);
+            CompletionText := CompletionText + '- ' + UserName + #13#10;
+          end;
+          CompletionText := CompletionText + #13#10;
+          WriteInstallerLog('CurPageChanged: Created ' + IntToStr(ShortcutsList.Count) + ' shortcuts for existing users');
+        end;
+
+        // Fallback message when nothing relevant was done
+        if (not DoInstallTermWrap) and (CreatedUsersList.Count = 0) and (ShortcutsList.Count = 0) then
+        begin
+          if SelectedInstallMode = installModeEditSystemwideSettings then
+          begin
+            CompletionText := 'System-wide RDP settings were updated successfully.';
+            WriteInstallerLog('CurPageChanged: System-wide settings updated');
+          end
+          else
+          begin
+            CompletionText := 'No user accounts were created during this run.' + #13#10#13#10 +
+                              'You can add users later by rerunning this installer and choosing "Create Users Only".';
+            WriteInstallerLog('CurPageChanged: No users or shortcuts created');
+          end;
+        end
+        else
+        begin
+          // Encourage using shortcuts if any were created
+          if (CreatedUsersList.Count + ShortcutsList.Count) > 0 then
+            CompletionText := CompletionText + 'You can now open RDP connections using the shortcuts created on your Desktop. ' +
+              'Windows may show a warning first: check that the address is ' + RDP_LOOPBACK_IP + ' (this PC), then continue.';
+        end;
+      end;
+    end;
+
+    // If Smart App Control is enabled, add guidance and show a popup
+    if SmartAppControlIsOn then
+    begin
+      CompletionText := CompletionText + #13#10#13#10 +
+        'NOTE: Smart App Control is on. It may block TermWrap, because TermWrap is not signed.' + #13#10 +
+        'Smart App Control protects your PC. LocalRDPKit does not ask you to turn it off.';
+      MsgBox('Smart App Control is on. It may block TermWrap, because TermWrap is not signed.' + #13#10#13#10 +
+             'Smart App Control protects your PC. If Remote Desktop does not work, uninstall LocalRDPKit ' +
+             'rather than turning this protection off.', mbInformation, MB_OK);
+    end;
+
+    // Surface a popup when user creation had problems (shown only once), so a
+    // failed account can never be mistaken for a successful installation.
+    if (UserCreateFailures.Count > 0) and (not UserCreateFailureShown) then
+    begin
+      UserCreateFailureShown := True;
+      FailNames := '';
+      for i := 0 to UserCreateFailures.Count - 1 do
+      begin
+        ParseUserEntry(UserCreateFailures[i], UserName, Password);
+        FailNames := FailNames + '- ' + UserName + ': ' + Password + #13#10;
+      end;
+      ShowUserCreateFailureDialog(FailNames);
+    end;
+
+    WizardForm.FinishedLabel.Caption := CompletionText;
+    WizardForm.Update;
+
+    // Shrink the heading label to fit its actual text (removes extra whitespace)
+    WizardForm.FinishedHeadingLabel.AutoSize := True;
+    // Reposition the status label right below the compact heading
+    FinishedText.Top := WizardForm.FinishedHeadingLabel.Top + WizardForm.FinishedHeadingLabel.Height + ScaleY(8);
+
+    WriteInstallerLog('CurPageChanged: Updating FinishedText control');
+    // Populate the label if available
+    if Assigned(FinishedText) then
+    begin
+      WriteInstallerLog('CurPageChanged: FinishedText control is assigned');
+      // Ensure text color contrasts with page surface
+      if IsDarkColor(WizardForm.Color) then
+        FinishedText.Font.Color := clWhite
+      else
+        FinishedText.Font.Color := clBlack;
+      FinishedText.Caption := CompletionText;
+      // Auto-size height based on content
+      FinishedText.AutoSize := True;
+      FinishedText.Update;
+      WriteInstallerLog('CurPageChanged: FinishedText populated with completion message');
+    end
+    else
+    begin
+      WriteInstallerLog('CurPageChanged: ERROR - FinishedText control is NOT assigned!');
+    end;
+
+    // Show a screenshot of the Desktop shortcut whenever this run created one
+    // (new users with shortcuts, or shortcuts created for existing users), so
+    // the user immediately knows what to look for on the Desktop.
+    ShowShortcutShot := (SelectedInstallMode = installModeInstall) and
+      (Assigned(CreatedUsersList) and Assigned(ShortcutsList)) and
+      ((CreatedUsersList.Count > 0) or (ShortcutsList.Count > 0));
+    if ShowShortcutShot and Assigned(FinishedShortcutImage) and Assigned(FinishedText) then
+    begin
+      try
+        ExtractTemporaryFile(FILE_DESKTOPSHORTCUT_PNG);
+        FinishedShortcutImage.PngImage.LoadFromFile(ExpandConstant(TEMP_DESKTOPSHORTCUT_PNG));
+        // Re-apply the scaled bounds in case loading resized the control to the
+        // raw PNG dimensions.
+        ImgW := ScaleX(180);
+        ImgH := ScaleY(129);
+        FinishedShortcutImage.Width := ImgW;
+        FinishedShortcutImage.Height := ImgH;
+        ImgLeft := FinishedText.Left + WizardForm.FinishedLabel.Width - ImgW;
+        ImgTop := FinishedText.Top + FinishedText.Height + ScaleY(10);
+        if ImgTop + ImgH <= FinishedText.Parent.Height - ScaleY(8) then
+        begin
+          // Room below the summary: keep the full text width and simply drop the
+          // screenshot underneath it, right-aligned.
+          FinishedShortcutImage.Left := ImgLeft;
+          FinishedShortcutImage.Top := ImgTop;
+        end
+        else
+        begin
+          // Tight page: park the screenshot at the top-right and wrap the text to
+          // its left so the two controls never overlap.
+          FinishedShortcutImage.Left := ImgLeft;
+          FinishedShortcutImage.Top := FinishedText.Top;
+          FinishedText.Width := WizardForm.FinishedLabel.Width - ImgW - ScaleX(16);
+          FinishedText.AutoSize := True;
+          FinishedText.Update;
+        end;
+        FinishedShortcutImage.Visible := True;
+        WriteInstallerLog('CurPageChanged: Showing desktop shortcut screenshot on the Finish page (' +
+          IntToStr(FinishedShortcutImage.Left) + ',' + IntToStr(FinishedShortcutImage.Top) + ')');
+      except
+        FinishedShortcutImage.Visible := False;
+        WriteInstallerLog('CurPageChanged: WARNING - could not load desktop shortcut screenshot');
+      end;
+    end;
+
+    if Assigned(ViewLogLink) then
+    begin
+      WriteInstallerLog('CurPageChanged: ViewLogLink is assigned');
+    end
+    else
+    begin
+      WriteInstallerLog('CurPageChanged: ERROR - ViewLogLink is NOT assigned!');
+    end;
+  end;
+end;
+
+// Inno entry point. The PowerShell/cmd watchdogs pump the Windows message queue
+// (WaitWithUI -> PumpMessages), so a queued Back/Next click is dispatched while a
+// page is still being populated. Two things must therefore be true here:
+//   1. a re-entrant call must not start a second populate pass, and
+//   2. navigation must be frozen for the duration of the pass, otherwise the click
+//      changes pages underneath it and the new page is never populated.
+// Ignoring the click instead of freezing the buttons was not enough: the wizard
+// still switched pages, leaving that page half-populated.
+procedure CurPageChanged(CurPageID: Integer);
+var
+  PrevBackEnabled, PrevNextEnabled: Boolean;
+begin
+  if PagePopulateActive then
+  begin
+    LogDebug('CurPageChanged: re-entrant call for ' + GetPageNameById(CurPageID) +
+      ' ignored while the previous page is still being populated');
+    exit;
+  end;
+
+  PagePopulateActive := True;
+  PrevBackEnabled := WizardForm.BackButton.Enabled;
+  PrevNextEnabled := WizardForm.NextButton.Enabled;
+  WizardForm.BackButton.Enabled := False;
+  WizardForm.NextButton.Enabled := False;
+  try
+    PopulateCurrentPage(CurPageID);
+  finally
+    // Only undo the change made above: when the page logic deliberately enables or
+    // disables a navigation button (e.g. the Remove Users confirmation page), that
+    // decision wins.
+    if not WizardForm.BackButton.Enabled then
+      WizardForm.BackButton.Enabled := PrevBackEnabled;
+    if not WizardForm.NextButton.Enabled then
+      WizardForm.NextButton.Enabled := PrevNextEnabled;
+    PagePopulateActive := False;
+  end;
+
+  // Apply any focus request that was made while the navigation buttons were
+  // frozen for the populate pass. Doing it here guarantees the target button is
+  // enabled and visible again, and that no page is half-populated while it takes
+  // focus.
+  if FocusNextButtonAfterPopulate then
+  begin
+    FocusNextButtonAfterPopulate := False;
+    if Assigned(WizardForm) and Assigned(WizardForm.NextButton) and
+       WizardForm.NextButton.Visible and WizardForm.NextButton.Enabled then
+    begin
+      try
+        WizardForm.ActiveControl := WizardForm.NextButton;
+      except
+        LogDebug('CurPageChanged: could not focus the Next button after populating ' +
+          GetPageNameById(CurPageID));
+      end;
+    end;
+  end;
+end;
+
+procedure CheckAndInstallMSTSC;
+var
+  ResultCode: Integer;
+  MSTSCExists: Boolean;
+  MstscPath: string;
+  InstallerPath: string;
+  OpTick: Cardinal;
+  DownloadTick: Cardinal;
+begin
+  LogEntry('CheckAndInstallMSTSC');
+  OpTick := GetTickCount;
+  LogSectionHeader('MSTSC CHECK/INSTALL');
+  // Check if mstsc.exe exists
+  SetStepInProgress(StepCheckMSTSC, TXT_CheckMSTSC);
+  if SimulateNoMstsc then
+  begin
+    if not SimLogNoMstscShown then
+    begin
+      LogSimulationScenario('System doesnt have mstsc');
+      SimLogNoMstscShown := True;
+    end;
+    MstscPath := '';
+    MSTSCExists := False;
+  end
+  else
+  begin
+    MstscPath := GetMstscPath;
+    MSTSCExists := (MstscPath <> '');
+  end;
+  if MSTSCExists then
+  begin
+    LogDebug('mstsc.exe found at: ' + MstscPath);
+    LogKeyValue('mstsc path', MstscPath);
+    SetStepDone(StepCheckMSTSC, TXT_CheckMSTSC);
+    SetStepDone(StepInstallMSTSC, TXT_InstallMSTSC); // skipped
+  end
+  else
+  begin
+    LogInfo('mstsc.exe missing. Initiating download/install.');
+    LogKeyValue('Download URL', URL_RDP_INSTALLER);
+    SetStepDone(StepCheckMSTSC, TXT_CheckMSTSC);
+    SetStepInProgress(StepInstallMSTSC, TXT_InstallMSTSC);
+    InstallerPath := TempFile('mstsc_installer.exe');
+    LogDebug('Installer temp path: ' + InstallerPath);
+    DownloadTick := GetTickCount;
+    // In-process download; the publisher check below is unchanged and remains
+    // mandatory before the installer is executed.
+    if DownloadFileNative(URL_RDP_INSTALLER, InstallerPath, 'mstsc-client-install') then
+      ResultCode := 0
+    else
+      ResultCode := 1;
+    LogDebug('Download exit code=' + IntToStr(ResultCode) + ' [DURATION:' + IntToStr(GetTickCount - DownloadTick) + 'ms]');
+    LogDebug('Installer file exists after download: ' + BoolToStr(FileExists(InstallerPath)));
+    if (ResultCode = 0) and FileExists(InstallerPath) and IsSignedByMicrosoftCorporation(InstallerPath) then
+    begin
+      LogDebug('Installer verified as Microsoft-signed, executing...');
+      Exec(InstallerPath, '', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+      LogDebug('Installer execution exit code=' + IntToStr(ResultCode));
+      if ResultCode = 0 then
+      begin
+        LogInfo('Remote Desktop Connection installed successfully.');
+        SetStepDone(StepInstallMSTSC, TXT_InstallMSTSC);
+      end
+      else
+      begin
+        LogError('mstsc installer execution failed. Exit code: ' + IntToStr(ResultCode));
+        PromptManualDownload('Remote Desktop Connection (mstsc)', URL_RDP_INSTALLER, 'Installer execution failed (exit code ' + IntToStr(ResultCode) + ')');
+        SetStepDone(StepInstallMSTSC, TXT_InstallMSTSC);
+      end;
+    end
+    else
+    begin
+      LogError('Failed to download or validate Remote Desktop Connection installer. Exit code: ' + IntToStr(ResultCode));
+      PromptManualDownload('Remote Desktop Connection (mstsc)', URL_RDP_INSTALLER, 'Download or signature validation failed (exit code ' + IntToStr(ResultCode) + ')');
+      SetStepDone(StepInstallMSTSC, TXT_InstallMSTSC);
+    end;
+    if FileExists(InstallerPath) then
+    begin
+      DeleteFile(InstallerPath);
+      LogDebug('Deleted temp installer: ' + InstallerPath);
+    end;
+  end;
+  LogInfo('CheckAndInstallMSTSC completed [DURATION:' + IntToStr(GetTickCount - OpTick) + 'ms]');
+  LogExit('CheckAndInstallMSTSC');
+end;

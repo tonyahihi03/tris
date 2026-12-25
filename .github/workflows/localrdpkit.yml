@@ -1,0 +1,37 @@
+name: LocalRDPKit
+# Builds the installer from source and tests it on throwaway Windows machines.
+on:
+  push:
+    paths: ['localrdpkit/**', '.github/workflows/localrdpkit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2022, uninstall: wizard }
+          - { os: windows-2025, uninstall: windows }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get Inno Setup (official release, fixed hash)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/jrsoftware/issrc/releases/download/is-6_7_1/innosetup-6.7.1.exe -OutFile $env:RUNNER_TEMP\inno.exe
+          if ((Get-FileHash $env:RUNNER_TEMP\inno.exe).Hash -ne '4d11e8050b6185e0d49bd9e8cc661a7a59f44959a621d31d11033124c4e8a7b0') { throw 'wrong Inno Setup file' }
+          Start-Process $env:RUNNER_TEMP\inno.exe '/VERYSILENT /SUPPRESSMSGBOXES /ALLUSERS' -Wait
+      - name: Build
+        shell: cmd
+        run: call localrdpkit\build.bat
+      - name: Install, check, uninstall
+        shell: powershell
+        run: .\localrdpkit\tests\windows-test.ps1 -Setup (Resolve-Path localrdpkit\output\LocalRDPKit-Setup.exe) -UninstallWith ${{ matrix.uninstall }}
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'windows-2025'
+        with:
+          name: LocalRDPKit-Setup
+          path: localrdpkit/output/LocalRDPKit-Setup.exe
