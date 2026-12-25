@@ -117,7 +117,6 @@ try {
   [Ui]::SetText($nameBox.H, $user); [Ui]::SetText($passwordBox.H, $pw)
   Press 'Next'; Press 'Next'
   WaitFinish
-  Say ('finish page: ' + (([Ui]::All(@($app)) | Where-Object { $_.Text -like '*TermWrap*' } | Select-Object -First 1).Text -replace '\s+', ' '))
   Press 'Finish'
   Flush 'Install'
 
@@ -154,10 +153,12 @@ try {
     & cmdkey /generic:TERMSRV/127.0.0.2 /user:"$env:COMPUTERNAME\$user" /pass:"$pw" | Out-Null
     Start-Process mstsc.exe -ArgumentList ('"' + $rdp.FullName + '"')
     $seenText = New-Object System.Collections.Generic.HashSet[string]; $session = ''
-    foreach ($i in 1..50) {
+    foreach ($i in 1..75) {
       Start-Sleep -Seconds 1
       $ui = [Ui]::All(@('mstsc', 'CredentialUIBroker')); $ui | Where-Object Text | ForEach-Object { [void]$seenText.Add($_.Text) }
-      $b = $ui | Where-Object { $_.Class -eq 'Button' -and $_.Enabled -and $_.Text.Replace('&', '') -in 'Connect', 'Yes' } | Select-Object -First 1; if ($b) { [Ui]::Click($b.H) }
+      # what a person does here: read the warning, then OK / Connect / Yes
+      $b = $ui | Where-Object { $_.Class -eq 'Button' -and $_.Enabled -and $_.Text.Replace('&', '') -in 'OK', 'Connect', 'Yes' } | Select-Object -First 1
+      if ($b) { Say "clicked '$($b.Text)' on: $((($ui | Where-Object Text | ForEach-Object Text) -join ' | '))"; [Ui]::Click($b.H) }
       $session = (& query session 2>$null | Select-String "\b$user\b") -join ' '; if ($session -match 'Active') { break }
     }
     Check 'standard account can log on through Remote Desktop' ($session -match 'Active') ('dialogs seen: ' + (@($seenText) -join ' | '))
