@@ -18,12 +18,15 @@ public static class Ui {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, StringBuilder l, uint f, uint t, out IntPtr r);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, string l);
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
-  public class W { public IntPtr H; public string Class, Text; public bool Enabled; public uint Pid; }
+  public class W { public IntPtr H; public string Class, Text; public bool Enabled; public uint Pid; public int Top; }
+  struct Rect { public int L, T, R, B; }
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Rect r);
   static W Get(IntPtr h) {
+    Rect q; GetWindowRect(h, out q);
     var c = new StringBuilder(200); GetClassName(h, c, 200);
     var t = new StringBuilder(4000); IntPtr r; SendMessageTimeout(h, 0x0D, (IntPtr)4000, t, 2, 1000, out r);
     uint p; GetWindowThreadProcessId(h, out p);
-    return new W { H = h, Class = c.ToString(), Text = t.ToString(), Enabled = IsWindowEnabled(h), Pid = p };
+    return new W { H = h, Class = c.ToString(), Text = t.ToString(), Enabled = IsWindowEnabled(h), Pid = p, Top = q.T };
   }
   // every visible window and control that belongs to a process with one of these names
   public static List<W> All(string[] names) {
@@ -46,6 +49,7 @@ function Flush($title, [switch]$Always) {
   Write-Host "::notice title=$title::$text"; $report.Clear()
 }
 $app = 'LocalRDPKit-Setup'
+$log = { Get-ChildItem "$env:ProgramData\LocalRDPKit\Logs\*.log" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1 }
 function Find($class, $text) { [Ui]::All(@($app)) | Where-Object { $_.Class -like $class -and $_.Text.Replace('&', '') -like $text } | Select-Object -First 1 }
 function Press($text, $class = '*Button', $seconds = 40) {
   $end = (Get-Date).AddSeconds($seconds)
@@ -53,17 +57,20 @@ function Press($text, $class = '*Button', $seconds = 40) {
   $seen = ([Ui]::All(@($app)) | Where-Object Text | ForEach-Object { "$($_.Class)='$($_.Text)'" }) -join ' | '
   throw "Button '$text' not found. On screen: $seen"
 }
-# waits for the last page; closes message boxes on the way and reports their text
-function WaitFinish($seconds = 420) {
-  $end = (Get-Date).AddSeconds($seconds)
-  while ((Get-Date) -lt $end) {
-    if (Find '*Button' 'Finish') { return }
-    $ok = Find '*Button' 'OK'; if (-not $ok) { $ok = Find '*Button' 'No' }
-    if ($ok) { Say ('dialog: ' + (([Ui]::All(@($app)) | Where-Object { $_.Text.Length -gt 40 } | ForEach-Object Text) -join ' / ')); [Ui]::Click($ok.H) }
-    Start-Sleep -Milliseconds 500
+# Waits for the last page and closes message boxes on the way, reporting their text.
+# Stops early when the screen and the log have not changed for a while.
+function OnScreen { ([Ui]::All(@($app)) | Where-Object Text | ForEach-Object { "$($_.Class)='$($_.Text)'" }) -join ' | ' }
+function WaitFinish($stall = 100) {
+  $last = ''; $since = Get-Date; $start = Get-Date
+  while ($true) {
+    $f = Find '*Button' 'Finish'; if ($f -and $f.Enabled) { return }
+    $b = Find '*Button' 'OK'; if (-not $b) { $b = Find '*Button' 'No' }
+    if ($b) { Say ('dialog: ' + (([Ui]::All(@($app)) | Where-Object { $_.Text.Length -gt 40 } | ForEach-Object Text) -join ' / ')); [Ui]::Click($b.H); Start-Sleep -Seconds 1 }
+    $l = & $log; $now = (OnScreen) + $(if ($l) { (Get-Content $l.FullName | Where-Object { $_ -notmatch 'still waiting' }).Count })
+    if ($now -ne $last) { $last = $now; $since = Get-Date }
+    if (((Get-Date) - $since).TotalSeconds -gt $stall -or ((Get-Date) - $start).TotalSeconds -gt 300) { throw "Setup did not finish. On screen: $(OnScreen)" }
+    Start-Sleep -Milliseconds 700
   }
-  $seen = ([Ui]::All(@($app)) | Where-Object Text | ForEach-Object { "$($_.Class)='$($_.Text)'" }) -join ' | '
-  throw "Setup did not finish. On screen: $seen"
 }
 
 # ---- settings that must be the same before and after ------------------------
@@ -97,7 +104,6 @@ function Trust {
 function Members($sid) { ([ADSI]("WinNT://./" + (New-Object Security.Principal.SecurityIdentifier $sid).Translate([Security.Principal.NTAccount]).Value.Split('\')[-1] + ',group')).Invoke('Members') | ForEach-Object { $_.GetType().InvokeMember('Name', 'GetProperty', $null, $_, $null) } }
 
 $user = 'macro1'; $pw = 'Test-' + [Guid]::NewGuid().ToString('N').Substring(0, 14) + '-A1'
-$log = { Get-ChildItem "$env:ProgramData\LocalRDPKit\Logs\*.log" | Sort-Object LastWriteTime | Select-Object -Last 1 }
 try {
   Say ((Get-CimInstance Win32_OperatingSystem).Caption + ' | termsrv.dll ' + (Get-Item "$env:SystemRoot\System32\termsrv.dll").VersionInfo.ProductVersion)
   $before = Snapshot; $trustBefore = Trust
@@ -107,9 +113,7 @@ try {
   Press 'Next'
   $edits = { @([Ui]::All(@($app)) | Where-Object { $_.Class -like '*Edit' }) }
   $end = (Get-Date).AddSeconds(20); while ((& $edits).Count -lt 2 -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 300 }
-  $e = & $edits
-  $passwordBox = $e | Where-Object { $_.Class -like '*Password*' } | Select-Object -First 1; if (-not $passwordBox) { $passwordBox = $e[1] }
-  $nameBox = $e | Where-Object { $_.H -ne $passwordBox.H } | Select-Object -First 1
+  $nameBox, $passwordBox = & $edits | Sort-Object Top
   [Ui]::SetText($nameBox.H, $user); [Ui]::SetText($passwordBox.H, $pw)
   Press 'Next'; Press 'Next'
   WaitFinish
@@ -189,7 +193,7 @@ try {
   Check 'service uses the original Windows file' (-not ((& tasklist /m TermWrap.dll) -match 'svchost'))
 } catch {
   $fails++; Say ('FAIL  test stopped: ' + $_ + ' at ' + $_.InvocationInfo.ScriptLineNumber)
-  try { Say ((Get-Content (& $log).FullName -Tail 25) -join "`n") } catch {}
+  try { Say ((Get-Content (& $log).FullName -Tail 8) -join "`n") } catch {}
 }
 Flush "Uninstall ($UninstallWith) - $fails failed"
 exit [int]($fails -gt 0)
