@@ -8354,10 +8354,11 @@ begin
         // It did not exist a moment ago, so this can only be a half-made account
         Created := UserExistsLocal(UserName);
       end
-      else if not ValidateLocalCredential(UserName, Password) then
-        FailureReason := 'the password was not accepted'
       else if not AddUserToGroupViaADSI(SID_USERS, GetLocalizedGroupName(SID_USERS, 'Users'), UserName, ErrText) then
-        FailureReason := 'the account could not be added to the Users group (' + ErrText + ')';
+        FailureReason := 'the account could not be added to the Users group (' + ErrText + ')'
+      // Needs the Users membership: it carries the right to sign in on this PC
+      else if not ValidateLocalCredential(UserName, Password) then
+        FailureReason := 'the password was not accepted';
     end;
 
     if FailureReason = '' then
