@@ -9,7 +9,17 @@ Cho phép nhiều tài khoản Windows chạy cùng lúc trên **một máy**, m
 1. Mở `LocalRDPKit-Setup.exe`. Windows sẽ hỏi quyền quản trị. File không có chữ ký số nên SmartScreen có thể cảnh báo.
 2. Giữ nguyên lựa chọn có sẵn, bấm **Next**.
 3. Đặt tên và mật khẩu (từ 8 ký tự) cho tài khoản mới, bấm **Next** tới hết.
-4. Mở biểu tượng mới trên Desktop để vào tài khoản đó. Nếu Windows cảnh báo, kiểm tra địa chỉ là `127.0.0.2` (chính máy bạn) rồi tiếp tục.
+4. Mở biểu tượng mới trên Desktop để vào tài khoản đó.
+
+## Các cảnh báo khi kết nối
+
+Windows sẽ hỏi trước khi kết nối. Bản gốc tắt các câu hỏi này bằng chứng chỉ "trusted"; bản này để nguyên.
+
+1. *You are opening an RDP file...*: đánh dấu ô xác nhận rồi bấm **OK**.
+2. *Unknown publisher*: xem **Remote computer** có phải `127.0.0.2` (chính máy bạn) không, đúng thì bấm **Connect**.
+3. *The remote computer could not be authenticated*: xem tên trong chứng chỉ có phải tên máy bạn không, đúng thì bấm **Yes**.
+
+Nếu địa chỉ hoặc tên máy khác đi thì bấm **Cancel**.
 
 ## Cách gỡ
 

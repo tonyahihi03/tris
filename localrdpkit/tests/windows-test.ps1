@@ -161,7 +161,7 @@ try {
 
   # ---- a real Remote Desktop logon ------------------------------------------
   if ($rdp) {
-    & cmdkey /generic:TERMSRV/127.0.0.2 /user:"$env:COMPUTERNAME\$user" /pass:"$pw" | Out-Null
+    # uses only the password that Setup saved in the shortcut
     Start-Process mstsc.exe -ArgumentList ('"' + $rdp.FullName + '"')
     $seenText = New-Object System.Collections.Generic.HashSet[string]; $session = ''
     foreach ($i in 1..75) {
@@ -182,7 +182,6 @@ try {
       Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4625 } -MaxEvents 2 -ErrorAction SilentlyContinue | ForEach-Object { Say ('failed logon: ' + (($_.Message -replace '\s+', ' ') -replace '^(.{900}).*', '$1')) }
     }
     Get-Process mstsc -ErrorAction SilentlyContinue | Stop-Process -Force
-    & cmdkey /delete:TERMSRV/127.0.0.2 | Out-Null
     Flush 'Remote Desktop logon'
   }
 
