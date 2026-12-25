@@ -21,6 +21,10 @@ Gỡ trong **Settings > Apps**, hoặc mở lại file cài và chọn **Uninsta
 - Bản cập nhật Windows có thể làm TermWrap ngừng chạy cho tới khi có bản TermWrap mới.
 - Máy khác trong mạng không kết nối được vào. Đây là cố ý.
 
+## Đã kiểm tra gì
+
+Mỗi lần mã nguồn thay đổi, GitHub tự build rồi cài, kiểm tra và gỡ trên Windows Server 2022 và 2025 (xem `tests/windows-test.ps1`). Chưa kiểm tra trên Windows 10/11 Home hoặc Pro thật.
+
 ## Tự build
 
 Cần Windows và Inno Setup 6.5.2 trở lên. Chạy `build.bat`, file cài nằm trong thư mục `output`.

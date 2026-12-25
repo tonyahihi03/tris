@@ -37,6 +37,8 @@ public static class Ui {
     return res;
   }
   public static void Click(IntPtr h) { PostMessage(h, 0xF5, IntPtr.Zero, IntPtr.Zero); }
+  // ticks the confirmation box of a standard Windows task dialog
+  public static void TickTaskDialog(IntPtr h) { PostMessage(h, 0x471, (IntPtr)1, IntPtr.Zero); }
   public static void SetText(IntPtr h, string s) { SendMessage(h, 0x0C, IntPtr.Zero, s); }
 }
 '@
@@ -50,6 +52,15 @@ function Flush($title, [switch]$Always) {
 }
 $app = 'LocalRDPKit-Setup'
 $log = { Get-ChildItem "$env:ProgramData\LocalRDPKit\Logs\*.log" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1 }
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+# names of everything on the Remote Desktop windows, also what plain window calls cannot see
+function DumpUia {
+  foreach ($p in Get-Process mstsc -ErrorAction SilentlyContinue) {
+    $c = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ProcessIdProperty), $p.Id
+    $items = [Windows.Automation.AutomationElement]::RootElement.FindAll('Children', $c) | ForEach-Object { $_.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) }
+    Say ('screen: ' + (($items | Where-Object { $_.Current.Name } | ForEach-Object { "$($_.Current.ControlType.ProgrammaticName -replace 'ControlType.')[$($_.Current.IsEnabled)] $($_.Current.Name)" }) -join ' | '))
+  }
+}
 function Find($class, $text) { [Ui]::All(@($app)) | Where-Object { $_.Class -like $class -and $_.Text.Replace('&', '') -like $text } | Select-Object -First 1 }
 function Press($text, $class = '*Button', $seconds = 40) {
   $end = (Get-Date).AddSeconds($seconds)
@@ -156,13 +167,20 @@ try {
     foreach ($i in 1..75) {
       Start-Sleep -Seconds 1
       $ui = [Ui]::All(@('mstsc', 'CredentialUIBroker')); $ui | Where-Object Text | ForEach-Object { [void]$seenText.Add($_.Text) }
-      # what a person does here: read the warning, then OK / Connect / Yes
+      # what a person does here: read the warning, tick the box, then OK / Connect / Yes
+      $ui | Where-Object { $_.Class -eq '#32770' } | ForEach-Object { [Ui]::TickTaskDialog($_.H) }
+      Start-Sleep -Milliseconds 400; $ui = [Ui]::All(@('mstsc', 'CredentialUIBroker'))
+      if ($i -in 2, 40) { DumpUia }
       $b = $ui | Where-Object { $_.Class -eq 'Button' -and $_.Enabled -and $_.Text.Replace('&', '') -in 'OK', 'Connect', 'Yes' } | Select-Object -First 1
       if ($b) { Say "clicked '$($b.Text)' on: $((($ui | Where-Object Text | ForEach-Object Text) -join ' | '))"; [Ui]::Click($b.H) }
       $session = (& query session 2>$null | Select-String "\b$user\b") -join ' '; if ($session -match 'Active') { break }
     }
     Check 'standard account can log on through Remote Desktop' ($session -match 'Active') ('dialogs seen: ' + (@($seenText) -join ' | '))
     Say ((& query session 2>&1 | Out-String))
+    if ($session -notmatch 'Active') {
+      foreach ($n in 'RemoteConnectionManager', 'LocalSessionManager') { Get-WinEvent "Microsoft-Windows-TerminalServices-$n/Operational" -MaxEvents 6 -ErrorAction SilentlyContinue | ForEach-Object { Say "$n $($_.Id) $(($_.Message -replace '\s+', ' '))" } }
+      Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4625 } -MaxEvents 2 -ErrorAction SilentlyContinue | ForEach-Object { Say ('failed logon: ' + (($_.Message -replace '\s+', ' ') -replace '^(.{900}).*', '$1')) }
+    }
     Get-Process mstsc -ErrorAction SilentlyContinue | Stop-Process -Force
     & cmdkey /delete:TERMSRV/127.0.0.2 | Out-Null
     Flush 'Remote Desktop logon'
