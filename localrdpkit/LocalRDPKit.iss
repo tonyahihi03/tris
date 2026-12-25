@@ -4746,6 +4746,7 @@ begin
     'param([string]$UserName, [string]$PasswordFile, [string]$OutPath)' + #13#10 +
     '$UserName = "$UserName".Trim()' + #13#10 +
     '$ErrorActionPreference = ''Stop''' + #13#10 +
+    '$made = $false' + #13#10 +
     'try {' + #13#10 +
     '  $Password = [IO.File]::ReadAllText($PasswordFile).TrimEnd("`r", "`n")' + #13#10 +
     '  Remove-Item -LiteralPath $PasswordFile -Force' + #13#10 +
@@ -4757,6 +4758,7 @@ begin
     '  $user = $computer.Create(''user'', $UserName)' + #13#10 +
     '  $user.SetPassword($Password)' + #13#10 +
     '  $user.SetInfo()' + #13#10 +
+    '  $made = $true' + #13#10 +
     // 0x10000 = password does not expire (this account only)
     '  $user.UserFlags.Value = ([int]$user.UserFlags.Value) -bor 0x10000' + #13#10 +
     '  $user.SetInfo()' + #13#10 +
@@ -4766,6 +4768,7 @@ begin
     '  @(' + #13#10 +
     '    ''ADSI_USER_FAIL'',' + #13#10 +
     '    (''User='' + $UserName),' + #13#10 +
+    '    (''AccountMade='' + $made),' + #13#10 +
     '    (''ExceptionType='' + $_.Exception.GetType().FullName),' + #13#10 +
     '    (''Message='' + $_.Exception.Message),' + #13#10 +
     '    (''HResult='' + $_.Exception.HResult)' + #13#10 +
@@ -5003,8 +5006,10 @@ begin
   Result := SaveStringsToUTF8File(FileName, Lines, False);
 end;
 
-// Create a new local account through ADSI
-function CreateLocalUserViaADSI(const UserName, Password: string; var ErrorText: string): Boolean;
+// Create a new local account through ADSI. AccountMade is True only when the script itself reports
+// that it created the account; the caller may remove the account only in that case.
+function CreateLocalUserViaADSI(const UserName, Password: string; var ErrorText: string;
+  var AccountMade: Boolean): Boolean;
 var
   ScriptPath, OutPath, PasswordPath, PSParams: string;
   ResultCode: Integer;
@@ -5015,6 +5020,8 @@ begin
   OutPath := TempFile('user_adsi_' + SanitizeFileName(UserName) + '.log');
   ScriptPath := TempFile('create_local_user_adsi.ps1');
   PasswordPath := TempFile('pw_' + NextTempToken + '.tmp');
+  AccountMade := False;
+  DeleteFile(OutPath);
   try
     if not WritePasswordFile(PasswordPath, Password) then
     begin
@@ -5033,6 +5040,7 @@ begin
   end;
 
   Result := ReadOutputTag(OutPath, 'ADSI_CREATE_OK') <> '';
+  AccountMade := Result or (ReadOutputTag(OutPath, 'AccountMade=True') <> '');
   if not Result then
     ErrorText := ExtractOutputDetail(OutPath);
   DumpOutputFileToLog('CreateLocalUserViaADSI', OutPath);
@@ -8347,13 +8355,8 @@ begin
       FailureReason := 'an account with this name already exists; it was not changed'
     else
     begin
-      Created := CreateLocalUserViaADSI(UserName, Password, ErrText);
-      if not Created then
-      begin
-        FailureReason := 'Windows could not create the account (' + ErrText + ')';
-        // It did not exist a moment ago, so this can only be a half-made account
-        Created := UserExistsLocal(UserName);
-      end
+      if not CreateLocalUserViaADSI(UserName, Password, ErrText, Created) then
+        FailureReason := 'Windows could not create the account (' + ErrText + ')'
       else if not AddUserToGroupViaADSI(SID_USERS, GetLocalizedGroupName(SID_USERS, 'Users'), UserName, ErrText) then
         FailureReason := 'the account could not be added to the Users group (' + ErrText + ')'
       // Needs the Users membership: it carries the right to sign in on this PC
