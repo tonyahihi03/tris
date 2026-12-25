@@ -58,7 +58,7 @@ function WaitFinish($seconds = 420) {
   $end = (Get-Date).AddSeconds($seconds)
   while ((Get-Date) -lt $end) {
     if (Find '*Button' 'Finish') { return }
-    $ok = Find '*Button' 'OK'
+    $ok = Find '*Button' 'OK'; if (-not $ok) { $ok = Find '*Button' 'No' }
     if ($ok) { Say ('dialog: ' + (([Ui]::All(@($app)) | Where-Object { $_.Text.Length -gt 40 } | ForEach-Object Text) -join ' / ')); [Ui]::Click($ok.H) }
     Start-Sleep -Milliseconds 500
   }
@@ -88,9 +88,10 @@ function Snapshot {
   $s
 }
 function Trust {
-  $c = foreach ($l in 'LocalMachine', 'CurrentUser') { foreach ($n in 'Root', 'TrustedPublisher', 'My', 'CA') { Get-ChildItem "Cert:\$l\$n" -ErrorAction SilentlyContinue | ForEach-Object { "$l $n $($_.Thumbprint)" } } }
+  $c = @(); $c += foreach ($l in 'LocalMachine', 'CurrentUser') { foreach ($n in 'Root', 'TrustedPublisher', 'My', 'CA') { Get-ChildItem "Cert:\$l\$n" -ErrorAction SilentlyContinue | ForEach-Object { "$l $n $($_.Thumbprint)" } } }
   $c += foreach ($r in 'HKLM:', 'HKCU:') { "$r trusted publishers " + (Raw "$r\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services" 'TrustedCertThumbprints'); "$r consent " + (Raw "$r\Software\Microsoft\Terminal Server Client" 'RdpLaunchConsentAccepted') }
-  $c += "local devices " + @((Get-Item 'HKCU:\Software\Microsoft\Terminal Server Client\LocalDevices' -ErrorAction SilentlyContinue).GetValueNames()).Count
+  $k = Get-Item 'HKCU:\Software\Microsoft\Terminal Server Client\LocalDevices' -ErrorAction SilentlyContinue
+  $c += 'local devices ' + $(if ($k) { $k.ValueCount } else { 0 })
   $c
 }
 function Members($sid) { ([ADSI]("WinNT://./" + (New-Object Security.Principal.SecurityIdentifier $sid).Translate([Security.Principal.NTAccount]).Value.Split('\')[-1] + ',group')).Invoke('Members') | ForEach-Object { $_.GetType().InvokeMember('Name', 'GetProperty', $null, $_, $null) } }
