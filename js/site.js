@@ -417,20 +417,7 @@ if (inkCv) {
 }
 applyVol(true);
 
-/* number count-up */
-function countUp(el) {
-  const raw = el.dataset.n, to = parseFloat(raw), dec = (raw.split('.')[1] || '').length;
-  if (reduce) { el.textContent = to.toFixed(dec); return; }
-  const t0 = performance.now(), dur = 900;
-  const step = t => {
-    const k = Math.min(1, (t - t0) / dur);
-    el.textContent = (to * easeOut(k)).toFixed(dec);
-    if (k < 1) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
-}
-
-/* one-shot reveals and count-ups */
+/* one-shot reveals */
 const hasIO = 'IntersectionObserver' in window;
 const revealIO = hasIO ? new IntersectionObserver(entries => {
   for (const e of entries) {
@@ -440,15 +427,23 @@ const revealIO = hasIO ? new IntersectionObserver(entries => {
   }
 }, { threshold: 0.15 }) : null;
 document.querySelectorAll('.rv').forEach(el => (revealIO ? revealIO.observe(el) : el.classList.add('in')));
-const countIO = hasIO ? new IntersectionObserver(entries => {
-  for (const e of entries) {
-    if (!e.isIntersecting) continue;
-    e.target.querySelectorAll('[data-n]').forEach(countUp);
-    countIO.unobserve(e.target);
-  }
-}, { threshold: 0.6 }) : null;
-if (countIO) document.querySelectorAll('#p-val .grp, .spec li').forEach(g => countIO.observe(g));
-if (countIO && !reduce) document.querySelectorAll('.spec [data-n]').forEach(n => { n.textContent = '0'; });
+
+/* ranks: one panel is open at a time (point at it, tap it or tab to it). The marks under each rank are the whole
+   ladder of that game, so anyone can see how far up it is without knowing the game */
+const rankLis = [...document.querySelectorAll('.ranks li')];
+let rankPicked = false;
+function openRank(li) {
+  if (li.classList.contains('sel')) return;
+  rankLis.forEach(l => { const on = l === li; l.classList.toggle('sel', on); l.querySelector('.rk').setAttribute('aria-pressed', on ? 'true' : 'false'); });
+}
+rankLis.forEach(li => {
+  const lad = li.querySelector('.lad'), at = +lad.dataset.step, of = +lad.dataset.of, btn = li.querySelector('.rk');
+  for (let n = 1; n <= of; n++) { const m = document.createElement('i'); m.style.setProperty('--n', n); m.className = n < at ? 'up' : n === at ? 'me' : ''; lad.append(m); }
+  const pick = () => { rankPicked = true; openRank(li); };
+  btn.addEventListener('click', pick);
+  btn.addEventListener('focus', () => { if (btn.matches(':focus-visible')) pick(); });
+  btn.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') pick(); });
+});
 
 /* gear loadout: choose a piece (click, tap, arrow keys, or rest the mouse on it) and it is cut onto the stage */
 const gStage = $('#gear-stage'), picksEl = $('.picks'), picks = [...picksEl.querySelectorAll('[role=tab]')], shots = [...gStage.querySelectorAll('.shot')], stageJp = gStage.querySelector('.sk');
@@ -534,6 +529,7 @@ picksEl.addEventListener('keydown', e => {
 /* scroll engine: progress line, active section, hero split, scene progress */
 const bar = $('.prog i'), topbar = $('#topbar');
 const secs = [...document.querySelectorAll('main section')];
+const slots = secs.filter(s => !s.dataset.nav); /* the slides with a number of their own */
 const navLinks = [...document.querySelectorAll('.top nav a, .rail a')];
 let activeId = '', ticking = false, lastP = '';
 /* the parts that follow the scroll: the hero's split name and picture, and each section's entrance */
@@ -549,8 +545,9 @@ function update() {
   bar.style.transform = `translateX(${max > 0 ? (clamp(y / max) * 100 - 100).toFixed(2) : -100}%)`;
   topbar.classList.toggle('solid', y > 40);
   if (act !== activeId) {
-    activeId = act;
-    navLinks.forEach(a => a.setAttribute('aria-current', a.hash === '#' + act ? 'true' : 'false'));
+    activeId = act; root.dataset.at = act;
+    const sec = document.getElementById(act), nav = '#' + (sec && sec.dataset.nav || act);
+    navLinks.forEach(a => a.setAttribute('aria-current', a.hash === nav ? 'true' : 'false'));
   }
   if (reduce) return;
   const p = clamp(y / vh).toFixed(4);
@@ -567,22 +564,6 @@ function onScroll() { if (!ticking) { ticking = true; requestAnimationFrame(upda
 addEventListener('scroll', onScroll, { passive: true });
 addEventListener('resize', onScroll);
 
-/* rank cards tilt toward the pointer and catch a light sheen */
-if (!reduce && matchMedia('(hover: hover)').matches) {
-  document.querySelectorAll('.rk').forEach(el => {
-    const amt = 12;
-    el.addEventListener('pointermove', e => {
-      const r = el.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
-      el.style.setProperty('--tx', (x - 0.5) * amt + 'deg');
-      el.style.setProperty('--ty', -(y - 0.5) * amt + 'deg');
-      el.style.setProperty('--gx', (x * 100).toFixed(1) + '%');
-      el.style.setProperty('--gy', (y * 100).toFixed(1) + '%');
-      el.style.setProperty('--go', '1');
-    });
-    el.addEventListener('pointerleave', () => { el.style.setProperty('--tx', '0deg'); el.style.setProperty('--ty', '0deg'); el.style.setProperty('--go', '0'); });
-  });
-}
-
 /* game switch */
 const sw = $('.sw');
 const tabs = [...sw.querySelectorAll('[role=tab]')];
@@ -594,8 +575,6 @@ function pick(tab, focus) {
     const panel = document.getElementById(b.getAttribute('aria-controls'));
     panel.hidden = !on;
     if (!on) return;
-    panel.querySelectorAll('.grp').forEach(g => { g.classList.remove('pop'); void g.offsetWidth; g.classList.add('pop'); });
-    panel.querySelectorAll('[data-n]').forEach(countUp);
   });
   sw.dataset.g = tab.id.slice(2);
   if (focus) tab.focus();
@@ -641,7 +620,7 @@ function syncGame(name) {
   const hit = name ? GAMES.find(([, re]) => re.test(name)) : null, k = hit ? hit[0] : '';
   if (k === liveGame) return;
   liveGame = k;
-  document.querySelectorAll('.ranks li').forEach(li => li.classList.toggle('on', li.dataset.game === k));
+  rankLis.forEach(li => { const on = li.dataset.game === k; li.classList.toggle('on', on); if (on && !rankPicked) openRank(li); });
   tabs.forEach(b => b.classList.toggle('live', b.id === 't-' + k));
   const tab = k && document.getElementById('t-' + k);
   if (tab && !tabPicked && tab.getAttribute('aria-selected') !== 'true') pick(tab);
@@ -908,7 +887,7 @@ if (!reduce && matchMedia('(hover: hover) and (pointer: fine)').matches) {
 
 /* jumping to a section: a giant stroke of ink paints over the screen, the section's Chinese title shows on it,
    and the brush carries on and off the far side, leaving the section behind.
-   The menu, the side rail, the MINT wordmark, "Back to top" and the keys 1 to 5 all use it. */
+   The menu, the side rail, the MINT wordmark, "Back to top" and the keys 1 to 6 all use it. */
 const wipe = $('.wipe'), wBrush = wipe.querySelector('.wb'), wTitle = wipe.querySelector('.wt');
 let wiping = false;
 function secTitle(sec) {
@@ -990,12 +969,12 @@ addEventListener('click', e => {
   e.stopPropagation();
   slashTo(sec, e.detail === 0);
 }, true);
-/* weapon-slot keys: 1 is the profile, 2 ranks, 3 gear, 4 settings, 5 find me */
+/* weapon-slot keys: 1 is the profile, 2 ranks, 3 gear, 4 settings, 5 the range, 6 find me */
 addEventListener('keydown', e => {
-  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || !/^[1-5]$/.test(e.key) || root.classList.contains('lock')) return;
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || !/^[1-6]$/.test(e.key) || root.classList.contains('lock')) return;
   const t = e.target;
   if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-  const sec = secs[+e.key - 1];
+  const sec = slots[+e.key - 1];
   if (!sec) return;
   e.preventDefault();
   slashTo(sec, true);
@@ -1429,6 +1408,20 @@ addEventListener('pointerdown', e => {
 }, { passive: true });
 addEventListener('resize', () => { if (sea && seaState !== 'off') sea.resize(); });
 if (reduce) addEventListener('scroll', () => { if (sea && seaState === 'on') requestAnimationFrame(sea.redraw); }, { passive: true });
+
+/* what the drawings and the range (js/figures.js, js/range.js) need from this file */
+window.Mint = {
+  INK, reduce, xmas, root, clamp, easeOut, rand, inkGet, audioInit, buzz, feed, brushOver, lockSite, duck, seaReset, sfxTick, sfxGun, sfxGlass, sfxSwish, playKill,
+  sound: () => (sfxOn() ? { ac, out: master, t: ac.currentTime + 0.004, lv: Math.min(1, vol * 1.6) } : null),
+  busy: () => root.classList.contains('lock') || wiping
+};
+/* the range is only fetched when someone gets near it, or arrives on a friend's challenge link */
+{
+  const sec = $('#range');
+  let asked = false;
+  const get = () => { if (asked) return; asked = true; const sc = document.createElement('script'); sc.src = 'js/range.js'; document.head.append(sc); };
+  if (hasIO && !/^#range=/.test(location.hash)) new IntersectionObserver((es, io) => { if (es.some(e => e.isIntersecting)) { io.disconnect(); get(); } }, { rootMargin: '1200px 0px' }).observe(sec); else get();
+}
 
 /* start */
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';

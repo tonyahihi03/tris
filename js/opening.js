@@ -1,60 +1,21 @@
 /* The opening: a girl with a pistol in the snow, in front of a very large moon. All of it is drawn here, there is no
    picture or video behind it. The wind follows the pointer. When Start is pressed she turns the gun on you and fires,
    the bullet hits your screen, and the page is behind the broken glass.
+   fixed: [width, height, zoom] for a small copy on plain white that is never put on the page (js/figures.js uses one).
    Lengths inside the figure are fractions of her height; she stands on y = 1 and looks to the left. */
-window.Opening = function (cv, glassCv, INK) {
+window.Opening = function (cv, glassCv, INK, fixed) {
   'use strict';
-  const g = cv.getContext('2d', { alpha: false });
+  const g = cv.getContext('2d', { alpha: false, willReadFrequently: !!fixed });
   if (!g) return null;
-  const css = (c, a = 1) => `rgb(${c.map(v => Math.round(v * 255)).join(' ')} / ${a})`;
-  const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
-  const NIGHT = INK.void, SNOW = INK.ink, PINE = INK.shrine, RED = INK.red, GOLD = INK.gold, SHADE = mix(INK.ink, INK.shrine, 0.30), DIM = mix(INK.void, INK.shrine, 0.55);
-  let seed = 7;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
-  const clamp = v => Math.max(0, Math.min(1, v)), ease = k => k * k * (3 - 2 * k);
+  const { css, mix, clamp, ease, rnd, reseed, brush, pine, flick, moon: drawMoon, NIGHT, SNOW, PINE, RED, GOLD, SHADE } = window.Brush(INK);
+  const DIM = mix(INK.void, INK.shrine, 0.55);
 
   let W = 1, H = 1, D = 1, back = null, front = null;
   const moon = { x: 0, y: 0, r: 0 }, girl = { x: 0, y: 0, h: 0 };
 
-  /* a dry brush line: a bundle of hairs side by side that run out of ink at different moments */
-  function brush(c, x0, y0, x1, y1, w, col, { dry = 0.5, bend = 0, hairs = Math.max(6, Math.round(w / 1.6)), a = 1 } = {}) {
-    const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L;
-    c.strokeStyle = css(col, a); c.lineCap = 'round';
-    for (let i = 0; i < hairs; i++) {
-      const v = (i + 0.5) / hairs * 2 - 1, edge = 1 - Math.abs(v) ** 3, s = rnd() * 0.05 * (1.4 - edge), e = 1 - dry * rnd() * (1.25 - 0.8 * edge);
-      const off = v * w / 2, bx = nx * bend, by = ny * bend;
-      c.lineWidth = Math.max(0.5, w / hairs * (0.9 + rnd() * 0.9));
-      const at = k => [x0 + dx * k + nx * off * (0.72 + 0.28 * Math.sin(Math.PI * Math.min(1, k * 1.6))) + bx * 4 * k * (1 - k), y0 + dy * k + ny * off * (0.72 + 0.28 * Math.sin(Math.PI * Math.min(1, k * 1.6))) + by * 4 * k * (1 - k)];
-      let gap = rnd() < dry * 0.5 ? 0.45 + rnd() * 0.4 : 2;
-      c.beginPath();
-      for (let k = s, n = 0; k < e; k += 0.045, n++) {
-        const [x, y] = at(k);
-        if (k > gap && k < gap + 0.07 * dry) { c.stroke(); c.beginPath(); continue; }
-        n && k <= gap ? c.lineTo(x, y) : (k > gap + 0.07 * dry && k - 0.045 <= gap + 0.07 * dry ? c.moveTo(x, y) : n ? c.lineTo(x, y) : c.moveTo(x, y));
-      }
-      c.stroke();
-    }
-  }
   const layer = () => { const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; const x = c.getContext('2d'); x.scale(D, D); return [c, x]; };
-  /* a fir under snow: boughs from the top down, each one dark first and then loaded with white */
-  function pine(c, x, y, h) {
-    c.fillStyle = css(NIGHT); c.fillRect(x - h * 0.011, y - h * 0.90, h * 0.022, h * 0.92);
-    const rows = 17;
-    for (let i = 0; i < rows; i++) {
-      const k = i / (rows - 1), yy = y - h * (1.0 - k * 0.86), w = h * (0.018 + 0.225 * k ** 0.9) * (0.82 + rnd() * 0.36), sag = h * (0.030 + 0.045 * k);
-      for (const s of rnd() < 0.5 ? [-1, 1] : [1, -1]) {
-        const l = w * (0.86 + rnd() * 0.28);
-        brush(c, x - s * w * 0.12, yy, x + s * l, yy + sag, h * (0.030 + 0.044 * k), NIGHT, { dry: 0.42, bend: s * h * 0.010 });
-        brush(c, x - s * w * 0.06, yy - h * 0.006, x + s * l * 0.92, yy + sag * 0.82, h * (0.010 + 0.022 * k), SNOW, { dry: 0.72, bend: s * h * 0.012 });
-        if (k > 0.3) brush(c, x + s * l * 0.30, yy + sag * 0.45, x + s * l * 0.80, yy + sag * 0.98, h * 0.010, SHADE, { dry: 0.9, bend: s * h * 0.006 });
-      }
-    }
-  }
-  /* a far tree is only a flick of the brush */
-  const flick = (c, x, y, h, col) => { c.fillStyle = css(col); c.beginPath(); c.moveTo(x, y - h); c.quadraticCurveTo(x + h * 0.07, y - h * 0.4, x + h * (0.15 + rnd() * 0.05), y + h * 0.1); c.lineTo(x - h * (0.15 + rnd() * 0.05), y + h * 0.1); c.quadraticCurveTo(x - h * 0.07, y - h * 0.4, x, y - h); c.fill(); };
-
   function build() {
-    seed = 7;
+    reseed(7);
     const tall = H > W * 1.05;
     moon.r = tall ? Math.min(W * 0.46, H * 0.27) : Math.min(H * 0.375, W * 0.24);
     moon.x = tall ? W * 0.52 : W * 0.655; moon.y = tall ? H * 0.40 : H * 0.455;
@@ -68,19 +29,7 @@ window.Opening = function (cv, glassCv, INK) {
       const y = H * (0.02 + 0.70 * i / 15) + rnd() * H * 0.03, x = W * (rnd() * 1.1 - 0.35), l = W * (0.35 + rnd() * 0.7);
       brush(c, x, y, x + l, y - l * 0.02, H * (0.02 + rnd() * 0.05), DIM, { dry: 0.95, a: 0.20 + rnd() * 0.30, bend: H * 0.006 });
     }
-    /* the moon: one white disc laid down in a few wide strokes, so its edge is a brush edge */
-    c.save(); c.translate(moon.x, moon.y); c.rotate(-0.32);
-    const r = moon.r;
-    c.fillStyle = css(SNOW); c.beginPath();
-    for (let i = 0; i <= 260; i++) { const a = i / 260 * 6.2832, j = 1 + 0.0025 * Math.sin(a * 7 + 1) + 0.0015 * Math.sin(a * 19) + 0.0016 * (rnd() - 0.5); c.lineTo(Math.cos(a) * r * j, Math.sin(a) * r * j); }
-    c.fill();
-    /* where the brush left the paper, on one side only */
-    for (let i = 0; i < 30; i++) { const v = (rnd() * 1.5 - 0.78), hw = Math.sqrt(1 - v * v) * r, l = r * (0.02 + 0.10 * rnd() * rnd()); brush(c, hw * 0.9, v * r, hw + l, v * r + l * 0.1, r * (0.006 + rnd() * 0.030), SNOW, { dry: 0.8 }); }
-    /* its grey seas, in thinned ink */
-    c.beginPath(); c.arc(0, 0, r * 0.985, 0, 7); c.clip();
-    for (const [x, y, w, h, a] of [[-0.36, -0.50, 0.95, 0.30, 0.085], [-0.22, -0.30, 0.70, 0.22, 0.07], [0.44, -0.46, 0.44, 0.22, 0.075], [0.50, 0.06, 0.62, 0.34, 0.08], [0.10, 0.46, 0.90, 0.20, 0.06], [-0.66, 0.10, 0.50, 0.30, 0.07], [-0.52, 0.26, 0.42, 0.14, 0.06]])
-      for (let i = 0; i < 4; i++) { const jx = (rnd() - 0.5) * w * 0.35, jy = (rnd() - 0.5) * h * 0.9, l = w * (0.55 + rnd() * 0.5); brush(c, (x + jx - l / 2) * r, (y + jy) * r, (x + jx + l / 2) * r, (y + jy + 0.03) * r, h * r * (0.35 + rnd() * 0.5), PINE, { dry: 0.95, a: a * 0.55, bend: r * (rnd() - 0.5) * 0.06 }); }
-    c.restore();
+    drawMoon(c, moon.x, moon.y, moon.r);
     /* far hills in mist */
     const ridge = (base, amp, f, col, ph, th) => {
       c.fillStyle = css(col); c.beginPath(); c.moveTo(-5, H + 5);
@@ -112,7 +61,7 @@ window.Opening = function (cv, glassCv, INK) {
   /* ---------- what moves: hair, scarf and coat are ropes in the wind ---------- */
   let wind = 0.9, gust = 0, push = 0, T = 0;
   const rope = (x, y, n, len, w, o = {}) => ({ x, y, n, seg: len / n, w, dir: o.dir, lift: o.lift || 0, ph: rnd() * 6, drag: o.drag || 1, p: Array.from({ length: n + 1 }, (_, i) => ({ x: x + i * len / n * 0.85, y: y + i * len / n * 0.5, ox: x + i * len / n * 0.85, oy: y + i * len / n * 0.5 })) });
-  seed = 11;
+  reseed(11);
   const hair = [], TIE = [0.056, 0.026];
   /* the ponytail: every strand leaves the tie pointing up and back, then the wind takes it */
   for (let i = 0; i < 24; i++) { const k = i / 23 * 2 - 1; hair.push(rope(TIE[0] + 0.004, TIE[1] + k * 0.010, 12, 0.36 + 0.16 * rnd() - 0.08 * k * k, 0.021 * (1.1 - 0.5 * Math.abs(k)), { drag: 0.80 + rnd() * 0.42, lift: (rnd() - 0.5) * 0.7 - k * 0.25, dir: [0.80 + 0.12 * k, -0.42 + 0.46 * k] })); }
@@ -272,7 +221,7 @@ window.Opening = function (cv, glassCv, INK) {
   /* ---------- the close-up: she looks at you over the sights ----------
      Origin between her eyes, 1 is a little more than the height of her head. */
   const MINT = INK.violet, HAIR = mix(NIGHT, PINE, 0.10), HAIR2 = mix(NIGHT, PINE, 0.95), SKIN = [1, 0.937, 0.898], SKIN2 = [0.925, 0.745, 0.702], STEEL = mix(PINE, SNOW, 0.62), METAL = mix(NIGHT, PINE, 0.62);
-  seed = 23;
+  reseed(23);
   const mane = [];
   for (let i = 0; i < 20; i++) { const k = i / 19 * 2 - 1; mane.push(rope(0.215 + 0.012 * k, -0.455 + 0.045 * k, 11, 0.95 + 0.35 * rnd() - 0.2 * k * k, 0.072 * (1.1 - 0.45 * Math.abs(k)), { drag: 0.8 + rnd() * 0.4, lift: (rnd() - 0.5) * 0.7 - k * 0.3, dir: [0.80, -0.36 + 0.40 * k] })); }
   const sides = [rope(-0.262, -0.060, 8, 0.44, 0.066, { drag: 0.10, dir: [-0.10, 0.99] }), rope(-0.232, -0.040, 8, 0.33, 0.040, { drag: 0.14, dir: [-0.02, 0.99] }), rope(0.262, -0.060, 8, 0.47, 0.066, { drag: 0.24, dir: [0.12, 0.99] }), rope(0.236, -0.040, 8, 0.35, 0.040, { drag: 0.30, dir: [0.04, 0.99] })];
@@ -312,15 +261,15 @@ window.Opening = function (cv, glassCv, INK) {
     for (let i = 0; i < n; i++) { const a = (i + q() * 0.9) / n * 6.2832, w = 0.004 + 0.020 * q() ** 1.4, r = r0 * (0.82 + 0.55 * q()); g.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r); g.lineTo(x + Math.cos(a - w) * R, y + Math.sin(a - w) * R); g.lineTo(x + Math.cos(a + w) * R, y + Math.sin(a + w) * R); }
     g.fill();
   }
-  const view = () => { const tall = H > W * 1.05, U = tall ? Math.min(H * 0.56, W * 1.00) : Math.min(H * 0.625, W * 0.60); return { U, x: W * 0.5, y: H * (tall ? 0.42 : 0.425) }; };
+  const view = () => { const tall = H > W * 1.05, U = (tall ? Math.min(H * 0.56, W * 1.00) : Math.min(H * 0.625, W * 0.60)) * (fixed ? fixed[2] : 1); return { U, x: W * 0.5, y: H * (tall ? 0.42 : fixed ? 0.50 : 0.425) }; };
 
   /* k: how far the camera has pushed in; kick: recoil, 0 to 1 */
   function drawAim(k, kick) {
     const v = view(), z = 1 + 0.07 * k, U = v.U * z, ink = css(NIGHT), pick = Math.floor(T * 12) % 3, N = q => q.toFixed(4);
     const gy = 0.455 - kick * 0.085, sway = Math.sin(T * 2.2) * 0.004;
-    g.fillStyle = css(PINE); g.fillRect(0, 0, W, H);
+    g.fillStyle = css(fixed ? SNOW : PINE); g.fillRect(0, 0, W, H);
     /* the moon is still behind her */
-    g.fillStyle = css(mix(SNOW, MINT, 0.30)); g.beginPath(); g.arc(v.x + U * 0.08, v.y - U * 0.10, U * 0.86, 0, 7); g.fill();
+    g.fillStyle = css(fixed ? SNOW : mix(SNOW, MINT, 0.30)); g.beginPath(); g.arc(v.x + U * 0.08, v.y - U * 0.10, U * 0.86, 0, 7); g.fill();
     rush(v.x, v.y + gy * U, U * 1.02, css(NIGHT), 118, pick + 1);
     g.save(); g.translate(v.x, v.y + gy * U); g.rotate(-0.085); g.translate(0, -gy * U + kick * U * 0.012); g.scale(U, U);
 
@@ -508,8 +457,8 @@ void main(){
   const api = {
     moon, girl, AT, get size() { return [W, H]; },
     resize() {
-      W = cv.clientWidth || innerWidth; H = cv.clientHeight || innerHeight;
-      D = Math.min(devicePixelRatio || 1, 2, Math.sqrt(5e6 / (W * H)));
+      [W, H] = fixed || [cv.clientWidth || innerWidth, cv.clientHeight || innerHeight];
+      D = fixed ? 1 : Math.min(devicePixelRatio || 1, 2, Math.sqrt(5e6 / (W * H)));
       cv.width = Math.round(W * D); cv.height = Math.round(H * D);
       build();
       if (!T) for (let i = 0; i < 130; i++) { T += 1 / 60; blow(1 / 60, ropes); blow(1 / 60, close); }
