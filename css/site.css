@@ -217,7 +217,7 @@ section{position:relative;display:flex;align-items:center;padding-block:clamp(96
 .ranks li:first-child{margin-left:0;padding-left:calc(var(--sl) + max(0px,(100vw - var(--wmax,1320px))/2));flex-basis:calc(var(--sl) + max(0px,(100vw - var(--wmax,1320px))/2))}
 .ranks li:last-child{flex-basis:var(--sl)}
 .ranks li.sel{flex-grow:2.15;background-color:color-mix(in srgb,var(--t2) 21%,var(--void))}
-.fx-on .ranks li{--t:clamp(0,calc((var(--e,1) - .12 - var(--i) * .07) / .45),1);--u:calc(1 - var(--t));--d:1;transform:translate3d(calc(var(--u)*var(--u)*var(--d)*var(--sl)*-1),calc(var(--u)*var(--u)*var(--d)*100%),0)}
+.fx-on .ranks li{--t:clamp(0,calc((var(--e,1) - .12 - var(--i) * .07) / .45),1);--u:calc(1 - var(--t));--d:1;transform:translate3d(calc(var(--u)*var(--u)*var(--d)*var(--sl)*-1),calc(var(--u)*var(--u)*var(--d)*100%),0);opacity:clamp(0,calc(var(--t)*5),1)}
 .fx-on .ranks li:nth-child(2n){--d:-1}
 .rk{position:relative;display:block;width:100%;height:100%;padding:0;border:0;background:none;text-align:left;outline-offset:-10px}
 .rk:focus-visible{outline:none}
@@ -538,6 +538,12 @@ section{position:relative;display:flex;align-items:center;padding-block:clamp(96
 .sea .top.solid{background:linear-gradient(rgb(var(--void-c)/.86),rgb(var(--void-c)/.62))}
 .sea .top nav a{color:var(--ink)}
 .sea .dive{visibility:hidden}
+/* the paper stays paper, and the range keeps its own sky with soft edges */
+.sea .paper::before,.sea .paper::after{visibility:visible}
+.sea .paper{text-shadow:none}
+.sea .range{background:none}.sea .range::before,.sea .range::after{display:none}
+.sea .rcv{-webkit-mask:linear-gradient(transparent,#000 14%,#000 86%,transparent);mask:linear-gradient(transparent,#000 14%,#000 86%,transparent)}
+.sea #rg .rcv{-webkit-mask:none;mask:none}
 .sea main{text-shadow:0 0 14px rgb(var(--void-c)/.8)}
 .sea .name,.sea .sw [aria-selected=true]{text-shadow:none}
 .sea .picks{background:rgb(var(--void-c)/.66)}
@@ -549,6 +555,17 @@ section{position:relative;display:flex;align-items:center;padding-block:clamp(96
 .dive::before{content:"";position:absolute;z-index:-1;left:-66px;right:0;top:100%;height:calc(100% + 14px);background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='66' height='9' viewBox='0 0 66 9'%3E%3Cpath fill='%23693fd0' d='M0 5C11 0 22 0 33 5s22 5 33 0v5H0z'/%3E%3C/svg%3E") repeat-x 0 0/66px 9px,linear-gradient(#693fd0,#4a249f) 0 8px/100% 100% no-repeat;transform:translateY(-26%);transition:transform .75s cubic-bezier(.3,.9,.3,1);animation:slosh 2.6s linear infinite}
 .dive:hover::before,.dive:focus-visible::before,.dive.busy::before{transform:translateY(-100%)}
 @keyframes slosh{to{translate:66px 0}}
+/* at Christmas the button carries snow instead, and more of it when you point at it */
+.xmas .dive{overflow:visible;border-color:rgb(var(--ink-c)/.42)}
+.xmas .dive::before{z-index:1;left:3px;right:3px;top:-9px;height:17px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 140 17' preserveAspectRatio='none'%3E%3Cpath fill='%23b0c1b8' d='M3 14C10 5 21 6 28 5 37 1 49 3 58 4c10-3 21-2 31 0 9-3 20-2 28 2 8-1 16 2 20 8 1 3-4 3-7 1-8-3-13 3-21 1-10-3-15 1-23 0-9-1-14-4-23-1-8 3-15-1-23 1-9 3-16-3-23 0-5 2-13 2-14-2z'/%3E%3Cpath fill='%23f3f8f1' d='M3 12C10 3 21 4 28 3 37-1 49 1 58 2c10-3 21-2 31 0 9-3 20-2 28 2 8-1 16 2 20 8 1 3-4 3-7 1-8-3-13 2-21 0-10-3-15 1-23 0-9-1-14-4-23-1-8 3-15-1-23 1-9 3-16-3-23 0-5 2-13 2-14-3z'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat;transform:none;transform-origin:50% 60%;transition:transform .5s cubic-bezier(.2,1.6,.4,1);animation:none;pointer-events:none}
+.xmas .dive:hover::before,.xmas .dive:focus-visible::before,.xmas .dive.busy::before{transform:scale(1.03,1.5)}
+/* the hat, and the snow on the name (js/frost.js) */
+.hat{position:absolute;z-index:3;left:50.5%;top:-13.5%;width:50%;height:50%;pointer-events:none;transform:rotate(17deg);transform-origin:34% 76%;transition:transform .7s cubic-bezier(.2,1.5,.4,1)}
+.domain:hover .hat{transform:rotate(12deg)}
+.face.cut~.hat{transform:translate(6%,-16%) rotate(34deg);transition-duration:.12s}
+.air{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
+.cap{position:absolute;left:0;pointer-events:none;transform:translateX(calc(var(--p,0)*-10vw))}
+.js .cap{opacity:0}.hero-in .cap{opacity:1;transition:opacity .6s 1.5s}
 #surf{position:fixed;z-index:42;right:max(16px,env(safe-area-inset-right,0px));bottom:max(16px,env(safe-area-inset-bottom,0px));display:none;align-items:center;gap:14px;min-height:48px;padding:0 20px;border:1px solid var(--line);border-radius:999px;background:rgb(var(--void-c)/.72);font-weight:600;transition:border-color .2s}
 #surf:hover{border-color:var(--violet)}
 #surf b{font:800 19px/1 var(--disp);font-variant-numeric:tabular-nums}

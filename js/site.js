@@ -592,6 +592,7 @@ sw.addEventListener('keydown', e => {
 /* kill feed: what the visitor just did, reported at the top right the way a shooter reports a kill */
 const kf = $('.kf');
 const KF_ICON = {
+  star: '<svg viewBox="0 0 24 24" style="stroke:var(--gold)"><path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/></svg>',
   blade: '<svg viewBox="0 0 24 24"><path d="M20 4 9.5 14.5"/><path d="m6.5 12.5 5 5"/><path d="M9 15 4 20"/></svg>',
   copy: '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 9V5.5A1.5 1.5 0 0 0 13.5 4h-8A1.5 1.5 0 0 0 4 5.5v8A1.5 1.5 0 0 0 5.5 15H9"/></svg>',
   xh: '<svg viewBox="0 0 24 24" style="stroke:var(--red)"><path d="M12 3v6M12 15v6M3 12h6M15 12h6"/></svg>'
@@ -599,10 +600,11 @@ const KF_ICON = {
 function feed(icon, victim, extra) {
   const row = document.createElement('div');
   row.className = 'kfe' + (icon === 'ace' ? ' ace' : '');
-  row.innerHTML = icon === 'found' ? '<span class="vic">Something</span>' + KF_ICON.xh + '<span class="me">You</span>'
+  row.innerHTML = icon === 'star' ? '<span class="me">You</span>' + KF_ICON.star + '<span class="vic">the tree</span>'
+    : icon === 'found' ? '<span class="vic">Something</span>' + KF_ICON.xh + '<span class="me">You</span>'
     : icon === 'ace' ? '<span class="me">You</span><span class="big">ACE</span>'
     : '<span class="me">You</span>' + KF_ICON[icon] + '<span class="vic"></span>' + (extra ? '<span class="x"></span>' : '');
-  if (icon !== 'ace' && icon !== 'found') {
+  if (icon !== 'ace' && icon !== 'found' && icon !== 'star') {
     row.querySelector('.vic').textContent = victim;
     if (extra) row.querySelector('.x').textContent = extra;
   }
@@ -1261,7 +1263,10 @@ function visitsInit() {
     .catch(() => {});
 }
 
-/* ---------- "Dive in": water rises over the page and the whole site is under the sea. Scrolling down
+/* ---------- the world behind the page. At Christmas the button says "Let it snow": a blizzard covers the page and leaves
+   it standing in a winter night (js/winter.js). The rest of the year it is the sea (js/sea.js), described next.
+   Both have the same controls, so everything below works for either.
+   "Dive in": water rises over the page and the whole site is under the sea. Scrolling down
    goes deeper: fish, then a whale, then jellyfish in the dark, and something at the bottom behind
    "Find me". The song goes muffled under water. js/sea.js is only fetched on the first dive. */
 const diveBtn = $('#dive'), surfBtn = $('#surf'), surfM = $('#surf-m'), seaCv = $('#seacv'), seaFx = $('#seafx');
@@ -1270,17 +1275,18 @@ const secFind = $('#find-me'), secGear = $('#gear'), secSet = $('#game-settings'
 function seaWorld() {
   const vh = innerHeight, max = root.scrollHeight - vh, p = max > 0 ? clamp(scrollY / max) : 0, asp = innerWidth / vh;
   const at = (el, k, par, base) => { const r = el.getBoundingClientRect(); return base - ((r.top + r.height * k) - vh * .5) / vh * par; };
-  const m = Math.round(3 + 10932 * p ** 2.2);
+  const m = xmas ? Math.round(2400 * (1 - p)) : Math.round(3 + 10932 * p ** 2.2);
   if (m !== seaDepth) { seaDepth = m; surfM.textContent = m.toLocaleString('en-US') + ' m'; }
-  return { p, s: scrollY / vh, eye: [asp * (asp > 1 ? .60 : .5), at(secFind, .54, .8, .47)], whale: at(secGear, .30, .5, .50), jelly: at(secSet, .72, .62, .50) };
+  const pic = $('.domain').getBoundingClientRect();
+  return { p, moon: [pic.left + pic.width / 2, pic.top + scrollY + pic.height / 2, pic.width * .52], s: scrollY / vh, eye: [asp * (asp > 1 ? .60 : .5), at(secFind, .54, .8, .47)], whale: at(secGear, .30, .5, .50), jelly: at(secSet, .72, .62, .50) };
 }
 function seaLoad() {
   return seaLoading || (seaLoading = new Promise(done => {
     const sc = document.createElement('script');
-    sc.src = 'js/sea.js';
+    sc.src = xmas ? 'js/winter.js' : 'js/sea.js';
     sc.onload = () => {
       let e = null;
-      try { e = window.SeaEngine(seaCv, seaFx, { still: reduce, whale: 'assets/sea-whale.webp', jelly: 'assets/sea-jelly.webp', world: seaWorld, beat: () => beat, onWake: seaWake,
+      try { e = (xmas ? window.WinterEngine : window.SeaEngine)(seaCv, seaFx, { INK, still: reduce, whale: 'assets/sea-whale.webp', jelly: 'assets/sea-jelly.webp', world: seaWorld, beat: () => beat, onWake: seaWake,
         onLost: () => { seaReset(); sea = null; diveBtn.hidden = true; } }); } catch (_) {}
       root.__sea = e;
       done(e);
@@ -1301,7 +1307,7 @@ function seaTween(ms, fn, end) {
 }
 /* the song through water: a low-pass filter closes over it, and opens again at the surface */
 function seaMuffle(on) {
-  if (!songGain || !ac) return;
+  if (!songGain || !ac || xmas) return; /* only water does this */
   clearTimeout(seaLPT);
   try {
     if (!seaLP) { seaLP = ac.createBiquadFilter(); seaLP.type = 'lowpass'; seaLP.Q.value = .8; seaLP.frequency.value = 18000; seaLP.connect(ac.destination); }
@@ -1318,6 +1324,7 @@ function seaMuffle(on) {
 }
 function sfxWater(inn) {
   if (!sfxOn()) return;
+  if (xmas) { sfxStorm(inn); return; }
   const t = ac.currentTime + .01, lv = Math.min(1, vol * 1.6), n = noise(t, 2.2), f = ac.createBiquadFilter(), g = ac.createGain();
   f.type = 'lowpass'; f.Q.value = 1.1;
   f.frequency.setValueAtTime(inn ? 900 : 260, t);
@@ -1325,6 +1332,20 @@ function sfxWater(inn) {
   g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.42 * lv, t + .5); g.gain.exponentialRampToValueAtTime(.0001, t + 2.1);
   n.connect(f); f.connect(g); g.connect(master);
   for (let i = 0; i < (inn ? 16 : 5); i++) sfxBubble(t + .7 + Math.random() * 1.5, .05 * lv);
+}
+/* a gust of wind, and sleigh bells going by */
+function sfxStorm(inn) {
+  const t = ac.currentTime + .01, lv = Math.min(1, vol * 1.6), n = noise(t, 2.6), f = ac.createBiquadFilter(), g = ac.createGain();
+  f.type = 'bandpass'; f.Q.value = 1.6; f.frequency.setValueAtTime(260, t); f.frequency.exponentialRampToValueAtTime(inn ? 1250 : 700, t + .9); f.frequency.exponentialRampToValueAtTime(220, t + 2.4);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.55 * lv, t + .8); g.gain.exponentialRampToValueAtTime(.0001, t + 2.5);
+  n.connect(f); f.connect(g); g.connect(master);
+  if (inn) for (let i = 0; i < 14; i++) sfxBell(t + .9 + i * .17 + (i % 2 ? .02 : 0), (i % 2 ? .035 : .07) * lv * Math.sin((i + 1) / 15 * Math.PI));
+}
+function sfxBell(t, v) {
+  [[5230, 1], [6890, .7], [8420, .5], [3920, .4]].forEach(([f, k]) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.value = f * rand(.985, 1.015); env(g, t, Math.max(.0002, v * k), .002, .13); o.connect(g); g.connect(master); o.start(t); o.stop(t + .17); });
+}
+function sfxChime(t, f, v) {
+  [[1, 1], [2.01, .35], [3.98, .12]].forEach(([k, a]) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.value = f * k; env(g, t, v * a, .004, 1.5 / k); o.connect(g); g.connect(master); o.start(t); o.stop(t + 1.7); });
 }
 function sfxBubble(t, v) {
   const o = ac.createOscillator(), g = ac.createGain(), f = rand(260, 900);
@@ -1334,7 +1355,13 @@ function sfxBubble(t, v) {
 }
 /* the thing at the bottom wakes up: a low groan, and the kill feed knows about it */
 function seaWake() {
-  feed('found'); buzz([30, 60, 90]);
+  buzz([30, 60, 90]);
+  if (xmas) { /* the tree is lit: a few notes climbing up it */
+    feed('star');
+    if (sfxOn()) [587.3, 784, 880, 987.8, 1174.7, 1568].forEach((f, i) => sfxChime(ac.currentTime + .02 + i * .13, f, .10 * Math.min(1, vol * 1.6)));
+    return;
+  }
+  feed('found');
   if (!sfxOn()) return;
   const t = ac.currentTime + .02, lv = Math.min(1, vol * 1.6);
   [[41, .34], [61.5, .16], [82.8, .10]].forEach(([fr, v]) => {
@@ -1353,7 +1380,7 @@ async function seaDive() {
   if (!sea) sea = await seaLoad();
   diveBtn.classList.remove('busy');
   if (seaState !== 'load') return;
-  if (!sea) { seaState = 'off'; diveBtn.textContent = 'Your browser can\u2019t draw the sea'; diveBtn.disabled = true; return; }
+  if (!sea) { seaState = 'off'; diveBtn.textContent = xmas ? 'Your browser can\u2019t draw the snow' : 'Your browser can\u2019t draw the sea'; diveBtn.disabled = true; return; }
   if (reduce) { seaState = 'on'; root.classList.add('sea'); seaCv.className = 'on'; sea.level(1.4); sea.show(1); sea.start(); surfBtn.focus({ preventScroll: true, focusVisible: false }); return; }
   seaState = 'moving';
   sea.level(-.12); sea.show(0);
@@ -1403,7 +1430,8 @@ addEventListener('pointermove', e => { if (sea && seaState !== 'off') sea.point(
 addEventListener('pointerdown', e => {
   if (!sea || seaState !== 'on' || reduce) return;
   sea.point(e.clientX, e.clientY);
-  sea.poke(e.clientX, e.clientY);
+  const hung = sea.poke(e.clientX, e.clientY);
+  if (xmas) { if (hung && sfxOn()) sfxChime(ac.currentTime + .01, [784, 880, 987.8, 1174.7, 1318.5][Math.floor(rand(0, 5))], .07 * Math.min(1, vol * 1.6)); return; }
   if (sfxOn()) for (let i = 0; i < 3; i++) sfxBubble(ac.currentTime + .02 + i * .06, .035 * Math.min(1, vol * 1.6));
 }, { passive: true });
 addEventListener('resize', () => { if (sea && seaState !== 'off') sea.resize(); });
@@ -1411,7 +1439,7 @@ if (reduce) addEventListener('scroll', () => { if (sea && seaState === 'on') req
 
 /* what the drawings and the range (js/figures.js, js/range.js) need from this file */
 window.Mint = {
-  INK, reduce, xmas, root, clamp, easeOut, rand, inkGet, audioInit, buzz, feed, brushOver, lockSite, duck, seaReset, sfxTick, sfxGun, sfxGlass, sfxSwish, playKill,
+  INK, reduce, xmas, root, heroParts, clamp, easeOut, rand, inkGet, audioInit, buzz, feed, brushOver, lockSite, duck, seaReset, sfxTick, sfxGun, sfxGlass, sfxSwish, playKill,
   sound: () => (sfxOn() ? { ac, out: master, t: ac.currentTime + 0.004, lv: Math.min(1, vol * 1.6) } : null),
   busy: () => root.classList.contains('lock') || wiping
 };
@@ -1422,6 +1450,8 @@ window.Mint = {
   const get = () => { if (asked) return; asked = true; const sc = document.createElement('script'); sc.src = 'js/range.js'; document.head.append(sc); };
   if (hasIO && !/^#range=/.test(location.hash)) new IntersectionObserver((es, io) => { if (es.some(e => e.isIntersecting)) { io.disconnect(); get(); } }, { rootMargin: '1200px 0px' }).observe(sec); else get();
 }
+
+if (xmas) { diveBtn.textContent = 'Let it snow'; surfBtn.lastChild.textContent = 'Thaw'; const sc = document.createElement('script'); sc.src = 'js/frost.js'; document.body.append(sc); }
 
 /* start */
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
