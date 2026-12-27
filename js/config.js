@@ -38,5 +38,5 @@ const CONFIG = {
   const now = new Date(), m = now.getMonth(), asked = (location.search.match(/[?&]season=(christmas|sea)\b/) || [])[1];
   CONFIG.look = asked || (CONFIG.season !== 'auto' ? CONFIG.season : m === 11 || (m === 0 && now.getDate() <= 6) ? 'christmas' : 'sea');
   document.documentElement.classList.toggle('xmas', CONFIG.look === 'christmas');
-  if (CONFIG.look === 'christmas') document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#040b09');
+  if (CONFIG.look === 'christmas') document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#050a18');
 }

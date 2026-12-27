@@ -1,88 +1,62 @@
-/* The range: a night sea with a red sun and five targets. On a computer the mouse is captured and turns the view
+/* The range: the roof from the opening, all the way round, with five baubles to shoot. On a computer the mouse is captured and turns the view
    exactly as far as Valorant would on my settings: 0.07 degrees for each step of the mouse, times the sensitivity.
    On a phone (or where the mouse can't be captured) the view stays still and you tap or click the targets.
    A result can be sent as a link: it holds the time and the seed, so a friend on the same kind of device gets the
    same five targets. */
 {
-  const M = window.Mint, { INK, reduce, clamp, rand } = M, V = CONFIG.valorant, $ = s => document.querySelector(s), RAD = Math.PI / 180;
+  const M = window.Mint, { reduce, clamp, rand } = M, V = CONFIG.valorant, $ = s => document.querySelector(s), RAD = Math.PI / 180;
   const sec = $('#range'), cv = $('#range-cv'), fine = matchMedia('(hover: hover) and (pointer: fine)').matches;
   const N = 6, S = 8, VFOV = 70.53; /* Valorant shows 103 degrees across on a 16:9 screen, which is 70.53 up and down */
 
   /* ---------- the picture ---------- */
   const FS = `precision highp float;
-uniform vec2 R,A;uniform float F,T,G;uniform sampler2D K;uniform vec3 cV,cD,cP,cB,cM,cW,cR,cG;
-uniform vec4 uT[${N}],uS[${S}],uQ[${S}];
+uniform vec2 R,A;uniform float F,T,G;uniform sampler2D K;uniform vec4 uT[${N}],uS[${S}],uQ[${S}];
 const float TAU=6.2831853;
 float h1(vec2 p){p=fract(p*vec2(.1031,.1130));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.y*91.3458);}
-float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y);}
-float band(float row,float u,float v){return abs(v)>1.?0.:texture2D(K,vec2(u,(row+.5+v*.485)*.125)).r;}
-float blot(float c,vec2 q){return max(abs(q.x),abs(q.y))>1.?0.:texture2D(K,vec2((c+.5+q.x*.496)*.25,.75+q.y*.248)).r;}
-float press(float n,float p){p=min(p,.98);return smoothstep(1.-p,1.07-p,n);}
-/* a hill line that closes on itself all the way round */
-float ridge(float az,float r,float s){vec2 p=vec2(cos(az),sin(az))*r+s;return vn(p)*.62+vn(p*2.3+7.)*.28+vn(p*6.1+3.)*.10;}
+/* the flat patch of sky around a point: x to the right, y up, 1 is one radius */
+vec2 near(vec3 d,vec3 o,float r){vec3 rt=normalize(vec3(o.z,0.,-o.x)),up=cross(o,rt);return vec2(dot(d,rt),dot(d,up))/r;}
+float spark(vec2 p,float n,float sharp){float a=atan(p.y,p.x),l=length(p);return smoothstep(.06,.0,l-mix(sharp,1.,pow(abs(cos(a*n*.5)),9.)));}
 void main(){
   vec2 q=(gl_FragCoord.xy*2.-R)/R.y*F;
   vec3 d=normalize(vec3(q,1.));
   float cy=cos(A.y),sy=sin(A.y),cx=cos(A.x),sx=sin(A.x);
   d=vec3(d.x,d.y*cy+d.z*sy,d.z*cy-d.y*sy);d=vec3(d.x*cx+d.z*sx,d.y,d.z*cx-d.x*sx);
-  float az=atan(d.x,d.z),el=asin(clamp(d.y,-1.,1.)),turn=az/TAU;
-  vec3 c;
-  float hair=band(mod(floor(el*38.),4.),turn*7.+floor(el*38.)*.37,fract(el*38.)*1.9-.95);
-  if(el>0.){
-    /* night, brushed on in three tones */
-    float t=el*1.9+(hair-.5)*.16;
-    c=mix(cP,cD,smoothstep(.20,.26,t));c=mix(c,cV,smoothstep(.62,.70,t));
-    c=mix(cB,c,smoothstep(.055,.075,t));
-    /* the sun: one big red disc, dry at the bottom where the sea air is */
-    vec2 s=vec2(az,(el-.115))/.265;float l=length(s);
-    float str=band(1.,s.x*.21+.3,fract(s.y*3.6)*1.9-.95);
-    float dry=.98-.86*smoothstep(-.05,-.62,s.y);
-    float sun=smoothstep(1.006,.994,l+(hair-.5)*.012)*press(str*.8+.22,dry);
-    c=mix(c,cR,sun);
-    /* long clouds */
-    for(int i=0;i<4;i++){
-      float f=float(i),y0=.10+.105*f+.02*sin(f*4.),a0=f*1.9+T*.004*(1.+f*.4),x=fract((az-a0)/TAU+.5)-.5,L=.10+.05*sin(f*2.3+1.);
-      float v=(el-y0-.010*sin(x*40.+f))/(.016+.007*f),u=x/L*.5+.5;
-      if(u>0.&&u<1.&&abs(v)<1.){float n=band(f,u*.55+f*.21,v);float m=press(n,.92-.75*smoothstep(.35,1.,u))*smoothstep(0.,.03,u);c=mix(c,i==1?cW:cV,m);}
-    }
-    /* stars, only where it is dark */
-    vec2 g=vec2(az*26.,el*26.),id=floor(g);float st=h1(id);if(st>.93){vec2 o=fract(g)-.5-(vec2(h1(id+3.),h1(id+9.))-.5)*.6;c=mix(c,cW,smoothstep(.075*st,.03,length(o))*smoothstep(.42,.55,el)*(.5+.5*sin(T*2.+st*90.)));}
-    /* three rows of hills, each one fading into mist at its foot */
-    for(int i=0;i<3;i++){
-      float f=float(i),open=smoothstep(.15,.75,abs(az)),r=ridge(az,2.6+f*1.5,f*17.+2.)*(.150-.034*f)*(.30+.70*open)+.006*(2.-f);
-      float k=(r-el);
-      if(k>-.004){float mist=press(band(mod(f+1.,4.),turn*(9.+f*3.),fract(el*30.+f*.4)*1.9-.95),1.02-smoothstep(.010,.075,k)*(.92-.18*f));
-        vec3 hc=i==0?cB:i==1?cP:cD;c=mix(c,hc,smoothstep(-.0015,.0015,k+(hair-.5)*.006)*max(mist,smoothstep(.03,.0,k)));}
-    }
-  }else{
-    /* the sea: strokes that get finer toward the horizon */
-    float z=1./max(.004,-el),row=log(z)*7.,id=floor(row),v=fract(row)*2.-1.;
-    float wob=sin(az*9.*min(z,30.)*.12+T*.9+id*1.7)*.18,u=turn*(5.+min(z,60.)*.16)+id*.37+T*.004*(mod(id,2.)*2.-1.);
-    float n=band(mod(id,4.),u,clamp(v+wob,-1.,1.));
-    c=mix(cD,cV,smoothstep(-.02,-.42,el));
-    c=mix(c,cP,press(n,.52)*.9);
-    c=mix(c,cB,press(n,.24+.22*exp(el*9.)));
-    float w=.27+.10*-el,col=1.-smoothstep(w*.55,w,abs(az)+(hair-.5)*.05);
-    c=mix(c,cR,press(n,.30+.42*col*(.6+.4*sin(id*2.3+T*1.4)))*step(.02,col)*smoothstep(-.75,-.30,el));
-    c=mix(c,cW,press(n,.10+.14*col)*smoothstep(.5,1.,vn(vec2(az*18.,id+T*.7)))*.9);
-  }
-  /* targets: a brush ring and a solid middle, on a dark breath so they stand off the sun */
+  float az=atan(d.x,d.z),el=asin(clamp(d.y,-1.,1.));
+  /* the painting goes all the way round: 360 degrees across, from 55 above the horizon to 35 below */
+  vec3 c=texture2D(K,vec2(az/TAU+.5,clamp((55.-el*57.29578)/90.,.004,.996))).rgb;
+  /* snow, two sheets of it */
+  for(int i=0;i<2;i++){float f=float(i),k=26.-11.*f;vec2 g=vec2(az*k+T*(.35+.3*f)+f*9.,el*k+T*(1.1+.9*f)),id=floor(g);float h=h1(id+f*51.);
+    if(h>.72){vec2 o=fract(g)-.5-(vec2(h1(id+3.),h1(id+9.))-.5)*.6;c=mix(c,vec3(.95,.98,1.),smoothstep(.055+.05*f*h,.02,length(o))*(.75-.35*f));}}
+  /* targets: glass baubles, shaded in flat tones like the rest of the picture */
   for(int i=0;i<${N};i++){
     if(uT[i].w<=0.)continue;
-    vec3 o=uT[i].xyz;float cs=dot(d,o);if(cs<.985)continue;
-    vec3 rt=normalize(vec3(o.z,0.,-o.x)),up=cross(o,rt);vec2 p=vec2(dot(d,rt),dot(d,up))/G;float l=length(p),a=atan(p.y,p.x)/TAU+.5,k=uT[i].w;
-    c=mix(c,cV,smoothstep(1.62,1.30,l)*.88*min(1.,k));
-    float rr=band(0.,a*.8+float(i)*.17,(l-1.)/.30),grow=step(a,k*1.02);
-    c=mix(c,cW,press(rr,.90-.34*a)*grow);
-    c=mix(c,i==5?cG:cW,smoothstep(.52,.47,l+(vn(p*7.)-.5)*.05)*step(.55,k));
+    vec3 o=uT[i].xyz;if(dot(d,o)<.96)continue;
+    float w=uT[i].w,pop=w<1.?w*(1.+.35*sin(w*3.1416)):1.;vec2 p=near(d,o,G*pop);p.y+=.04*sin(T*1.7+float(i)*2.);float l=length(p);
+    vec3 b=i==5?vec3(1.,.78,.34):mod(float(i),2.)<.5?vec3(.95,.17,.25):vec3(.30,.86,.68);
+    c+=b*.42*exp(-max(l-1.,0.)*3.6)*step(1.,l);
+    vec2 h=vec2(p.x,p.y-1.09);if(abs(h.x)<.26&&abs(h.y)<.17)c=abs(h.x)>.21||abs(h.y)>.12?vec3(.10,.08,.12):h.x<-.02?vec3(1.,.90,.62):vec3(.83,.60,.27);
+    float ring=abs(length(p-vec2(0.,1.36))-.13);c=mix(c,vec3(.95,.76,.40),smoothstep(.05,.03,ring));
+    if(l<1.){
+      vec3 n=vec3(p,sqrt(max(0.,1.-l*l)));float t=dot(n,normalize(vec3(-.55,.62,.60)));
+      float z=p.y+.16*n.z,band=step(abs(z),.24)*step(.045,abs(abs(z)-.17));vec3 m=mix(b,vec3(.97,.99,1.),band);
+      m*=t>.34?vec3(1.08):t>-.05?vec3(.74,.72,.82):vec3(.40,.40,.58);
+      m=mix(m,vec3(1.),step(length((p-vec2(-.40,.46))*mat2(.8,.6,-.6,.8)*vec2(1.,1.9)),.21));m=mix(m,vec3(1.),step(length(p-vec2(-.62,.12)),.055));
+      m+=vec3(.25,.75,.70)*step(.80,l)*step(dot(p,normalize(vec2(.7,-.6))),1.)*smoothstep(.55,.62,dot(p/l,normalize(vec2(.7,-.6))));
+      c=mix(vec3(.05,.06,.12),m,smoothstep(.97,.93,l));
+    }
   }
-  /* hits and misses, drying off */
+  /* a hit: a white star, then the pieces fly. a miss: a small ring */
   for(int i=0;i<${S};i++){
-    if(uQ[i].y<=0.)continue;
-    vec3 o=uS[i].xyz;if(dot(d,o)<.93)continue;
-    vec3 rt=normalize(vec3(o.z,0.,-o.x)),up=cross(o,rt);vec2 p=vec2(dot(d,rt),dot(d,up))/uS[i].w;float ca=cos(uQ[i].x*7.),sa=sin(uQ[i].x*7.);p=vec2(ca*p.x+sa*p.y,ca*p.y-sa*p.x);
-    float n=blot(mod(floor(uQ[i].x*13.),4.),p),hr=band(1.,p.x*.36+.2,fract(p.y*1.4)*1.9-.95),m=press(n,uQ[i].y)*smoothstep(uQ[i].z*1.1-.08,uQ[i].z*1.1,hr*.8+.2*n);
-    c=mix(c,uQ[i].w>.5?cR:cM,m);
+    if(uQ[i].x<=0.)continue;
+    vec3 o=uS[i].xyz;if(dot(d,o)<.90)continue;
+    vec2 p=near(d,o,uS[i].w);float k=uQ[i].y,s=uQ[i].x,l=length(p);
+    if(uQ[i].w<.5){c=mix(c,vec3(.9,1.,1.),smoothstep(.10,.04,abs(l-.25-k*3.2))*max(0.,1.-k*4.));continue;}
+    vec3 b=uQ[i].w>2.5?vec3(1.,.78,.34):uQ[i].w<1.5?vec3(.95,.17,.25):vec3(.30,.86,.68);
+    float e=1.-exp(-k*7.),fl=max(0.,1.-k*6.);
+    for(int j=0;j<11;j++){float f=float(j),a=f*.571+s*6.,v=.35+.65*h1(vec2(f,s*40.)),r=e*v*.95;vec2 m=p-vec2(cos(a)*r,sin(a)*r-k*k*.85);float t=k*(6.+f)+f,ca=cos(t),sa=sin(t);m=vec2(ca*m.x+sa*m.y,ca*m.y-sa*m.x)/(.105*(.6+v));
+      if(m.y>-.6&&m.y<1.-abs(m.x)*1.9&&k<.62)c=mod(f,3.)<.5?vec3(.96,.99,1.):b*(mod(f,2.)<.5?1.05:.66);}
+    c=mix(c,vec3(1.),smoothstep(.06,.0,abs(l-e*1.05))*max(0.,1.-k*3.));
+    if(fl>0.){vec2 m=p/(.35+k*5.);c=mix(c,mix(b,vec3(1.),.65),spark(m,8.,.22)*fl);c=mix(c,vec3(1.),spark(m*1.7,8.,.30)*fl);}
   }
   gl_FragColor=vec4(c,1.);
 }`;
@@ -96,10 +70,8 @@ void main(){
     gl.useProgram(pr); U = {}; for (let i = 0, n = gl.getProgramParameter(pr, gl.ACTIVE_UNIFORMS); i < n; i++) { const nm = gl.getActiveUniform(pr, i).name.replace('[0]', ''); U[nm] = gl.getUniformLocation(pr, nm); }
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     const l = gl.getAttribLocation(pr, 'a'); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 2, gl.FLOAT, false, 0, 0);
-    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, gl.LUMINANCE, gl.UNSIGNED_BYTE, art); 
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, art);
     for (const [k, w] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, w);
-    const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
-    for (const [k, v] of [['cV', INK.void], ['cD', mix(INK.void, INK.shrine, 0.5)], ['cP', INK.shrine], ['cB', INK.brush], ['cM', INK.violet], ['cW', INK.ink], ['cR', INK.red], ['cG', INK.gold]]) gl.uniform3fv(U[k], v);
     cv.addEventListener('webglcontextlost', e => { e.preventDefault(); gl = null; leave(true); $('#range-go').hidden = true; });
     return true;
   }
@@ -133,20 +105,19 @@ void main(){
 
   function draw(now) {
     size(); gl.viewport(0, 0, W, H);
-    const tk = Math.floor(T * 12) / 12;
-    gl.uniform2f(U.R, W, H); gl.uniform2f(U.A, yaw, pitch); gl.uniform1f(U.F, Math.tan(VFOV / 2 * RAD)); gl.uniform1f(U.T, tk); gl.uniform1f(U.G, size0());
+    gl.uniform2f(U.R, W, H); gl.uniform2f(U.A, yaw, pitch); gl.uniform1f(U.F, Math.tan(VFOV / 2 * RAD)); gl.uniform1f(U.T, T); gl.uniform1f(U.G, size0());
     const a = new Float32Array(N * 4), b = new Float32Array(S * 4), c = new Float32Array(S * 4);
     targets.forEach((o, i) => { if (o.on) a.set([...dir(o.y, o.p), Math.min(1, (now - o.at) / 260 + 0.02)], (o.first ? 5 : i) * 4); });
-    splats.forEach((s, i) => { const k = (now - s.at) / 1000; b.set([...s.d, s.r], i * 4); c.set([s.s, Math.min(0.97, 0.5 + k * 8), clamp((k - s.keep) / 0.7), s.hit ? 1 : 0], i * 4); });
+    splats.forEach((s, i) => { const k = (now - s.at) / 1000; b.set([...s.d, s.r], i * 4); c.set([s.s + 0.01, k, 0, s.hit], i * 4); });
     gl.uniform4fv(U.uT, a); gl.uniform4fv(U.uS, b); gl.uniform4fv(U.uQ, c);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   function loop(now) {
     raf = 0; if (!gl || (!playing && (!seen || document.hidden))) return;
     const ms = now - last; last = now; T += Math.min(0.05, ms / 1000);
-    splats = splats.filter(s => now - s.at < (s.keep + 0.75) * 1000);
+    splats = splats.filter(s => now - s.at < 700);
     if (!playing) { /* the view on the page drifts, and leans toward the pointer */
-      const wide = innerWidth > 900; /* on a wide screen the sun stands beside the words, on a phone above them */
+      const wide = innerWidth > 900; /* on a wide screen the moon stands beside the words, on a phone above them */
       yaw += ((wide ? -0.40 : 0) + Math.sin(T * 0.09) * 0.10 + lean[0] * 0.12 - yaw) * 0.04; pitch += ((wide ? 0.075 : -0.06) + lean[1] * 0.05 - pitch) * 0.04;
     } else if (phase === 'play') clock.textContent = ((now - t0) / 1000).toFixed(2);
     if (ms < 300) { slow[0] += ms; if (++slow[1] >= 45) { const avg = slow[0] / slow[1]; slow = [0, 0]; if (avg > 22 && q > 0.45) q *= 0.8; } }
@@ -193,13 +164,13 @@ void main(){
     if (snd) M.sfxGun(snd.out, snd.t, 0.30 * snd.lv);
     if (phase === 'play') shots++;
     if (splats.length >= S) splats.shift();
-    splats.push({ d: hit ? dir(hit.y, hit.p) : v, r: hit ? size0() * 4.6 : size0() * 1.5, s: Math.random(), at: now, keep: hit ? 0.35 : 0.1, hit: !!hit });
+    splats.push({ d: hit ? dir(hit.y, hit.p) : v, r: hit ? size0() * 4.2 : size0() * 1.5, s: Math.random(), at: now, hit: !hit ? 0 : hit.first ? 3 : 1 + targets.indexOf(hit) % 2 });
     if (!hit) return;
     hit.on = false; M.buzz(20);
     if (hit.first) { if (snd) M.sfxTick(); begin(now); return; }
     hits++; fast = Math.min(fast, (now - tLast) / 1000); tLast = now; pips[hits - 1].classList.add('hit');
     if (snd) M.playKill(hits, snd.t + 0.02);
-    if (hits === 5) finish(now); else M.feed('xh', 'target', hits > 1 ? '\u00d7' + hits : '');
+    if (hits === 5) finish(now); else M.feed('xh', 'bauble', hits > 1 ? '\u00d7' + hits : '');
   }
 
   function lock() {
@@ -251,7 +222,7 @@ void main(){
   rg.querySelector('.rout').addEventListener('click', () => leave());
   send.addEventListener('click', async () => {
     const url = send.dataset.url, lab = send.firstChild;
-    if (!fine && navigator.share) { try { await navigator.share({ title: 'Five targets', text: `I did it in ${endT.firstChild.textContent} s. Same five targets, your turn.`, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+    if (!fine && navigator.share) { try { await navigator.share({ title: 'Five baubles', text: `I did it in ${endT.firstChild.textContent} s. Same five, your turn.`, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
     try { await navigator.clipboard.writeText(url); lab.textContent = 'Link copied. They get the same five'; } catch { lab.textContent = 'Copying is blocked here'; }
     setTimeout(() => { lab.textContent = 'Challenge a friend'; }, 2600);
   });
@@ -267,7 +238,7 @@ void main(){
   radios.forEach((b, i) => { b.addEventListener('click', () => { M.sfxTick(); setDpi(b); }); b.addEventListener('keydown', e => { const s = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (s) { e.preventDefault(); setDpi(radios[(i + s + radios.length) % radios.length], true); } }); });
   goBtn.addEventListener('click', enter);
   goBtn.disabled = true;
-  M.inkGet().then(art => {
+  new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = 'assets/range.webp'; }).then(art => {
     if (!init(art)) { gl = null; goBtn.hidden = true; return; }
     goBtn.disabled = false;
     if (reduce) { const once = () => { if (!playing) { size(); draw(performance.now()); } }; new ResizeObserver(once).observe(cv); return; }

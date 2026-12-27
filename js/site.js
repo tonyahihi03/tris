@@ -310,7 +310,7 @@ void main(){
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     U = {}; for (const n of ['uR', 'uL', 'uInk', 'uRed', 'uDark', 'uK', 'uKb', 'uS', 'uSb']) U[n] = gl.getUniformLocation(pr, n);
-    gl.uniform3fv(U.uInk, INK.ink); gl.uniform3fv(U.uRed, INK.red); gl.uniform3fv(U.uDark, INK.void);
+    gl.uniform3fv(U.uInk, xmas ? [0.055, 0.12, 0.25] : INK.ink); /* at Christmas the ring lies on the moon, so it is painted dark */ gl.uniform3fv(U.uRed, INK.red); gl.uniform3fv(U.uDark, INK.void);
     return true;
   }
   if (!build()) return false;
@@ -428,8 +428,7 @@ const revealIO = hasIO ? new IntersectionObserver(entries => {
 }, { threshold: 0.15 }) : null;
 document.querySelectorAll('.rv').forEach(el => (revealIO ? revealIO.observe(el) : el.classList.add('in')));
 
-/* ranks: one panel is open at a time (point at it, tap it or tab to it). The marks under each rank are the whole
-   ladder of that game, so anyone can see how far up it is without knowing the game */
+/* ranks: one panel is open at a time (point at it, tap it or tab to it) */
 const rankLis = [...document.querySelectorAll('.ranks li')];
 let rankPicked = false;
 function openRank(li) {
@@ -437,13 +436,51 @@ function openRank(li) {
   rankLis.forEach(l => { const on = l === li; l.classList.toggle('sel', on); l.querySelector('.rk').setAttribute('aria-pressed', on ? 'true' : 'false'); });
 }
 rankLis.forEach(li => {
-  const lad = li.querySelector('.lad'), at = +lad.dataset.step, of = +lad.dataset.of, btn = li.querySelector('.rk');
-  for (let n = 1; n <= of; n++) { const m = document.createElement('i'); m.style.setProperty('--n', n); m.className = n < at ? 'up' : n === at ? 'me' : ''; lad.append(m); }
+  const btn = li.querySelector('.rk');
   const pick = () => { rankPicked = true; openRank(li); };
   btn.addEventListener('click', pick);
   btn.addEventListener('focus', () => { if (btn.matches(':focus-visible')) pick(); });
   btn.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') pick(); });
 });
+
+/* the PC's numbers count up when they come into view */
+if (hasIO && !reduce) {
+  const io = new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting) return;
+    io.unobserve(e.target);
+    const n = e.target.querySelector('[data-n]'), to = +n.dataset.n, dp = (n.dataset.n.split('.')[1] || '').length, t0 = performance.now();
+    const tick = now => { const k = clamp((now - t0) / 1100); n.textContent = (to * (1 - (1 - k) ** 4)).toFixed(dp); if (k < 1) requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  }), { threshold: 0.6 });
+  document.querySelectorAll('.spec li').forEach(li => { li.querySelector('[data-n]').textContent = '0'; io.observe(li); });
+}
+
+/* she moves beside the settings. Video can't be see-through everywhere, so the file holds her twice, one above the other:
+   the picture and her outline. A few lines of WebGL put them back together. Without it the still picture stays */
+if (hasIO && !reduce) {
+  const box = $('#her'), io = new IntersectionObserver(es => { if (!es.some(e => e.isIntersecting)) return; io.disconnect(); start(); }, { rootMargin: '700px 0px' });
+  io.observe(box);
+  function start() {
+    const cv = document.createElement('canvas'), gl = cv.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false }), v = document.createElement('video');
+    if (!gl || !v.canPlayType('video/mp4')) return;
+    cv.width = 720; cv.height = 860; gl.viewport(0, 0, 720, 860); v.muted = v.loop = v.playsInline = true; v.preload = 'auto'; v.src = 'assets/her.mp4';
+    const pr = gl.createProgram();
+    for (const [t, src] of [[gl.VERTEX_SHADER, 'attribute vec2 a;varying vec2 u;void main(){u=vec2(a.x*.5+.5,.5-a.y*.5);gl_Position=vec4(a,0.,1.);}'], [gl.FRAGMENT_SHADER, 'precision mediump float;uniform sampler2D t;varying vec2 u;void main(){float m=clamp((texture2D(t,vec2(u.x,.5+u.y*.5)).g-.03)*1.07,0.,1.);gl_FragColor=vec4(min(texture2D(t,vec2(u.x,u.y*.5)).rgb,vec3(m)),m);}']]) { const o = gl.createShader(t); gl.shaderSource(o, src); gl.compileShader(o); gl.attachShader(pr, o); }
+    gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return; gl.useProgram(pr);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(gl.getAttribLocation(pr, 'a'), 2, gl.FLOAT, false, 0, 0);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); for (const [k, w] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, w);
+    let seen = true, raf = 0, at = -1;
+    const draw = () => {
+      raf = seen ? requestAnimationFrame(draw) : 0;
+      if (v.readyState < 2 || v.currentTime === at) return;
+      at = v.currentTime; gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, v); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (!cv.parentNode) { box.append(cv); box.classList.add('moving'); }
+    };
+    const go = on => { seen = on; if (on) { const p = v.play(); if (p) p.catch(() => {}); if (!raf) raf = requestAnimationFrame(draw); } else v.pause(); };
+    cv.addEventListener('webglcontextlost', () => { go(false); cv.remove(); box.classList.remove('moving'); });
+    new IntersectionObserver(es => go(es[es.length - 1].isIntersecting)).observe(box);
+  }
+}
 
 /* gear loadout: choose a piece (click, tap, arrow keys, or rest the mouse on it) and it is cut onto the stage */
 const gStage = $('#gear-stage'), picksEl = $('.picks'), picks = [...picksEl.querySelectorAll('[role=tab]')], shots = [...gStage.querySelectorAll('.shot')], stageJp = gStage.querySelector('.sk');
@@ -769,12 +806,6 @@ function sfxGun(out, t, g) {
   env(og, t, 1.15 * g, 0.002, 0.20); o.connect(og); og.connect(out); o.start(t); o.stop(t + 0.26);
 }
 /* the slide goes back and forward */
-function sfxCock(out, t) {
-  [[0, 2100, 0.10], [0.085, 3300, 0.13]].forEach(([d, f, v]) => {
-    const n = noise(t + d, 0.05), bp = ac.createBiquadFilter(), g = ac.createGain();
-    bp.type = 'bandpass'; bp.Q.value = 3.5; bp.frequency.value = f; env(g, t + d, v * 3, 0.001, 0.035); n.connect(bp); bp.connect(g); g.connect(out);
-  });
-}
 /* glass: a bright crash made of many small rings, none of them in tune with another */
 function sfxGlass(out, t, g, pieces) {
   const n = noise(t, 0.5), hp = ac.createBiquadFilter(), gg = ac.createGain();
@@ -982,11 +1013,11 @@ addEventListener('keydown', e => {
   slashTo(sec, true);
 });
 
-/* ---------- the opening, drawn by js/opening.js: a girl with a pistol waits in the snow. Start makes her turn it on
-   you and fire. The bullet hits the screen, and the page is behind the broken glass ---------- */
+/* ---------- the opening (js/opening.js): an anime clip. She waits on a roof in the snow; Start makes her turn round and
+   fire at you. The bullet hits the screen, and the page is behind the broken glass ---------- */
 const glassCv = intro.querySelector('.glass');
 let run = null, scene = null;
-if (!reduce) { try { scene = window.Opening ? window.Opening(intro.querySelector('.scene'), glassCv, INK) : null; } catch { scene = null; } }
+if (!reduce) { try { scene = window.Opening ? window.Opening(intro, intro.querySelector('.shot'), glassCv) : null; } catch { scene = null; } }
 function heroIn() { root.classList.add('hero-in'); inkPaint(1100, 280); }
 
 function lockSite(on) {
@@ -1000,7 +1031,7 @@ function openGate() {
   intro.classList.add('gating');
   lockSite(true);
   scrollTo(0, 0);
-  if (scene) { scene.rest(); scene.start(); }
+  if (scene) scene.rest();
   gate.focus({ preventScroll: true, focusVisible: false });
 }
 function endIntro(skipped) {
@@ -1032,16 +1063,25 @@ function playIntro(autoplay) {
   if (!song.paused) { duck(0.3); me.ducked = true; }
   if (ac) { me.bus = ac.createGain(); me.bus.connect(master); }
   const on = fn => () => { if (run === me) fn(me.bus && ac.currentTime + 0.004); };
-  scene.rest(); scene.start();
+  scene.rest();
   /* replayed from the bottom of the page, she stands there for a moment first */
-  const wait = autoplay ? 0 : 0.9;
-  if (me.bus) { const t = ac.currentTime + wait; sfxSwish(me.bus, t + scene.AT.whip - 0.08, 0.5); sfxCock(me.bus, t + scene.AT.face + 0.20); }
-  scene.shoot(wait, {
-    fire: on(t => { if (t) sfxGun(me.bus, t, 1); buzz([40, 30, 70]); }),
-    hit: on(t => { if (t) sfxGlass(me.bus, t, 0.6, 9); intro.classList.add('open'); }),
+  scene.shoot(autoplay ? 0 : 0.9, {
+    roll: on(() => clipSound(me)),
+    fire: on(() => buzz([40, 30, 70])),
+    hit: on(t => { if (t) sfxGlass(me.bus, t, 0.6, 9); }),
     burst: on(t => { if (t) sfxGlass(me.bus, t, 1, 26); heroIn(); }),
     end: on(() => endIntro(false))
   });
+}
+/* the clip's sound is a file of its own, started when the first frame shows. If it is still loading, it joins in later */
+let clipBuf = null;
+const clipBytes = reduce ? null : new Promise(ok => addEventListener('load', () => fetch('assets/opening.mp3').then(r => (r.ok ? r.arrayBuffer() : null)).catch(() => null).then(ok), { once: true }));
+function clipSound(me) {
+  if (!me.bus || !clipBytes) return;
+  (clipBuf || (clipBuf = clipBytes.then(b => b && ac.decodeAudioData(b)))).then(buf => {
+    if (!buf || run !== me) return;
+    const src = ac.createBufferSource(); src.buffer = buf; src.connect(me.bus); src.start(ac.currentTime, Math.max(0, scene.time));
+  }).catch(() => {});
 }
 
 gate.addEventListener('click', e => {
@@ -1050,12 +1090,6 @@ gate.addEventListener('click', e => {
   unlockSong();
   playIntro(true);
 });
-/* moving the pointer or a finger over the picture stirs the wind */
-{
-  let px = null;
-  gate.addEventListener('pointermove', e => { if (scene && px !== null) scene.stir((e.clientX - px) * 2.4 / Math.max(500, innerWidth)); px = e.clientX; }, { passive: true });
-  gate.addEventListener('pointerleave', () => { px = null; });
-}
 addEventListener('keydown', e => { if (run && (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); endIntro(true); } });
 intro.addEventListener('click', () => { if (run) endIntro(true); });
 addEventListener('resize', () => {
@@ -1437,7 +1471,7 @@ addEventListener('pointerdown', e => {
 addEventListener('resize', () => { if (sea && seaState !== 'off') sea.resize(); });
 if (reduce) addEventListener('scroll', () => { if (sea && seaState === 'on') requestAnimationFrame(sea.redraw); }, { passive: true });
 
-/* what the drawings and the range (js/figures.js, js/range.js) need from this file */
+/* what the range and the falling snow (js/range.js, js/frost.js) need from this file */
 window.Mint = {
   INK, reduce, xmas, root, heroParts, clamp, easeOut, rand, inkGet, audioInit, buzz, feed, brushOver, lockSite, duck, seaReset, sfxTick, sfxGun, sfxGlass, sfxSwish, playKill,
   sound: () => (sfxOn() ? { ac, out: master, t: ac.currentTime + 0.004, lv: Math.min(1, vol * 1.6) } : null),

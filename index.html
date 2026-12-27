@@ -9,12 +9,12 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="MINT">
 <meta property="og:title" content="MINT">
-<meta property="og:description" content="Five targets, my sensitivity, my crosshair. Beat my time.">
+<meta property="og:description" content="Ranks, setup, settings, and five baubles to shoot on my sensitivity.">
 <meta property="og:url" content="https://tonyahihi03.github.io/tris/">
 <meta property="og:image" content="https://tonyahihi03.github.io/tris/assets/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="A girl with a pistol and a red scarf in the snow, in front of a very large moon, beside the name MINT">
+<meta property="og:image:alt" content="An anime girl with a pistol and a red scarf on a snowy roof, in front of a very large moon, beside the name MINT">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/favicon.png" type="image/png" sizes="64x64">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
@@ -26,7 +26,9 @@
 </head>
 <body>
 <div id="intro">
-  <canvas class="scene" aria-hidden="true"></canvas>
+  <video class="loop" muted loop playsinline preload="auto" disablepictureinpicture aria-hidden="true" tabindex="-1"></video>
+  <video class="clip" muted playsinline preload="auto" disablepictureinpicture aria-hidden="true" tabindex="-1"></video>
+  <canvas class="shot" aria-hidden="true" hidden></canvas>
   <canvas class="glass" aria-hidden="true"></canvas>
   <button id="gate" type="button"><span class="go">Start<span class="sr"> (plays sound)</span></span></button>
 </div>
@@ -54,6 +56,7 @@
 
 <main>
 <section class="hero" id="top">
+  <div class="sky" aria-hidden="true"></div>
   <div class="wrap">
     <div class="copy">
       <div class="title">
@@ -94,6 +97,7 @@
     </div>
     <div class="side">
     <div class="domain">
+      <img class="moon" src="assets/moon.webp" alt="" width="900" height="900">
       <button class="face" id="face" type="button" title="Slash" aria-label="Mint's avatar. Click to slash it"><img src="assets/avatar.webp" alt="" width="512" height="512"><i class="cdr" aria-hidden="true"></i></button>
       <canvas id="ink" aria-hidden="true"></canvas>
     </div>
@@ -114,20 +118,20 @@
     <div class="head"><h2 class="rv sd hd"><span>Ranks<span class="hk" aria-hidden="true" lang="zh-Hans">段位</span></span></h2></div>
     <ul class="ranks">
       <li class="sel" style="--i:0;--t2:#ff4d6d" data-game="val"><button type="button" class="rk" aria-pressed="true">
-        <span class="em"><img src="assets/rank-immortal.webp" alt="" width="208" height="208" loading="lazy"></span>
-        <span class="rt"><span class="g">Valorant</span><b>Immortal&nbsp;1</b><span class="lad" data-step="22" data-of="25" aria-hidden="true"></span><span class="ls">22nd of 25 ranks. Three more to Radiant.</span><span class="now">Playing now</span></span>
+        <img class="still" src="assets/still-eyes.webp" alt="" width="900" height="720" loading="lazy" decoding="async">
+        <span class="rt"><span class="em"><img width="208" height="208" src="assets/rank-immortal.webp" alt="" loading="lazy"></span><span class="g">Valorant</span><b>Immortal&nbsp;1</b><span class="now">Playing now</span></span>
       </button></li>
       <li class="" style="--i:1;--t2:#e0b44a" data-game="cs"><button type="button" class="rk" aria-pressed="false">
-        <span class="em"><img class="wide" src="assets/rank-lem.webp" alt="" width="360" height="143" loading="lazy"></span>
-        <span class="rt"><span class="g">CS:GO</span><b>Legendary Eagle Master</b><span class="lad" data-step="16" data-of="18" aria-hidden="true"></span><span class="ls">16th of 18 ranks. Two short of Global Elite.</span><span class="now">Playing now</span></span>
+        <img class="still" src="assets/still-gun.webp" alt="" width="900" height="720" loading="lazy" decoding="async">
+        <span class="rt"><span class="em"><img class="wide" width="360" height="143" src="assets/rank-lem.webp" alt="" loading="lazy"></span><span class="g">CS:GO</span><b>Legendary Eagle Master</b><span class="now">Playing now</span></span>
       </button></li>
       <li class="" style="--i:2;--t2:#9b8cff" data-game="pubg"><button type="button" class="rk" aria-pressed="false">
-        <span class="em"><img src="assets/rank-diamond.webp" alt="" width="252" height="240" loading="lazy"></span>
-        <span class="rt"><span class="g">PUBG: Battlegrounds</span><b>Diamond&nbsp;V</b><span class="lad" data-step="21" data-of="26" aria-hidden="true"></span><span class="ls">21st of 26 ranks. Five below Master.</span><span class="now">Playing now</span></span>
+        <img class="still" src="assets/still-roof.webp" alt="" width="900" height="720" loading="lazy" decoding="async">
+        <span class="rt"><span class="em"><img width="252" height="240" src="assets/rank-diamond.webp" alt="" loading="lazy"></span><span class="g">PUBG: Battlegrounds</span><b>Diamond&nbsp;V</b><span class="now">Playing now</span></span>
       </button></li>
       <li class="" style="--i:3;--t2:#e08a4a" data-game="df"><button type="button" class="rk" aria-pressed="false">
-        <span class="em"><img src="assets/rank-pinnacle.webp" alt="" width="269" height="256" loading="lazy"></span>
-        <span class="rt"><span class="g">Delta Force</span><b>DF Pinnacle</b><span class="lad" data-step="25" data-of="25" aria-hidden="true"></span><span class="ls">25th of 25 ranks. There is nothing above this one.</span><span class="now">Playing now</span></span>
+        <img class="still" src="assets/still-aim.webp" alt="" width="900" height="720" loading="lazy" decoding="async">
+        <span class="rt"><span class="em"><img width="269" height="256" src="assets/rank-pinnacle.webp" alt="" loading="lazy"></span><span class="g">Delta Force</span><b>DF Pinnacle</b><span class="now">Playing now</span></span>
       </button></li>
     </ul>
   </div>
@@ -152,25 +156,13 @@
         <button type="button" role="tab" id="g-mic" aria-selected="false" aria-controls="gear-stage" tabindex="-1" data-k="mic" data-zh="麦克风" style="--i:3"><span class="cat">Microphone</span><b>Razer Seiren Mini</b></button>
       </div>
     </div>
-  </div>
-</section>
-
-<section class="band paper scene" id="pc" data-nav="gear">
-  <div class="wrap">
-    <div class="head"><h2 class="rv sd hd"><span>The PC<span class="hk" aria-hidden="true" lang="zh-Hans">电脑</span></span></h2></div>
-    <figure class="fig hz">
-      <canvas id="hz" role="img" aria-label="Two brush strokes painted at the same speed. The one at 240 dabs a second is a solid line; the one at your screen's rate has gaps in it."></canvas>
-      <figcaption><b>MSI MAG 274QF X24</b><span>27 inches, 2560×1440, Rapid IPS. It redraws 240 times a second. <span id="hz-you"></span></span></figcaption>
-    </figure>
-    <div class="pcrow">
-      <figure class="fig cores">
-        <canvas id="cores" role="img" aria-label="The girl from the opening, drawn with 8,960 dots"></canvas>
-        <figcaption><b>NVIDIA GeForce RTX 5070 Ti</b><span>8,960 cores, 16 GB of GDDR7. There are exactly 8,960 dots up there, one for each core.</span></figcaption>
-      </figure>
-      <figure class="fig hairs">
-        <canvas id="hairs" role="img" aria-label="A lock of 28 hairs, 16 thick and 12 thin"></canvas>
-        <figcaption><b>Intel Core i7-14700KF</b><span>28 threads, 28 hairs. The thick pairs are its 8 fast cores, the thin ones its 12 small cores. Up to 5.6 GHz.</span></figcaption>
-      </figure>
+    <div class="specs" id="pc">
+      <h3 class="sub rv hd"><span>The PC<span class="hk" aria-hidden="true" lang="zh-Hans">电脑</span></span></h3>
+      <ul class="spec">
+        <li class="rv" style="--i:0"><span class="cat">Graphics card</span><span class="big"><span data-n="16">16</span><small>GB</small></span><b>NVIDIA GeForce RTX 5070 Ti</b><span class="note">GDDR7 video memory</span></li>
+        <li class="rv" style="--i:1"><span class="cat">Processor</span><span class="big"><span data-n="5.6">5.6</span><small>GHz</small></span><b>Intel Core i7-14700KF</b><span class="note">20 cores, 28 threads</span></li>
+        <li class="rv" style="--i:2"><span class="cat">Monitor</span><span class="big"><span data-n="240">240</span><small>Hz</small></span><b>MSI MAG 274QF X24</b><span class="note">27 inches, 2560×1440, Rapid IPS</span></li>
+      </ul>
     </div>
   </div>
 </section>
@@ -187,14 +179,9 @@
       </div>
     </div>
 
-    <div class="panel duo" id="p-val" role="tabpanel" aria-labelledby="t-val">
-      <figure class="turn grp">
-        <div class="mat" id="mat">
-          <img src="assets/gear-mousepad.webp" alt="My mouse pad, 49 centimetres wide" width="781" height="670" loading="lazy" decoding="async">
-          <canvas id="turn" aria-hidden="true"></canvas>
-        </div>
-        <figcaption><b>One full turn takes 44.5 cm.</b><span>The mouse pad is 49. <span class="only-mouse">Move across it to see how far a flick goes.</span></span></figcaption>
-      </figure>
+    <div class="duo">
+    <div class="her" id="her" aria-hidden="true"><img src="assets/her.webp" alt="" width="720" height="860" loading="lazy" decoding="async"></div>
+    <div class="panel" id="p-val" role="tabpanel" aria-labelledby="t-val">
       <div class="lists">
         <div class="grp" style="--i:1">
           <h3>Mouse</h3>
@@ -217,7 +204,8 @@
       </div>
     </div>
 
-    <div class="panel duo even" id="p-df" role="tabpanel" aria-labelledby="t-df" hidden>
+    <div class="panel" id="p-df" role="tabpanel" aria-labelledby="t-df" hidden>
+      <div class="lists">
       <div class="grp">
         <h3>Mouse</h3>
         <dl class="rows">
@@ -235,6 +223,8 @@
           <div><dt>Aspect ratio</dt><dd>16:9</dd></div>
         </dl>
       </div>
+      </div>
+    </div>
     </div>
   </div>
 </section>
@@ -244,8 +234,8 @@
   <div class="wrap">
     <div class="rcopy">
       <h2 class="rv sd hd"><span>The range<span class="hk" aria-hidden="true" lang="zh-Hans">靶场</span></span></h2>
-      <p class="only-mouse">Five targets, on my exact sensitivity and my crosshair. It turns the way my game turns, so your first flick will probably miss.</p>
-      <p class="only-touch">Five targets. Tap them as fast as you can. On a computer this runs on my real sensitivity.</p>
+      <p class="only-mouse">Five baubles, on my exact sensitivity and my crosshair. Your first flick will probably miss.</p>
+      <p class="only-touch">Five baubles. Tap them as fast as you can. On a computer this runs on my real sensitivity.</p>
       <p class="beat" id="range-beat" hidden></p>
       <div class="dpi only-mouse" role="radiogroup" aria-label="Your mouse DPI"><span>Your mouse DPI</span><button type="button" role="radio" aria-checked="false">400</button><button type="button" role="radio" aria-checked="true">800</button><button type="button" role="radio" aria-checked="false">1600</button><button type="button" role="radio" aria-checked="false">3200</button></div>
       <button type="button" class="shoot" id="range-go">Take the shot</button>
@@ -272,7 +262,7 @@
   <div class="wrap">
     <div class="end">
       <span class="sig"><span class="wm">MINT</span><img class="seal rv" src="assets/ink-seal.webp" alt="" width="47" height="72" loading="lazy"></span>
-      <p>The girl and the snow are drawn in code. The song is “in the sea” by Kensuke Ushio.</p>
+      <p>The song is “in the sea” by Kensuke Ushio.</p>
     </div>
     <div class="btns">
       <button type="button" class="pill" id="replay">Replay intro</button>
@@ -294,9 +284,7 @@
 <div class="kf" aria-hidden="true"></div>
 <i class="hm" aria-hidden="true"><svg viewBox="0 0 22 22"><path d="M4 4l4 4M18 4l-4 4M4 18l4-4M18 18l-4-4"/></svg></i>
 <script src="vendor/lenis-1.3.29.min.js"></script>
-<script src="js/brush.js"></script>
 <script src="js/opening.js"></script>
 <script src="js/site.js"></script>
-<script src="js/figures.js"></script>
 </body>
 </html>
