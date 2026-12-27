@@ -10,6 +10,18 @@ if (!reduce) root.classList.add('fx-on');
 const clamp = v => Math.max(0, Math.min(1, v));
 const easeOut = k => 1 - (1 - k) ** 3;
 const rand = (a, b) => a + Math.random() * (b - a);
+const xmas = CONFIG.look === 'christmas';
+/* the ink colours come from the stylesheet, so a palette change there reaches the canvases too */
+const INK = {};
+{
+  const probe = document.createElement('i'), cs = getComputedStyle(probe);
+  document.body.append(probe);
+  for (const k of ['void', 'ink', 'shrine', 'violet', 'red', 'brush', 'gold', 'panel']) {
+    probe.style.color = `var(--${k})`;
+    INK[k] = cs.color.match(/[\d.]+/g).slice(0, 3).map(v => v / 255);
+  }
+  probe.remove();
+}
 
 /* optional media */
 if (CONFIG.introImage) intro.querySelector('.stage .main').src = CONFIG.introImage;
@@ -299,8 +311,7 @@ void main(){
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     U = {}; for (const n of ['uR', 'uL', 'uInk', 'uRed', 'uDark', 'uK', 'uKb', 'uS', 'uSb']) U[n] = gl.getUniformLocation(pr, n);
-    const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
-    gl.uniform3fv(U.uInk, rgb(CONFIG.inkRing)); gl.uniform3fv(U.uRed, rgb(CONFIG.inkCut)); gl.uniform3fv(U.uDark, rgb(CONFIG.inkAce));
+    gl.uniform3fv(U.uInk, INK.ink); gl.uniform3fv(U.uRed, INK.red); gl.uniform3fv(U.uDark, INK.void);
     return true;
   }
   if (!build()) return false;
@@ -885,14 +896,12 @@ function landOn(sec, focus) {
   if (!sec.hasAttribute('tabindex')) sec.setAttribute('tabindex', '-1');
   sec.focus({ preventScroll: true });
 }
-const pts = a => 'polygon(' + a.map(([x, y]) => x.toFixed(1) + 'px ' + y.toFixed(1) + 'px').join(',') + ')';
-const easeIO = k => (k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2);
-function slashTo(sec, focus) {
-  if (wiping || root.classList.contains('lock')) return;
-  if (reduce) { scrollNow(secTop(sec), false); landOn(sec, focus); return; }
+/* the giant stroke itself: it covers the screen, holds a title for a moment, then carries on off the far side.
+   cover() runs while nothing can be seen, leave() as the brush starts to move away, done() at the end */
+function brushOver(zh, en, { cover, leave, done }) {
+  if (wiping) return false;
   wiping = true;
-  const [jp, en] = secTitle(sec);
-  wTitle.querySelector('.wk').textContent = jp; wTitle.querySelector('.wn').textContent = en;
+  wTitle.querySelector('.wk').textContent = zh; wTitle.querySelector('.wn').textContent = en;
   wTitle.style.opacity = '0';
   audioInit();
   if (sfxOn()) sfxSwish(master, ac.currentTime + 0.005, 0.32 * Math.min(1, vol * 1.6));
@@ -900,36 +909,47 @@ function slashTo(sec, focus) {
   const put = x => { wBrush.style.transform = `translateX(${x.toFixed(1)}px) rotate(-7deg)`; };
   put(-far); wipe.classList.add('on');
   const T1 = 250, T2 = 210, T3 = 420, t0 = performance.now();
-  const y0 = scrollY, goal = secTop(sec), pre = Math.max(0, goal + (goal >= y0 ? -1 : 1) * H * 0.35);
   let phase = 0;
   const step = now => {
     const t = now - t0;
     if (t < T1 - 50) put(-far * (1 - easeOut(t / (T1 - 50))));
     else if (t < T1 + T2) {
-      if (phase < 1) {
-        phase = 1; put(0);
-        if (Math.abs(pre - y0) > 2 || Math.abs(goal - y0) > 2) scrollNow(goal === y0 ? goal : pre, false);
-      }
+      if (phase < 1) { phase = 1; put(0); if (cover) cover(); }
       const k = clamp((t - T1 + 50) / 110);
       wTitle.style.opacity = k.toFixed(2); wTitle.style.transform = `scale(${(1.14 - 0.14 * easeOut(k)).toFixed(3)})`;
     } else if (t < T1 + T2 + T3) {
+      if (phase < 1) { phase = 1; if (cover) cover(); }
       if (phase < 2) {
         phase = 2; wTitle.style.opacity = '1';
         if (sfxOn()) sfxSwish(master, ac.currentTime + 0.005, 0.2 * Math.min(1, vol * 1.6));
-        scrollNow(goal, true);
+        if (leave) leave();
       }
       const x = off * ((t - T1 - T2) / T3) ** 1.9;
       put(x); wTitle.style.transform = `translateX(${x.toFixed(1)}px)`;
     } else {
+      /* a long stall (another tab, a slow phone) can skip straight here: nothing may be left out */
+      if (phase < 1 && cover) cover();
+      if (phase < 2 && leave) leave();
       wipe.classList.remove('on');
       wTitle.style.transform = ''; wTitle.style.opacity = '0';
       wiping = false;
-      landOn(sec, focus);
+      if (done) done();
       return;
     }
     requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
+  return true;
+}
+function slashTo(sec, focus) {
+  if (wiping || root.classList.contains('lock')) return;
+  if (reduce) { scrollNow(secTop(sec), false); landOn(sec, focus); return; }
+  const [zh, en] = secTitle(sec), y0 = scrollY, goal = secTop(sec), pre = Math.max(0, goal + (goal >= y0 ? -1 : 1) * innerHeight * 0.35);
+  brushOver(zh, en, {
+    cover: () => { if (Math.abs(pre - y0) > 2 || Math.abs(goal - y0) > 2) scrollNow(goal === y0 ? goal : pre, false); },
+    leave: () => scrollNow(goal, true),
+    done: () => landOn(sec, focus)
+  });
 }
 addEventListener('click', e => {
   if (reduce || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -984,7 +1004,7 @@ const washCv = intro.querySelector('.wash');
 const WASH = { freeze: 0.085, cut: 0.36, gap: 0.075, sweep: 0.27, wet: 0.13, dry: 0.46, lanes: 7 };
 WASH.end = WASH.cut + WASH.gap * (WASH.lanes - 1) + WASH.sweep + WASH.wet + WASH.dry;
 const WASH_FS = `precision highp float;
-uniform vec2 R,P,V,N,X0;uniform float D,W,H,uT,uC,uI,HV;uniform vec4 F;uniform vec3 cRed,cDark,cPaper;uniform sampler2D X,K;
+uniform vec2 R,P,V,N,X0;uniform float D,W,H,uT,uC,uI,HV;uniform vec4 F;uniform vec3 cRed,cDark,cPaper,cMid,cHi;uniform sampler2D X,K;
 float band(float row,float u,float v){return abs(v)>1.?0.:texture2D(K,vec2(u,(row+.5+v*.485)*.125)).r;}
 float blot(float cell,vec2 q){return max(abs(q.x),abs(q.y))>1.?0.:texture2D(K,vec2((cell+.5+q.x*.496)*.25,.75+q.y*.248)).r;}
 float press(float n,float p){p=min(p,.98);return smoothstep(1.-p,1.07-p,n);}
@@ -1001,11 +1021,11 @@ vec3 scene(vec2 q){
     float hair=band(mod(floor(y),4.),x/F.z*.55+floor(y)*.37,fract(y)*1.9-.95);
     float l=dot(v,vec3(.42,.46,.12))*smoothstep(0.,.75,m+(hair-.5)*.5*step(m,.98));
     l+=(hair-.5)*.11;
-    vec3 k=mix(cDark,vec3(.23,.09,.49),smoothstep(.125,.15,l));
-    k=mix(k,vec3(.66,.52,.98),smoothstep(.385,.41,l));
+    vec3 k=mix(cDark,cMid,smoothstep(.125,.15,l));
+    k=mix(k,cHi,smoothstep(.385,.41,l));
     return mix(k,cPaper,smoothstep(.535,.56,l));
   }
-  c=mix(c,vec3(.169,.059,.341),.14);
+  c=mix(c,cMid*.75,.14);
   float r=length((q-R*.5)/(R*.5))/1.41421;
   return mix(c,cDark,clamp((r-.45)/.55,0.,1.)*.72);
 }
@@ -1091,10 +1111,9 @@ function washInit(art) {
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, gl.LUMINANCE, gl.UNSIGNED_BYTE, art); par(gl.LINEAR, gl.REPEAT);
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); par(gl.LINEAR, gl.CLAMP_TO_EDGE);
   const u = {};
-  ['R', 'P', 'V', 'N', 'X0', 'D', 'W', 'H', 'uT', 'uC', 'uI', 'HV', 'F', 'cRed', 'cDark', 'cPaper', 'X', 'K'].forEach(k => (u[k] = gl.getUniformLocation(pr, k)));
-  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+  ['R', 'P', 'V', 'N', 'X0', 'D', 'W', 'H', 'uT', 'uC', 'uI', 'HV', 'F', 'cRed', 'cDark', 'cPaper', 'cMid', 'cHi', 'X', 'K'].forEach(k => (u[k] = gl.getUniformLocation(pr, k)));
   gl.uniform1i(u.X, 0); gl.uniform1i(u.K, 1);
-  gl.uniform3fv(u.cRed, rgb(CONFIG.inkCut)); gl.uniform3fv(u.cDark, rgb(CONFIG.inkAce)); gl.uniform3fv(u.cPaper, rgb(CONFIG.inkRing));
+  gl.uniform3fv(u.cRed, INK.red); gl.uniform3fv(u.cDark, INK.void); gl.uniform3fv(u.cPaper, INK.ink); gl.uniform3fv(u.cMid, INK.brush); gl.uniform3fv(u.cHi, INK.violet);
   wgl = { gl, u, tex: false };
   /* one tiny drawing now, so the first real one does not stutter */
   washCv.width = washCv.height = 8; washTex(wgl); gl.uniform1f(u.uT, 1); gl.uniform1f(u.uC, 0.3); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.flush();
@@ -1215,6 +1234,7 @@ function playIntro(autoplay) {
   const corners = [[0, 0], [W, 0], [0, H], [W, H]].map(c => [c[0] - P[0], c[1] - P[1]]);
   const M = Math.max(...corners.map(c => Math.abs(c[0] * n[0] + c[1] * n[1]))), along = corners.map(c => c[0] * d[0] + c[1] * d[1]);
 
+  const css = (c, k = 1) => 'rgb(' + c.map(v => Math.round(v * 255 * k)).join(' ') + ')', redInk = css(INK.red), redDeep = css(INK.red, 0.62);
   const me = { raf: 0, w: W, autoplay, bus: null, ducked: false };
   run = me;
   if (!song.paused) { duck(0.3); me.ducked = true; }
@@ -1260,7 +1280,7 @@ function playIntro(autoplay) {
       p.vx *= 1 - 3 * f; p.vy = p.vy * (1 - 3 * f) + 900 * f;
       p.x += p.vx * f; p.y += p.vy * f;
       const k = 1 - (p.life / p.max) ** 3, sp = Math.hypot(p.vx, p.vy);
-      ctx.fillStyle = p.dark ? '#a1123a' : CONFIG.inkCut;
+      ctx.fillStyle = p.dark ? redDeep : redInk;
       ctx.beginPath(); ctx.ellipse(p.x, p.y, p.r * k * (1 + sp / 420), p.r * k * (1 - Math.min(0.45, sp / 2400)), Math.atan2(p.vy, p.vx), 0, 6.283); ctx.fill();
     }
   }
@@ -1286,7 +1306,7 @@ function playIntro(autoplay) {
       if (k > swept) { throwInk(swept, k); swept = k; }
       if (!bg && !cutAt && (bg = washStart(W, H, fr, P, d, n, Math.min(...along), Math.max(...along), M))) stage.style.display = 'none';
       /* no WebGL, or the ink art has not arrived: a plain red stroke, and the clip dissolves into the page */
-      if (!bg) lens(E0, [E0[0] + (E1[0] - E0[0]) * easeOut(k), E0[1] + (E1[1] - E0[1]) * easeOut(k)], H * 0.02, CONFIG.inkCut);
+      if (!bg) lens(E0, [E0[0] + (E1[0] - E0[0]) * easeOut(k), E0[1] + (E1[1] - E0[1]) * easeOut(k)], H * 0.02, redInk);
       if (tc >= CUT && !cutAt) {
         cutAt = now;
         intro.classList.add('open');
