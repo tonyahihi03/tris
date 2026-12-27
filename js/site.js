@@ -4,7 +4,7 @@ window.__siteOK = true;
 const $ = s => document.querySelector(s);
 const root = document.documentElement;
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const site = $('#site'), hero = $('#top'), intro = $('#intro'), gate = $('#gate'), skipBtn = $('#skip');
+const site = $('#site'), hero = $('#top'), intro = $('#intro'), gate = $('#gate');
 root.classList.add('js');
 if (!reduce) root.classList.add('fx-on');
 const clamp = v => Math.max(0, Math.min(1, v));
@@ -24,7 +24,6 @@ const INK = {};
 }
 
 /* optional media */
-if (CONFIG.introImage) intro.querySelector('.stage .main').src = CONFIG.introImage;
 if (CONFIG.avatarVideo) {
   const v = Object.assign(document.createElement('video'), { src: CONFIG.avatarVideo, muted: true, loop: true, autoplay: true, playsInline: true });
   v.setAttribute('aria-hidden', 'true');
@@ -776,6 +775,37 @@ function sfxAce(out, t, g) {
     o.connect(og); og.connect(out); o.start(t + d); o.stop(t + d + 0.62);
   });
 }
+/* a pistol shot: a crack, a thump underneath, and the hills answering */
+function sfxGun(out, t, g) {
+  const shot = (at, dur, f0, f1, v, type) => {
+    const n = noise(at, dur + 0.05), f = ac.createBiquadFilter(), gg = ac.createGain();
+    f.type = type; f.Q.value = 0.7; f.frequency.setValueAtTime(f0, at); f.frequency.exponentialRampToValueAtTime(f1, at + dur);
+    env(gg, at, v * g, 0.0015, dur); n.connect(f); f.connect(gg); gg.connect(out);
+  };
+  shot(t, 0.055, 9000, 2600, 1.1, 'highpass'); shot(t, 0.19, 5200, 420, 1.25, 'lowpass'); shot(t + 0.05, 0.85, 1500, 170, 0.30, 'lowpass'); shot(t + 0.24, 0.9, 900, 140, 0.13, 'lowpass');
+  const o = ac.createOscillator(), og = ac.createGain();
+  o.type = 'sine'; o.frequency.setValueAtTime(190, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.16);
+  env(og, t, 1.15 * g, 0.002, 0.20); o.connect(og); og.connect(out); o.start(t); o.stop(t + 0.26);
+}
+/* the slide goes back and forward */
+function sfxCock(out, t) {
+  [[0, 2100, 0.10], [0.085, 3300, 0.13]].forEach(([d, f, v]) => {
+    const n = noise(t + d, 0.05), bp = ac.createBiquadFilter(), g = ac.createGain();
+    bp.type = 'bandpass'; bp.Q.value = 3.5; bp.frequency.value = f; env(g, t + d, v * 3, 0.001, 0.035); n.connect(bp); bp.connect(g); g.connect(out);
+  });
+}
+/* glass: a bright crash made of many small rings, none of them in tune with another */
+function sfxGlass(out, t, g, pieces) {
+  const n = noise(t, 0.5), hp = ac.createBiquadFilter(), gg = ac.createGain();
+  hp.type = 'highpass'; hp.frequency.setValueAtTime(3200, t); hp.frequency.exponentialRampToValueAtTime(6800, t + 0.35);
+  env(gg, t, 0.42 * g, 0.002, 0.34); n.connect(hp); hp.connect(gg); gg.connect(out);
+  for (let i = 0; i < pieces; i++) {
+    const at = t + (i < 6 ? rand(0, 0.03) : rand(0, 1) ** 1.7 * 0.95), f = rand(2300, 8600), o = ac.createOscillator(), og = ac.createGain(), p = ac.createStereoPanner ? ac.createStereoPanner() : ac.createGain();
+    if (p.pan) p.pan.value = rand(-0.8, 0.8);
+    o.type = 'sine'; o.frequency.value = f;
+    env(og, at, rand(0.02, 0.075) * g, 0.001, rand(0.05, 0.30)); o.connect(og); og.connect(p); p.connect(out); o.start(at); o.stop(at + 0.36);
+  }
+}
 const sfxOn = () => ac && master && !isMuted && vol > 0;
 /* a soft tick when you pick a piece of gear */
 function sfxTick() {
@@ -971,372 +1001,86 @@ addEventListener('keydown', e => {
   slashTo(sec, true);
 });
 
-/* ---------- intro: the clip plays, one red brush slash lands with her swing, the picture freezes as an ink
-   drawing, then black strokes paint it away and dry off hair by hair until the page is left ---------- */
-const cam = intro.querySelector('.cam'), stage = intro.querySelector('.stage'), frameEl = stage.querySelector('.frame'), fxc = intro.querySelector('.fxc');
-let run = null, clip = null, loadClip = () => {};
-if (CONFIG.introVideo && !reduce) {
-  clip = document.createElement('video');
-  clip.className = 'main';
-  clip.muted = true; clip.playsInline = true; clip.preload = 'auto';
-  clip.setAttribute('muted', ''); clip.setAttribute('playsinline', ''); clip.setAttribute('aria-hidden', 'true');
-  clip.addEventListener('loadeddata', () => frameEl.classList.add('vid'));
-  /* the WebM file is 40% lighter; Safari and iPhones get the MP4, and so does anyone whose WebM fails */
-  const apple = /AppleWebKit/.test(navigator.userAgent) && !/Chrome\//.test(navigator.userAgent);
-  const webm = CONFIG.introVideoWebm && (clip.canPlayType('video/webm; codecs="vp9"') === 'probably' && !apple || !clip.canPlayType('video/mp4; codecs="avc1.640028"'));
-  let spare = webm ? CONFIG.introVideo : '';
-  clip.addEventListener('error', () => {
-    if (spare) { clip.src = spare; spare = ''; return; }
-    frameEl.classList.remove('vid'); if (clip) clip.remove(); clip = null;
-  });
-  /* the opening picture comes first; the clip downloads right after it, or as soon as Start is pressed */
-  let want = webm ? CONFIG.introVideoWebm : CONFIG.introVideo;
-  loadClip = () => { if (want && clip) { clip.src = want; want = ''; } };
-  const first = frameEl.querySelector('img'), next = () => { loadClip(); inkGet().then(washInit, () => {}); };
-  if (first.complete) setTimeout(next); else ['load', 'error'].forEach(ev => first.addEventListener(ev, next, { once: true }));
-  frameEl.append(clip);
-}
+/* ---------- the opening, drawn by js/opening.js: a girl with a pistol waits in the snow. Start makes her turn it on
+   you and fire. The bullet hits the screen, and the page is behind the broken glass ---------- */
+const glassCv = intro.querySelector('.glass');
+let run = null, scene = null;
+if (!reduce) { try { scene = window.Opening ? window.Opening(intro.querySelector('.scene'), glassCv, INK) : null; } catch { scene = null; } }
 function heroIn() { root.classList.add('hero-in'); inkPaint(1100, 280); }
 
-/* ---------- the wash: from the slash until the page is left, everything is drawn here with the painted brush bands.
-   uT is seconds since the slash began, uC when the picture is cut ---------- */
-const washCv = intro.querySelector('.wash');
-const WASH = { freeze: 0.085, cut: 0.36, gap: 0.075, sweep: 0.27, wet: 0.13, dry: 0.46, lanes: 7 };
-WASH.end = WASH.cut + WASH.gap * (WASH.lanes - 1) + WASH.sweep + WASH.wet + WASH.dry;
-const WASH_FS = `precision highp float;
-uniform vec2 R,P,V,N,X0;uniform float D,W,H,uT,uC,uI,HV;uniform vec4 F;uniform vec3 cRed,cDark,cPaper,cMid,cHi;uniform sampler2D X,K;
-float band(float row,float u,float v){return abs(v)>1.?0.:texture2D(K,vec2(u,(row+.5+v*.485)*.125)).r;}
-float blot(float cell,vec2 q){return max(abs(q.x),abs(q.y))>1.?0.:texture2D(K,vec2((cell+.5+q.x*.496)*.25,.75+q.y*.248)).r;}
-float press(float n,float p){p=min(p,.98);return smoothstep(1.-p,1.07-p,n);}
-vec2 turn(vec2 q,float a){float c=cos(a),s=sin(a);return vec2(c*q.x+s*q.y,c*q.y-s*q.x);}
-/* the clip as it looks on the stage; once frozen it becomes a drawing in three inks, with dry brush where they meet */
-vec3 scene(vec2 q){
-  vec3 c=cDark,v=c;vec2 uv=(q-F.xy)/F.zw;float m=0.;
-  if(uv.x>0.&&uv.x<1.&&uv.y>0.&&uv.y<1.){
-    m=clamp(uv.x/.06,0.,1.)*clamp((1.-uv.x)/.06,0.,1.)*clamp(uv.y/.08,0.,1.)*clamp((1.-uv.y)/.08,0.,1.)*HV;
-    v=texture2D(X,uv).rgb;c=mix(c,v,m);
-  }
-  if(uI>.5){
-    vec2 o=q-P;float x=dot(o,V),y=dot(o,N)/F.w*2.6;
-    float hair=band(mod(floor(y),4.),x/F.z*.55+floor(y)*.37,fract(y)*1.9-.95);
-    float l=dot(v,vec3(.42,.46,.12))*smoothstep(0.,.75,m+(hair-.5)*.5*step(m,.98));
-    l+=(hair-.5)*.11;
-    vec3 k=mix(cDark,cMid,smoothstep(.125,.15,l));
-    k=mix(k,cHi,smoothstep(.385,.41,l));
-    return mix(k,cPaper,smoothstep(.535,.56,l));
-  }
-  c=mix(c,cMid*.75,.14);
-  float r=length((q-R*.5)/(R*.5))/1.41421;
-  return mix(c,cDark,clamp((r-.45)/.55,0.,1.)*.72);
-}
-void main(){
-  vec2 q=vec2(gl_FragCoord.x,R.y*D-gl_FragCoord.y)/D,o=q-P;
-  float x=dot(o,V),y=dot(o,N),t=(x-X0.x)/(X0.y-X0.x),aft=uT-uC;
-  /* the black strokes: one along the cut, then one above, one below, back and forth like a hand */
-  float gone=0.,ink=0.;
-  if(aft>0.){
-    float g=y/W+.5,near=fract(g)<.5?-1.:1.;
-    for(int j=0;j<2;j++){ /* this stroke, and the neighbour it overlaps */
-      float li=floor(g)+float(j)*near,ord=li==0.?0.:abs(li)*2.-(li<0.?1.:0.);
-      if(ord>${(7).toFixed(1)})continue;
-      float back=mod(ord,2.),tt=back>.5?1.-t:t;
-      float late=aft-ord*GAP-SWEEP*tt*(.86+.10*tt);
-      if(late<0.)continue;
-      float v=(g-li-.5)*1.5+.10*sin(t*5.+li*2.1)+.04*sin(t*13.+li);
-      if(abs(v)>1.)continue;
-      if(late>SWEEP*.41+WET*1.4+DRY){gone=1.;continue;}
-      float row=mod(li+8.,4.),u=tt*(X0.y-X0.x)/(W*21.)+li*.37;
-      float n=band(row,u,v),hair=band(mod(row+1.,4.),.37+li*.21,v);
-      float w=late-SWEEP*.30*(1.-hair)*(.35+tt); /* seconds since this hair passed here */
-      if(w<0.)continue;
-      gone=max(gone,press(n,.98));
-      ink=max(ink,press(n,.98-1.02*smoothstep(0.,1.,(w-WET*(.6+.8*hair))/DRY)));
-    }
-    gone=max(gone,smoothstep(END-.42,END-.30,uT));
-  }
-  /* the halves slip along the cut */
-  float side=y<0.?-1.:1.,slip=aft>0.?1.-pow(1.-min(1.,aft/.3),3.):0.;
-  vec3 c=cDark;
-  if(gone<1.)c=scene(q-(V*side*.052+N*side*.012)*H*slip);
-  c=mix(c,cDark,step(.01,slip)*smoothstep(0.,1.5,.012*H*slip-abs(y)+1.));
-  float a=1.-gone;
-  c=mix(cDark,c,a);a=max(a,ink);
-  /* the slash: one stroke of red, thin where it lands, swelling, dry where it leaves */
-  float head=uT/.125,red=0.,shade=0.,late=max(0.,aft-.10);
-  if(uT>0.){
-    float yy=y+H*.020*(4.*(t-.5)*(t-.5)-.6);
-    float w=H*.084*(.05+.95*pow(smoothstep(-.02,.58,t),1.2))*(1.-.30*smoothstep(.70,1.05,t))*(1.+.07*sin(t*17.)),v=yy/w;
-    if(abs(v)<1.&&t<head+.01){
-    float n=band(2.,t*.62+.06,v),hair=band(1.,.37,v);
-    float dry=.98-.62*smoothstep(.48,1.02,t)-1.05*smoothstep(0.,1.,late/.55+.25*(t-.5)*step(.001,late));
-    red=press(n,dry)*(1.-smoothstep(-.012,.012,t-head*(.62+.42*hair)));
-    shade=red*(1.-smoothstep(.38,.46,band(3.,t*.62+.31,v)))*smoothstep(.12,.4,t);
-    }
-    /* what it throws off */
-    for(int i=0;i<5;i++){
-      float f=float(i),at=.24+f*.165,b=(uT-.02-at*.125)/.10;
-      if(b<=0.)continue;
-      float sz=H*(.085+.030*f);
-      vec2 e=o-V*(X0.x+(X0.y-X0.x)*at)-N*H*(mod(f,2.)*2.-1.)*(.045+.008*f);
-      if(max(abs(e.x),abs(e.y))>sz*1.42)continue;
-      vec2 z=turn(e,f*1.9+.6)/sz;
-      float hr=band(mod(f,4.),dot(e,V)/H*.5+f*.2,fract(dot(e,N)/H*7.)*1.7-.85);
-      float m=press(blot(mod(f*3.+1.,4.),z),min(.84,.45+.4*b))*smoothstep(-.10,0.,hr*1.1-late/.30*1.15);
-      red=max(red,m);
-    }
-  }
-  vec3 rc=mix(cRed,cRed*vec3(.62,.36,.5),shade);
-  c=mix(c,rc,red);a=max(a,red);
-  gl_FragColor=vec4(c*a,a);
-}`;
-let wgl = null;
-function washInit(art) {
-  if (wgl !== null) return;
-  wgl = false;
-  let gl = null;
-  try { gl = washCv.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false }); } catch {}
-  if (!gl) return;
-  const sh = (type, src) => { const x = gl.createShader(type); gl.shaderSource(x, src); gl.compileShader(x); return x; };
-  const fs = WASH_FS.replace(/\b(GAP|SWEEP|WET|DRY|END)\b/g, k => WASH[k.toLowerCase()].toFixed(4));
-  const pr = gl.createProgram();
-  gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}')); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs));
-  gl.bindAttribLocation(pr, 0, 'p'); gl.linkProgram(pr);
-  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return;
-  gl.useProgram(pr);
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  const par = (min, wrap) => { gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, min); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); };
-  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, gl.LUMINANCE, gl.UNSIGNED_BYTE, art); par(gl.LINEAR, gl.REPEAT);
-  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); par(gl.LINEAR, gl.CLAMP_TO_EDGE);
-  const u = {};
-  ['R', 'P', 'V', 'N', 'X0', 'D', 'W', 'H', 'uT', 'uC', 'uI', 'HV', 'F', 'cRed', 'cDark', 'cPaper', 'cMid', 'cHi', 'X', 'K'].forEach(k => (u[k] = gl.getUniformLocation(pr, k)));
-  gl.uniform1i(u.X, 0); gl.uniform1i(u.K, 1);
-  gl.uniform3fv(u.cRed, INK.red); gl.uniform3fv(u.cDark, INK.void); gl.uniform3fv(u.cPaper, INK.ink); gl.uniform3fv(u.cMid, INK.brush); gl.uniform3fv(u.cHi, INK.violet);
-  wgl = { gl, u, tex: false };
-  /* one tiny drawing now, so the first real one does not stutter */
-  washCv.width = washCv.height = 8; washTex(wgl); gl.uniform1f(u.uT, 1); gl.uniform1f(u.uC, 0.3); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.flush();
-}
-/* the clip's current frame becomes the picture that is cut */
-function washTex(b) {
-  let src = null;
-  if (clip && frameEl.classList.contains('vid') && clip.readyState >= 2) src = clip;
-  else { const im = frameEl.querySelector('img.main'); if (im && im.complete && im.naturalWidth) src = im; }
-  if (!src) return false;
-  try { b.gl.texImage2D(b.gl.TEXTURE_2D, 0, b.gl.RGBA, b.gl.RGBA, b.gl.UNSIGNED_BYTE, src); return true; } catch { return false; }
-}
-function washStart(W, H, fr, P, d, n, x0, x1, M) {
-  const b = wgl;
-  if (!b || b.gl.isContextLost()) return null;
-  const { gl, u } = b, dpr = Math.min(1.5, devicePixelRatio || 1);
-  washCv.width = Math.round(W * dpr); washCv.height = Math.round(H * dpr);
-  gl.viewport(0, 0, washCv.width, washCv.height);
-  gl.uniform2f(u.R, W, H); gl.uniform1f(u.D, washCv.width / W);
-  gl.uniform4f(u.F, fr.left, fr.top, fr.width, fr.height);
-  gl.uniform2f(u.P, P[0], P[1]); gl.uniform2f(u.V, d[0], d[1]); gl.uniform2f(u.N, n[0], n[1]); gl.uniform2f(u.X0, x0, x1);
-  gl.uniform1f(u.W, M / (WASH.lanes / 2)); gl.uniform1f(u.H, Math.min(H, W * 1.1)); gl.uniform1f(u.uC, WASH.cut);
-  b.tex = washTex(b); b.still = false;
-  washCv.style.display = 'block';
-  return b;
-}
-function washDraw(b, t) {
-  const { gl, u } = b, freeze = t >= WASH.freeze;
-  /* the clip cuts to another shot right after her swing: keep the picture from before that */
-  if (!b.still) { if (!b.tex || !clip || clip.currentTime < CONFIG.slashAt + 0.15) b.tex = washTex(b) || b.tex; b.still = freeze; if (freeze && clip) { try { clip.pause(); } catch {} } }
-  gl.uniform1f(u.HV, b.tex ? 1 : 0); gl.uniform1f(u.uI, freeze ? 1 : 0); gl.uniform1f(u.uT, t);
-  gl.drawArrays(gl.TRIANGLES, 0, 3);
-}
 function lockSite(on) {
   root.classList.toggle('lock', on);
   site.inert = on;
   if (lenis) { if (on) lenis.stop(); else lenis.start(); }
 }
-/* where a line through P with direction d enters and leaves the screen */
-function onScreen(P, d, W, H) {
-  let t0 = -Infinity, t1 = Infinity;
-  [[P[0], d[0], W], [P[1], d[1], H]].forEach(([p, v, max]) => {
-    if (Math.abs(v) < 1e-6) return;
-    const a = -p / v, b = (max - p) / v;
-    t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b));
-  });
-  return [[P[0] + d[0] * t0, P[1] + d[1] * t0], [P[0] + d[0] * t1, P[1] + d[1] * t1]];
-}
-function rewindClip() { if (clip) { try { clip.pause(); clip.currentTime = 0; } catch {} } }
 function openGate() {
   intro.hidden = false;
   intro.classList.remove('done', 'open');
   intro.classList.add('gating');
   lockSite(true);
   scrollTo(0, 0);
-  skipBtn.hidden = true;
-  rewindClip();
+  if (scene) { scene.rest(); scene.start(); }
   gate.focus({ preventScroll: true, focusVisible: false });
 }
 function endIntro(skipped) {
   if (!run) return;
   const me = run;
   run = null;
-  if (skipped) {
-    cancelAnimationFrame(me.raf);
-    if (me.bus && ac) { try { me.bus.gain.setTargetAtTime(0, ac.currentTime, 0.03); } catch {} }
-  }
+  if (skipped && me.bus && ac) { try { me.bus.gain.setTargetAtTime(0, ac.currentTime, 0.03); } catch {} }
   if (me.ducked) duck(1);
-  if (skipped && clip) { try { clip.pause(); } catch {} }
-  intro.classList.toggle('slow', !skipped);
   intro.classList.add('done');
-  skipBtn.hidden = true;
   lockSite(false);
-  heroIn();
+  if (!root.classList.contains('hero-in')) heroIn();
   if (me.autoplay && CONFIG.autoplaySong) { if (song.paused) fadeArm(); playSong(); }
   onScroll();
-  setTimeout(() => {
-    if (run) return;
-    if (clip) { try { clip.pause(); } catch {} }
-    intro.hidden = true;
-    intro.classList.remove('slow');
-    stage.classList.remove('cut');
-    stage.style.cssText = '';
-    washCv.style.display = '';
-    cam.style.transform = '';
-  }, skipped ? 450 : 950);
+  setTimeout(() => { if (run) return; if (scene) scene.stop(); intro.hidden = true; }, 450);
 }
 function playIntro(autoplay) {
   if (run) return;
   seaReset();
-  const ctx = fxc.getContext && fxc.getContext('2d');
-  if (!ctx) { intro.hidden = true; lockSite(false); heroIn(); return; }
+  if (!scene) { intro.hidden = true; lockSite(false); heroIn(); return; }
   root.classList.remove('hero-in');
   intro.hidden = false;
-  intro.classList.remove('done', 'open', 'gating', 'slow');
-  stage.classList.remove('cut');
-  washCv.style.display = '';
+  intro.classList.remove('done', 'open', 'gating');
   lockSite(true);
   if (lenis) lenis.scrollTo(0, { immediate: true, force: true });
   scrollTo(0, 0);
-  skipBtn.hidden = false;
-  skipBtn.focus({ preventScroll: true });
-  stage.style.cssText = '';
-  cam.style.transform = '';
-
-  const W = innerWidth, H = innerHeight;
-  const dpr = Math.min(2, devicePixelRatio || 1, Math.sqrt(9e6 / (W * H)));
-  fxc.width = Math.round(W * dpr); fxc.height = Math.round(H * dpr);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-  /* the cut: a nearly flat line through the clip, along the path of her swing */
-  const fr = frameEl.getBoundingClientRect();
-  const ang = CONFIG.slashAngle * Math.PI / 180, d = [Math.cos(ang), Math.sin(ang)], n = [-d[1], d[0]];
-  const P = [fr.left + fr.width / 2, fr.top + fr.height * CONFIG.slashY];
-  const [E0, E1] = onScreen(P, d, W, H);
-  const SLASH = CONFIG.slashAt * 1000, SWEEP = 140;
-    const LEAD = CONFIG.slashHit * 1000, CUT = SLASH + WASH.cut * 1000;
-  const corners = [[0, 0], [W, 0], [0, H], [W, H]].map(c => [c[0] - P[0], c[1] - P[1]]);
-  const M = Math.max(...corners.map(c => Math.abs(c[0] * n[0] + c[1] * n[1]))), along = corners.map(c => c[0] * d[0] + c[1] * d[1]);
-
-  const css = (c, k = 1) => 'rgb(' + c.map(v => Math.round(v * 255 * k)).join(' ') + ')', redInk = css(INK.red), redDeep = css(INK.red, 0.62);
-  const me = { raf: 0, w: W, autoplay, bus: null, ducked: false };
+  if (scene.size[0] !== intro.clientWidth || scene.size[1] !== intro.clientHeight) scene.resize();
+  const me = { w: innerWidth, autoplay, bus: null, ducked: false };
   run = me;
   if (!song.paused) { duck(0.3); me.ducked = true; }
-  if (ac) { const bus = ac.createGain(); bus.connect(master); me.bus = bus; }
-
-  /* the clip's clock starts when it is really playing, so the slash lands on her swing */
-  const tClick = performance.now();
-  let clipStart = null;
-  if (clip) {
-    loadClip();
-    try { clip.currentTime = 0; } catch {}
-    clip.addEventListener('playing', () => { if (run === me && clipStart === null) clipStart = performance.now() - clip.currentTime * 1000; }, { once: true });
-    const pr = clip.play();
-    if (pr) pr.catch(() => { if (run === me && clipStart === null) { frameEl.classList.remove('vid'); clipStart = performance.now() + 250; } });
-  } else clipStart = tClick + 250;
-
-  function lens(a, b, w, style) {
-    const N = 28, pts = [];
-    for (let i = 0; i <= N * 2 + 1; i++) {
-      const up = i <= N, s = up ? i / N : (N * 2 + 1 - i) / N, wd = w * Math.pow(Math.sin(Math.PI * s), 0.6) * (up ? 1 : -1);
-      pts.push([a[0] + (b[0] - a[0]) * s + n[0] * wd, a[1] + (b[1] - a[1]) * s + n[1] * wd]);
-    }
-    ctx.fillStyle = style;
-    ctx.beginPath();
-    pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-    ctx.closePath();
-    ctx.fill();
-  }
-  /* drops of ink fly off the brush */
-  const drops = [];
-  function throwInk(k0, k1) {
-    for (let i = Math.round((k1 - k0) * 46); i > 0; i--) {
-      const s = k0 + Math.random() * (k1 - k0), side = Math.random() < 0.6 ? -1 : 1, sp = rand(120, 760), fw = rand(260, 1100);
-      drops.push({ x: E0[0] + (E1[0] - E0[0]) * s, y: E0[1] + (E1[1] - E0[1]) * s, vx: n[0] * side * sp + d[0] * fw, vy: n[1] * side * sp + d[1] * fw, life: 0, max: rand(380, 900), r: rand(1.2, 5.5) * (W < 600 ? 0.7 : 1), dark: Math.random() < 0.2 });
-    }
-  }
-  function drawDrops(dt) {
-    const f = dt / 1000;
-    for (let i = drops.length - 1; i >= 0; i--) {
-      const p = drops[i];
-      p.life += dt;
-      if (p.life >= p.max) { drops.splice(i, 1); continue; }
-      p.vx *= 1 - 3 * f; p.vy = p.vy * (1 - 3 * f) + 900 * f;
-      p.x += p.vx * f; p.y += p.vy * f;
-      const k = 1 - (p.life / p.max) ** 3, sp = Math.hypot(p.vx, p.vy);
-      ctx.fillStyle = p.dark ? redDeep : redInk;
-      ctx.beginPath(); ctx.ellipse(p.x, p.y, p.r * k * (1 + sp / 420), p.r * k * (1 - Math.min(0.45, sp / 2400)), Math.atan2(p.vy, p.vx), 0, 6.283); ctx.fill();
-    }
-  }
-
-  let lastNow = 0, swept = 0, slashed = false, cutAt = 0, endAt = 0, heroed = false, bg = null, swish = 0;
-  function frame(now) {
-    /* once the page is showing, the last drops keep falling for a moment */
-    if (run !== me && !(endAt && !run && now - endAt < 800)) return;
-    const dt = lastNow ? Math.min(50, now - lastNow) : 16;
-    lastNow = now;
-    if (clipStart === null && now - tClick > 1500) { frameEl.classList.remove('vid'); clipStart = now; }
-    const tc = clipStart === null ? -1 : now - clipStart;
-    ctx.clearRect(0, 0, W, H);
-    if (!cutAt) stage.style.opacity = clamp(0.16 + (now - tClick) / 300).toFixed(3);
-    /* the slash sound starts a little early: its build-up ends on the hit, as the blade crosses */
-    if (!slashed && tc >= SLASH - LEAD) {
-      if (!me.bus) slashed = true;
-      else if (playSample('slash', me.bus, ac.currentTime + 0.005, CONFIG.slashGain, (tc - (SLASH - LEAD)) / 1000)) slashed = true;
-      else if (tc >= SLASH) { slashed = true; sfxSlash(me.bus, ac.currentTime + 0.005, 0, true); }
-    }
-    if (tc >= SLASH) {
-      const ts = tc - SLASH, k = clamp(ts / SWEEP);
-      if (k > swept) { throwInk(swept, k); swept = k; }
-      if (!bg && !cutAt && (bg = washStart(W, H, fr, P, d, n, Math.min(...along), Math.max(...along), M))) stage.style.display = 'none';
-      /* no WebGL, or the ink art has not arrived: a plain red stroke, and the clip dissolves into the page */
-      if (!bg) lens(E0, [E0[0] + (E1[0] - E0[0]) * easeOut(k), E0[1] + (E1[1] - E0[1]) * easeOut(k)], H * 0.02, redInk);
-      if (tc >= CUT && !cutAt) {
-        cutAt = now;
-        intro.classList.add('open');
-        if (!bg) { stage.classList.add('cut'); endAt = now; endIntro(false); }
-      }
-      const q = (ts - SWEEP + 40) / 170;
-      if (!cutAt) cam.style.transform = q > 0 && q < 1 ? `translate3d(${(rand(-6, 6) * (1 - q)).toFixed(1)}px,${(rand(-6, 6) * (1 - q)).toFixed(1)}px,0)` : '';
-      if (bg && !endAt) {
-        const t = ts / 1000;
-        washDraw(bg, t);
-        /* a brush sound for the first few strokes, each softer than the last */
-        if (me.bus && swish < 4 && t >= WASH.cut + swish * WASH.gap * 1.6) { sfxSwish(me.bus, ac.currentTime + 0.005, 0.34 * 0.78 ** swish); swish++; }
-        if (!heroed && t >= WASH.cut + 0.42) { heroed = true; heroIn(); }
-        if (t >= WASH.end) { endAt = now; washCv.style.display = ''; endIntro(false); }
-      }
-    }
-    drawDrops(dt);
-    me.raf = requestAnimationFrame(frame);
-  }
-  me.raf = requestAnimationFrame(frame);
+  if (ac) { me.bus = ac.createGain(); me.bus.connect(master); }
+  const on = fn => () => { if (run === me) fn(me.bus && ac.currentTime + 0.004); };
+  scene.rest(); scene.start();
+  /* replayed from the bottom of the page, she stands there for a moment first */
+  const wait = autoplay ? 0 : 0.9;
+  if (me.bus) { const t = ac.currentTime + wait; sfxSwish(me.bus, t + scene.AT.whip - 0.08, 0.5); sfxCock(me.bus, t + scene.AT.face + 0.20); }
+  scene.shoot(wait, {
+    fire: on(t => { if (t) sfxGun(me.bus, t, 1); buzz([40, 30, 70]); }),
+    hit: on(t => { if (t) sfxGlass(me.bus, t, 0.6, 9); intro.classList.add('open'); }),
+    burst: on(t => { if (t) sfxGlass(me.bus, t, 1, 26); heroIn(); }),
+    end: on(() => endIntro(false))
+  });
 }
 
-gate.addEventListener('click', () => {
+gate.addEventListener('click', e => {
+  e.stopPropagation();
   audioInit();
   unlockSong();
   playIntro(true);
 });
-skipBtn.addEventListener('click', () => endIntro(true));
-addEventListener('keydown', e => { if (run && e.key === 'Escape') endIntro(true); });
-addEventListener('resize', () => { if (run && Math.abs(innerWidth - run.w) > 60) endIntro(true); });
+/* moving the pointer or a finger over the picture stirs the wind */
+{
+  let px = null;
+  gate.addEventListener('pointermove', e => { if (scene && px !== null) scene.stir((e.clientX - px) * 2.4 / Math.max(500, innerWidth)); px = e.clientX; }, { passive: true });
+  gate.addEventListener('pointerleave', () => { px = null; });
+}
+addEventListener('keydown', e => { if (run && (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); endIntro(true); } });
+intro.addEventListener('click', () => { if (run) endIntro(true); });
+addEventListener('resize', () => {
+  if (run && Math.abs(innerWidth - run.w) > 60) endIntro(true);
+  else if (!run && scene && !intro.hidden) scene.resize();
+});
 $('#replay').addEventListener('click', () => {
   if (reduce) { scrollTo(0, 0); return; }
   audioInit();

@@ -9,14 +9,7 @@ const CONFIG = {
      autoplaySong starts it by itself when the opening ends. */
   song: 'assets/in-the-sea-aac.mp4', songFallback: 'assets/in-the-sea.mp3', songTitle: 'in the sea', songLength: 62.06, songVolume: 0.5, autoplaySong: true,
 
-  /* The opening clip for each look, in two formats, with its first frame as a picture.
-     slashAt: the second when the red stroke starts (her swing).
-     slashY: where the cut crosses the clip, 0 is the top and 1 the bottom. slashAngle: its tilt in degrees.
-     To use another clip: tools/make-intro.sh turns a GIF or a video into these three files. */
-  openings: {
-    christmas: { introVideo: 'assets/intro.mp4', introVideoWebm: 'assets/intro.webm', introImage: 'assets/intro.webp', slashAt: 1.1, slashY: 0.64, slashAngle: 6 },
-    sea: { introVideo: 'assets/intro.mp4', introVideoWebm: 'assets/intro.webm', introImage: 'assets/intro.webp', slashAt: 1.1, slashY: 0.64, slashAngle: 6 }
-  },
+  /* The slash sound for the picture. slashHit is the moment in the file, in seconds, where the blade lands. */
   slashSound: 'assets/sfx-slash.mp3', slashHit: 0.34, slashGain: 0.85,
 
   /* Slashing the picture: one kill sound per slash in a streak, the 5th is the ace, then the picture recharges. */
@@ -45,5 +38,4 @@ const CONFIG = {
   const now = new Date(), m = now.getMonth(), asked = (location.search.match(/[?&]season=(christmas|sea)\b/) || [])[1];
   CONFIG.look = asked || (CONFIG.season !== 'auto' ? CONFIG.season : m === 11 || (m === 0 && now.getDate() <= 6) ? 'christmas' : 'sea');
   document.documentElement.classList.toggle('xmas', CONFIG.look === 'christmas');
-  Object.assign(CONFIG, CONFIG.openings[CONFIG.look]);
 }
